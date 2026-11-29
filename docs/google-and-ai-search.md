@@ -71,6 +71,16 @@ Three consequences:
 - `robots.txt` allows all crawlers, including the AI search bots.
 - One page per offer with a descriptive title («Reitpädagogik für Kinder ab 5 Jahren in Winterthur»).
 
+### Update 29 Nov 2026 (after go-live)
+
+- **Titles and descriptions** rewritten for all indexed pages: main keyword + Winterthur + a concrete fact (age, format, price) + a reason to click, titles ≈ 50–65 characters, descriptions ≈ 140–160. Pattern «Name – what it is | Horse & Mind» so breadcrumbs stay short.
+- **Alt texts** (`photos.json`) describe what each photo really shows, with names (Manuela Pattynama, Starlett) where they help – no keyword stuffing. Photos now carry `width`/`height` (no layout shift → Core Web Vitals).
+- **Link previews:** every page uses its own hero photo as `og:image` (with size and alt text); the homepage keeps the logo image.
+- **schema.org** now forms one connected graph on every page: `ProfessionalService` (phone, email, logo, map link, areas served as places, offer catalog), `Person` Manuela (photo, KKP® credential, membership in the Schweizer Verband Pferdeunterstütztes Coaching, topics), `WebSite`, `WebPage`/`ProfilePage`/`ContactPage` (main image, last change), one `Service` per offer page (audience, minimum age, price where known), `FAQPage`. Facts live in `site.json → business, person, offers`.
+- **New FAQs** (from facts already on the pages, Manuela to check): camp page (5), Epigenetik (3), «Was ist pferdegestütztes Coaching?» on the coaching page. Fixed an answer that still pointed to the removed contact form.
+- **llms.txt** now leads with a fact sheet (owner, credential, membership, address, phone, how to start), an offer overview with audience and price, and all FAQ answers grouped by page.
+- **IndexNow** ping after each live deploy (`deploy.yml`, key file in `src/static/`).
+
 ## 5. Plan – what to do, in order
 
 ### A. Foundations (this month, mostly Manuela, ~2 hours total)
@@ -90,7 +100,7 @@ Three consequences:
 | B1 | Same name/address/website on **local.ch, search.ch, Moneyhouse** (company entry with UID CHE-419.735.904 – check it matches), Instagram + Facebook bios with link to horseandmind.ch | Manuela |
 | B2 | Professional listings where they exist (e.g. wingwave coach directory, associations for pferdegestützte Intervention / Reitpädagogik, Epigenetik training provider) with link to the site | Manuela – send us the list |
 | B3 | Partner pages (partners from the old site, Binzenloo / stable) link to horseandmind.ch with the full name | Manuela asks |
-| B4 | Enrich the Person schema on /ueber-uns/: portrait photo, education/certificates, LinkedIn profile if one exists | us, facts from Manuela |
+| B4 | Person schema enriched 29 Nov 2026 (portrait, KKP®, Verband, topics). Still missing: further certificates (wingwave®, NLP, coaching training – with institute and year), LinkedIn or other profiles for `site.json → person.sameAs` | Manuela sends facts |
 | B5 | **Reviews:** ask happy parents/clients for a Google review (a short link from the Business Profile, e.g. in the thank-you email after a camp). Reviews with words like «Reitpädagogik», «Camp», «mein Sohn» are quoted by AI | Manuela, ongoing |
 
 ### C. Content that AI can quote (next 2–3 months)
@@ -107,7 +117,7 @@ Three consequences:
 ### D. Technical (small, we do it)
 
 - Done 15 Nov 2026: old Search Console token carried over; `msvalidate.01` slot ready; cookies page moved to «Rechtliches» in `llms.txt`.
-- At go-live: submit sitemap in Google + Bing; **IndexNow** ping to Bing after each deploy (one request in the deploy workflow, no account needed beyond Bing Webmaster Tools) – new camp dates reach Bing/ChatGPT in hours instead of weeks.
+- At go-live: submit sitemap in Google + Bing. **IndexNow** ping after each live deploy – done 29 Nov 2026 (`deploy.yml`, key file `src/static/<key>.txt`).
 - Decide AI **training** crawlers (GPTBot, ClaudeBot, Google-Extended, CCBot): currently allowed, like everything. They don't affect *search* answers (those use OAI-SearchBot, Claude-SearchBot, Googlebot), but allowing them helps assistants «know» Horse & Mind without searching. Recommendation for a small local business: **keep allowing**. Say so if you prefer to block them – one block in `robots.txt`.
 
 ## 6. Measuring AI visibility

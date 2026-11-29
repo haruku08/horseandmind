@@ -60,6 +60,8 @@ Build output also includes `sitemap.xml` (with git `<lastmod>`), `llms.txt` (sum
 
 Old-site inventory (plugins, Zoho field meaning, facts, photo sources): `docs/old-site.md`. Search Console, GA settings and AI-search plan: `docs/google-and-ai-search.md`.
 
+SEO/AI-search facts (29 Nov 2026): `site.json → business` (alternate names, topics), `person` (Manuela: description, credentials, memberships, sameAs), `offers.list` (one schema.org Service per offer page: audience, minAge, price or null) feed the JSON-LD graph (ProfessionalService + Person + WebSite + WebPage on every page, Service on offer pages) and `llms.txt` (fact sheet, offers, all FAQs by page). Each page's first photo becomes its `og:image` (home keeps og-image.jpg); photos get width/height. Title pattern «Name – what it is | Horse & Mind» (the part before « – » / « | » is the breadcrumb name). IndexNow ping after live deploys (key file `src/static/<key>.txt`).
+
 Page tokens: `{{camps:list:<camp>}}`, `{{camps:band}}`, `{{camps:options:<camp>}}`, `{{ph:Label|class}}`, `{{year}}`. Page meta keys: `title`, `description`, `nav` (erwachsene|kids|camps|ueber), `noindex`.
 
 ## Booking API contract (frontend already built against it)

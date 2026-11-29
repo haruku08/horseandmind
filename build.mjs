@@ -162,6 +162,29 @@ const photoAlts = fs.existsSync(path.join(src, 'data/photos.json')) ? JSON.parse
 const slug = (t) => t.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const missingPhotos = new Set();
 let photoIndex = 0; // reset per page; the first image on a page loads eagerly (it's above the fold)
+let pagePhoto = null; // first photo of the current page → og:image and schema.org primaryImageOfPage
+
+// Pixel size of a JPEG/PNG without dependencies (width/height attributes avoid layout shift; og:image size).
+const sizeCache = new Map();
+function imageSize(file) {
+  if (sizeCache.has(file)) return sizeCache.get(file);
+  let size = null;
+  try {
+    const b = fs.readFileSync(file);
+    if (b[0] === 0x89 && b[1] === 0x50) size = { w: b.readUInt32BE(16), h: b.readUInt32BE(20) };
+    else if (b[0] === 0xff && b[1] === 0xd8) {
+      let i = 2;
+      while (i < b.length) {
+        if (b[i] !== 0xff) { i++; continue; }
+        const marker = b[i + 1];
+        if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) { size = { h: b.readUInt16BE(i + 5), w: b.readUInt16BE(i + 7) }; break; }
+        i += 2 + b.readUInt16BE(i + 2);
+      }
+    }
+  } catch { /* unknown format → no size */ }
+  sizeCache.set(file, size);
+  return size;
+}
 
 function placeholder(arg) {
   const [label, cls] = arg.split('|');
@@ -171,7 +194,10 @@ function placeholder(arg) {
   if (file) {
     const alt = photoAlts[name] || label;
     const load = first ? 'fetchpriority="high"' : 'loading="lazy"';
-    return `<figure class="ph has-photo${cls ? ' ' + cls : ''}"><img src="/assets/img/photos/${file}" alt="${esc(alt)}" ${load} decoding="async"></figure>`;
+    const size = imageSize(path.join(PHOTO_DIR, file));
+    const dims = size ? ` width="${size.w}" height="${size.h}"` : '';
+    if (!pagePhoto) pagePhoto = { url: `/assets/img/photos/${file}`, alt, ...(size || {}) };
+    return `<figure class="ph has-photo${cls ? ' ' + cls : ''}"><img src="/assets/img/photos/${file}" alt="${esc(alt)}"${dims} ${load} decoding="async"></figure>`;
   }
   missingPhotos.add(name);
   return `<div class="ph${cls ? ' ' + cls : ''}" role="img" aria-label="Foto folgt: ${esc(label)}"><span class="ph-label" aria-hidden="true">Foto: ${esc(label)}</span></div>`;
@@ -193,7 +219,7 @@ function renderTokens(html) {
 // FAQ blocks (<details class="faq"><summary>Q</summary><div class="faq-a">A</div></details>) → FAQPage schema
 function faqsIn(html) {
   const text = (h) => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
-    .replace(/&amp;/g, '&').replace(/&nbsp;/g, ' ');
+    .replace(/&amp;/g, '&').replace(/&nbsp;/g, ' ').replace(/\s+([.,;:!?)])/g, '$1');
   return [...html.matchAll(/<details class="faq">\s*<summary>([\s\S]*?)<\/summary>\s*<div class="faq-a">([\s\S]*?)<\/div>\s*<\/details>/g)]
     .map((m) => ({ q: text(m[1]), a: text(m[2]) }));
 }
@@ -219,28 +245,77 @@ function copyDir(from, to) {
 // parts: breadcrumbs everywhere, Person on /ueber-uns/, Event per upcoming camp.
 const BIZ_ID = site.siteUrl + '/#business';
 const PERSON_ID = site.siteUrl + '/ueber-uns/#manuela';
+const SITE_ID = site.siteUrl + '/#website';
+const abs = (u) => (/^https?:/.test(u) ? u : site.siteUrl + u);
+const biz = site.business || {};
+const P = site.person || {};
+const offerList = (site.offers && site.offers.list) || [];
+const serviceId = (o) => site.siteUrl + o.url + '#angebot';
 const business = {
-  '@type': 'LocalBusiness',
+  '@type': 'ProfessionalService',
   '@id': BIZ_ID,
-  name: 'Horse & Mind',
-  description: 'Pferdegestütztes Coaching für Kinder und Erwachsene in Winterthur',
+  name: biz.name || 'Horse & Mind',
+  ...(biz.alternateName ? { alternateName: biz.alternateName } : {}),
+  description: biz.description || site.summary,
   url: site.siteUrl + '/',
   ...(site.email ? { email: site.email } : {}),
-  image: site.siteUrl + '/assets/img/og-image.jpg',
+  ...(site.telephone ? { telephone: site.telephone } : {}),
+  logo: { '@type': 'ImageObject', url: abs('/assets/img/logo/apple-touch-icon.png') },
+  image: [abs('/assets/img/og-image.jpg'), abs('/assets/img/photos/hero-herbst-2023.jpg')],
   founder: { '@id': PERSON_ID },
+  employee: { '@id': PERSON_ID },
   address: { '@type': 'PostalAddress', ...site.address },
-  areaServed: site.areaServed,
-  knowsAbout: ['Pferdegestütztes Coaching', 'Reitpädagogik', 'Wingwave', 'Epigenetik', 'Coaching für Kinder'],
+  hasMap: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(`Horse & Mind, ${site.address.streetAddress}, ${site.address.postalCode} ${site.address.addressLocality}`),
+  areaServed: site.areaServed.map((name) => ({ '@type': /^Kanton/.test(name) ? 'AdministrativeArea' : 'City', name })),
+  ...(site.telephone || site.email ? { contactPoint: { '@type': 'ContactPoint', contactType: 'customer service', availableLanguage: 'German', ...(site.telephone ? { telephone: site.telephone } : {}), ...(site.email ? { email: site.email } : {}) } } : {}),
+  knowsAbout: biz.knowsAbout || ['Pferdegestütztes Coaching', 'Reitpädagogik', 'Wingwave', 'Epigenetik', 'Coaching für Kinder'],
+  knowsLanguage: biz.languages || ['de'],
+  ...(offerList.length ? { hasOfferCatalog: {
+    '@type': 'OfferCatalog',
+    name: 'Angebote von Horse & Mind',
+    itemListElement: offerList.map((o) => ({ '@type': 'Offer', itemOffered: { '@type': 'Service', '@id': serviceId(o), name: o.name, url: site.siteUrl + o.url } }))
+  } } : {}),
   sameAs: site.sameAs
 };
 const person = {
   '@type': 'Person',
   '@id': PERSON_ID,
-  name: 'Manuela Pattynama',
-  jobTitle: 'Coach für pferdegestütztes Coaching',
+  name: P.name || 'Manuela Pattynama',
+  jobTitle: P.jobTitle || 'Coach für pferdegestütztes Coaching',
+  ...(P.description ? { description: P.description } : {}),
+  ...(P.image ? { image: abs(P.image) } : {}),
   worksFor: { '@id': BIZ_ID },
-  url: site.siteUrl + '/ueber-uns/'
+  url: site.siteUrl + '/ueber-uns/',
+  ...(P.knowsAbout ? { knowsAbout: P.knowsAbout } : {}),
+  knowsLanguage: 'de',
+  ...(P.credentials && P.credentials.length ? { hasCredential: P.credentials.map((name) => ({ '@type': 'EducationalOccupationalCredential', name })) } : {}),
+  ...(P.memberOf && P.memberOf.length ? { memberOf: P.memberOf.map((o) => ({ '@type': 'Organization', ...o })) } : {}),
+  ...(P.sameAs && P.sameAs.length ? { sameAs: P.sameAs } : {})
 };
+const website = {
+  '@type': 'WebSite',
+  '@id': SITE_ID,
+  url: site.siteUrl + '/',
+  name: 'Horse & Mind',
+  ...(biz.alternateName ? { alternateName: biz.alternateName } : {}),
+  inLanguage: 'de-CH',
+  publisher: { '@id': BIZ_ID }
+};
+function serviceFor(o, meta) {
+  return {
+    '@type': 'Service',
+    '@id': serviceId(o),
+    name: o.name,
+    serviceType: o.serviceType,
+    description: meta.description,
+    url: site.siteUrl + o.url,
+    provider: { '@id': BIZ_ID },
+    areaServed: business.areaServed,
+    availableLanguage: 'de',
+    audience: { '@type': 'PeopleAudience', audienceType: o.audience, ...(o.minAge ? { suggestedMinAge: o.minAge } : {}) },
+    ...(o.price ? { offers: { '@type': 'Offer', price: o.price, priceCurrency: 'CHF', url: site.siteUrl + o.url } } : {})
+  };
+}
 // site.json → venue: null while there is no course location to show (Binzenloo switched off 29 Nov 2026).
 const venue = site.venue ? {
   '@type': 'Place',
@@ -294,16 +369,35 @@ function breadcrumbs(url, title) {
   };
 }
 
-function jsonldFor(url, meta, faqs) {
+function jsonldFor(url, meta, faqs, photo, modified) {
   const short = crumb(meta.title);
-  const graph = [business];
-  if (url === '/ueber-uns/') graph.push(person);
+  const pageId = site.siteUrl + url + '#webpage';
+  const graph = [business, person, website];
   const bc = meta.noindex ? null : breadcrumbs(url, short);
-  if (bc) graph.push(bc);
+  const pageType = url === '/ueber-uns/' ? 'ProfilePage' : url === '/kontakt/' ? 'ContactPage' : 'WebPage';
+  const offer = offerList.find((o) => o.url === url);
+  graph.push({
+    '@type': pageType,
+    '@id': pageId,
+    url: site.siteUrl + url,
+    name: meta.title,
+    ...(meta.description ? { description: meta.description } : {}),
+    inLanguage: 'de-CH',
+    isPartOf: { '@id': SITE_ID },
+    about: { '@id': offer ? serviceId(offer) : url === '/ueber-uns/' ? PERSON_ID : BIZ_ID },
+    ...(url === '/ueber-uns/' ? { mainEntity: { '@id': PERSON_ID } } : {}),
+    ...(photo ? { primaryImageOfPage: { '@type': 'ImageObject', url: abs(photo.url), ...(photo.w ? { width: photo.w, height: photo.h } : {}), caption: photo.alt } } : {}),
+    ...(bc ? { breadcrumb: { '@id': site.siteUrl + url + '#breadcrumb' } } : {}),
+    ...(modified ? { dateModified: modified } : {})
+  });
+  if (bc) graph.push({ '@id': site.siteUrl + url + '#breadcrumb', ...bc });
+  if (offer) graph.push(serviceFor(offer, meta));
   const campId = url.match(/^\/kids\/([a-z0-9-]+)\/$/)?.[1];
   if (campId) for (const c of upcoming.filter((x) => x.camp === campId)) graph.push(campEvent(c, site.siteUrl + url));
   if (faqs.length) graph.push({
     '@type': 'FAQPage',
+    '@id': site.siteUrl + url + '#faq',
+    isPartOf: { '@id': pageId },
     mainEntity: faqs.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } }))
   });
   return JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }).replace(/</g, '\\u003c');
@@ -414,8 +508,13 @@ const unfinished = [];
 const tbd = [];
 for (const { file, body, meta, rel, url } of pages) {
   photoIndex = 0;
+  pagePhoto = null;
   const content = renderTokens(body);
   const faqs = faqsIn(content);
+  const modified = meta.noindex ? null : lastmod(file);
+  // Link previews: the page's own first photo; the homepage keeps the designed og-image with the logo.
+  const og = url !== '/' && pagePhoto ? pagePhoto
+    : { url: '/assets/img/og-image.jpg', alt: 'Horse & Mind – pferdegestütztes Coaching in Winterthur', ...(imageSize(path.join(src, 'assets/img/og-image.jpg')) || {}) };
   const navKeys = ['erwachsene', 'kids', 'camps', 'ueber'];
   const vars = {
     logo_mark: LOGO_MARK,
@@ -427,7 +526,10 @@ for (const { file, body, meta, rel, url } of pages) {
     robots: !PROD ? 'noindex, nofollow' : meta.noindex ? 'noindex, follow' : 'index, follow',
     build_id: buildId,
     year: String(year),
-    jsonld: jsonldFor(url, meta, faqs),
+    jsonld: jsonldFor(url, meta, faqs, pagePhoto, modified),
+    og_image: site.siteUrl + og.url,
+    og_image_alt: esc(og.alt),
+    og_image_size: og.w ? `<meta property="og:image:width" content="${og.w}">\n<meta property="og:image:height" content="${og.h}">` : '',
     config_json: clientConfig,
     demo_bar: demoBar,
     nav_items: navItems(url, meta),
@@ -442,7 +544,7 @@ for (const { file, body, meta, rel, url } of pages) {
   fs.writeFileSync(dest, withBase(html));
   if (/class="todo"/.test(body)) unfinished.push(url);
   for (const m of body.matchAll(TBD)) tbd.push(`${url} ${m[0]}`);
-  if (!meta.noindex) indexed.push({ url, meta, lastmod: lastmod(file) });
+  if (!meta.noindex) indexed.push({ url, meta, lastmod: modified, faqs });
 }
 
 indexed.sort((a, b) => a.url.localeCompare(b.url));
@@ -456,17 +558,32 @@ const llmsGroups = [
   ['Rechtliches', (u) => /^\/(impressum|datenschutz|agb|cookies)\//.test(u)]
 ];
 const campLines = upcoming.map((c) => `- ${c.title}: ${formatRange(c.start, c.end)}, ${c.time} Uhr, ${campPrice(c)} (${campState(c).chip})`);
+// FAQ answers from all pages, grouped by page – quotable answers for assistants.
+const faqLines = indexed.filter((p) => p.faqs.length).flatMap((p) => [
+  `### ${p.url === '/' ? 'Allgemein' : crumb(p.meta.title)} (${site.siteUrl}${p.url})`, '',
+  ...p.faqs.map((f) => `- **${f.q}** ${f.a.replace(/\s*Mehr dazu$/, '')}`), ''
+]);
+const offerLines = offerList.map((o) => {
+  return `- [${o.name}](${site.siteUrl}${o.url}) – ${o.serviceType}. Für: ${o.audience}. Preis: ${o.price ? 'CHF ' + o.price : 'auf Anfrage'}.`;
+});
 const llms = [
   '# Horse & Mind',
   '',
   `> ${site.summary}`,
   '',
-  `- Inhaberin: Manuela Pattynama`,
-  `- Adresse: ${site.address.streetAddress}, ${site.address.postalCode} ${site.address.addressLocality}`,
+  ...(P.description ? [P.description, ''] : []),
+  `- Inhaberin: ${P.name || 'Manuela Pattynama'}${P.credentials && P.credentials.length ? ' (' + P.credentials.join(', ') + ')' : ''}`,
+  ...(P.memberOf && P.memberOf.length ? [`- Mitglied: ${P.memberOf.map((o) => o.name).join(', ')}`] : []),
+  `- Adresse: ${site.address.streetAddress}, ${site.address.postalCode} ${site.address.addressLocality}, Schweiz`,
   ...(site.venue ? [`- Kursort: ${site.venue.name}, ${site.venue.address.streetAddress}, ${site.venue.address.postalCode} ${site.venue.address.addressLocality}`] : []),
+  `- Region: ${site.areaServed.join(', ')}`,
+  ...(site.telephone ? [`- Telefon: ${site.telephone}`] : []),
   ...(site.email ? [`- E-Mail: ${site.email}`] : []),
-  `- Erstgespräch online buchen: ${site.siteUrl}/termin/`,
+  `- Sprache: Deutsch`,
+  `- Einstieg: kostenloses Erstgespräch (30 Minuten am Telefon), online buchen: ${site.siteUrl}/termin/`,
+  ...(site.sameAs.length ? [`- Social Media: ${site.sameAs.join(', ')}`] : []),
   '',
+  ...(offerLines.length ? ['## Angebote im Überblick', '', ...offerLines, ''] : []),
   '## Nächste Kids Camps',
   '',
   ...(campLines.length ? campLines : ['- Neue Daten folgen bald. Interesse melden: ' + site.siteUrl + '/kids/land-der-gefuehle/']),
@@ -474,7 +591,8 @@ const llms = [
   ...llmsGroups.flatMap(([h, test]) => {
     const list = indexed.filter((p) => test(p.url));
     return list.length ? [`## ${h}`, '', ...list.map((p) => `- [${p.meta.title.split(' | ')[0]}](${site.siteUrl}${p.url}): ${p.meta.description || ''}`), ''] : [];
-  })
+  }),
+  ...(faqLines.length ? ['## Häufige Fragen', '', ...faqLines] : [])
 ].join('\n');
 fs.writeFileSync(path.join(out, 'llms.txt'), llms);
 
