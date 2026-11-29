@@ -10,16 +10,8 @@
     "addressRegion": "ZH",
     "addressCountry": "CH"
   },
-  "venue": {
-    "name": "Binzenloo",
-    "address": {
-      "streetAddress": "Eidbergstrasse 57",
-      "postalCode": "8405",
-      "addressLocality": "Winterthur",
-      "addressRegion": "ZH",
-      "addressCountry": "CH"
-    }
-  },
+  "_venue_help": "Course location (schema.org Event location, llms.txt). null = none shown. Binzenloo (Eidbergstrasse 57, 8405 Winterthur) switched off 29 Nov 2026 – new location (svevatoka) follows mid-December 2026.",
+  "venue": null,
   "areaServed": [
     "Winterthur",
     "Kanton Zürich"
