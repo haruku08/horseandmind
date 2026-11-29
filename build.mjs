@@ -131,7 +131,7 @@ function campBand() {
   <div class="band-info">
     <p class="eyebrow">Nächstes Kids Camp</p>
     <h2>${esc(c.title)}</h2>
-    <p>${formatRange(c.start, c.end)} · ${esc(c.time)} · ${campPrice(c)} · Binzenloo, Winterthur</p>
+    <p>${formatRange(c.start, c.end)} · ${esc(c.time)} · ${campPrice(c)} · Winterthur</p>
   </div>
   <div class="band-action">
     <span class="chip chip--${s.cls}">${s.chip}</span>
@@ -241,11 +241,12 @@ const person = {
   worksFor: { '@id': BIZ_ID },
   url: site.siteUrl + '/ueber-uns/'
 };
-const venue = {
+// site.json → venue: null while there is no course location to show (Binzenloo switched off 29 Nov 2026).
+const venue = site.venue ? {
   '@type': 'Place',
   name: site.venue.name,
   address: { '@type': 'PostalAddress', ...site.venue.address }
-};
+} : null;
 
 // Swiss UTC offset on a given day, e.g. "+02:00" in summer.
 function zurichOffset(isoDate) {
@@ -265,7 +266,7 @@ function campEvent(c, pageUrl) {
     endDate: `${c.end}T${to}${zurichOffset(c.end)}`,
     eventStatus: 'https://schema.org/EventScheduled',
     eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
-    location: venue,
+    ...(venue ? { location: venue } : {}),
     organizer: { '@id': BIZ_ID },
     image: site.siteUrl + '/assets/img/og-image.jpg',
     description: `${c.season}, ${days} ${days === 1 ? 'Vormittag' : 'Vormittage'} mit Pferden, Kinder-Yoga und kreativen Übungen in Winterthur.`,
@@ -324,7 +325,6 @@ const MENU = [
   { key: 'camps', label: 'Camps', href: '/kids/land-der-gefuehle/' },
   { key: 'ueber', label: 'Über mich', href: '/ueber-uns/', photo: 'manuela-mit-pferd', photoAlt: 'Manuela Pattynama mit zwei Pferden', links: [
     ['Manuela Pattynama', '/ueber-uns/', 'Mein Weg zu den Pferden'],
-    ['Kursort Binzenloo', '/ueber-uns/kursort-binzenloo-winterthur/', 'Der Biohof bei Winterthur'],
     ['Partner', '/ueber-uns/meine-partner/', 'Mit wem ich zusammenarbeite']] },
   { key: 'kontakt', label: 'Kontakt', href: '/kontakt/' }
 ];
@@ -398,7 +398,8 @@ const pages = walk(pagesDir).filter((f) => f.endsWith('.html')).map((file) => {
   if (!m) throw new Error(`Missing <!--meta {...} --> in ${file}`);
   const rel = path.relative(pagesDir, path.dirname(file)).split(path.sep).join('/');
   return { file, raw, body: raw.slice(m[0].length), meta: JSON.parse(m[1]), rel, url: '/' + (rel ? rel + '/' : '') };
-}).filter((p) => MOCK || p.meta.layout !== 'admin'); // the CRM is demo-only until the real backend exists
+}).filter((p) => MOCK || p.meta.layout !== 'admin') // the CRM is demo-only until the real backend exists
+  .filter((p) => !p.meta.disabled); // "disabled": true in the page meta = page kept in src/ but not built
 const crumb = (t) => t.split(' | ')[0].split(' – ')[0];
 const pageTitles = new Map(pages.map((p) => [p.url, crumb(p.meta.title)]));
 
@@ -455,7 +456,7 @@ const llms = [
   '',
   `- Inhaberin: Manuela Pattynama`,
   `- Adresse: ${site.address.streetAddress}, ${site.address.postalCode} ${site.address.addressLocality}`,
-  `- Kursort: ${site.venue.name}, ${site.venue.address.streetAddress}, ${site.venue.address.postalCode} ${site.venue.address.addressLocality}`,
+  ...(site.venue ? [`- Kursort: ${site.venue.name}, ${site.venue.address.streetAddress}, ${site.venue.address.postalCode} ${site.venue.address.addressLocality}`] : []),
   ...(site.email ? [`- E-Mail: ${site.email}`] : []),
   `- Erstgespräch online buchen: ${site.siteUrl}/termin/`,
   '',
