@@ -4,7 +4,7 @@ Rebuild of **horseandmind.ch**, the website of Manuela Pattynama (pferdegestütz
 
 ## Where we are (as of 25 Oct 2026)
 
-- Old site: WordPress 7.1 with a page builder, Bookly booking plugin, Calendly for the Erstgespräch, and HTML webforms posting to **Zoho CRM (free edition)**. Still live; untouched.
+- Old site: WordPress 7.1 with a page builder, Bookly booking plugin, Calendly for the Erstgespräch, and HTML webforms posting to **Zoho CRM (free edition)**. Replaced by the new site on 29 Nov 2026 (files in `public_html/wp-old/`, locked).
 - New site: **static HTML** in this repo, built by `build.mjs` (Node, no dependencies – keep it dependency-free). All pages have content (written 26 Oct from facts found via Google's index of the old site – Manuela to review); remaining gaps are `[PLACEHOLDER]`s and a few todo boxes, both listed by the build. Not deployed yet.
 - **Demo of booking + CRM (31 Oct):** `apiBase: "mock"` → `src/assets/js/mock-api.js` answers the booking API in the browser (localStorage, seeded example data) and powers the CRM at `/admin/` (`src/assets/js/admin.js`, `src/assets/css/admin.css`, `src/layout-admin.html`, page meta `"layout": "admin"`). Owner chose: no database, mock slots, no emails for now. Production build fails while mock is on.
 - 1 Nov: pages simplified and rebuilt with apple.com-style components (see decision 2). Owner's final designs will follow.
@@ -89,7 +89,8 @@ Website:
 - [x] 29 Nov 2026: **Binzenloo switched off** (owner): course location page `/ueber-uns/kursort-binzenloo-winterthur/` kept in src/ with meta `"disabled": true` (not built) and 302 → /ueber-uns/ in `.htaccess`; «Ort» rows, «Wo finden … statt?» FAQs, partner card, menu/footer links removed; `site.json` venue = null (no Event location, no llms.txt line). New location **svevatoka** follows mid-December 2026 → set venue, add Ort/FAQ back, re-enable or replace the page, drop the 302. Texts approved by owner; camp form → Zoho tested OK; launch without camp dates is fine.
 - [x] 22 Nov 2026: /kontakt/ has no form any more (owner: show only email + phone, like the old site); Zoho now only gets the camp sign-up.
 - [x] Staging live 15 Nov 2026: https://staging.horseandmind.ch (unaxus, FTP account `deploy-staging@` → folder `staging.horseandmind.ch`, repo variable `SITE_ENV=staging`); forms → Zoho (`apiBase ""`), GitHub Pages keeps the demo (`API_BASE=mock`), `/admin/` only in demo builds. Redirect test passed.
-- [ ] Hosting switch: follow `docs/go-live-plan.md` (FTP secrets, `SITE_ENV`, staging subdomain, redirect test, Zoho test leads, backup, document-root switch, Search Console)
+- [x] **29 Nov 2026: LIVE.** Full cPanel account backup downloaded; FTP account `deploy@horseandmind.ch` → `/data/horseand/public_html`, `SITE_ENV=production`, `FTP_DIR=./`; WordPress moved to `public_html/wp-old/` (locked with `Require all denied`, original `.htaccess` kept as `.htaccess-wordpress` for rollback). Smoke test passed: 51 old/new URLs 200 or 301 → right page, http/www → https bare domain, robots allows, index meta, 404, wp-old 403. Staging (`staging.horseandmind.ch`) no longer updated. Walkthrough doc: https://claude.ai/artifact/HDi9WTzLB6jznajuX6aUoC
+- [ ] Aftercare: GA Realtime check + key event `/danke/`, Zoho test lead, Search Console sitemap + indexing, Bing import, 4 weeks of 404 checks; after a week delete `deploy-staging@` FTP account; after 3 months delete `wp-old/` + WP database
 
 Later (backend – replaces mock-api.js, same API + CRM functions):
 - [ ] Durations for Coaching / Reitpädagogik in `site.json` services
