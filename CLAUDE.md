@@ -58,7 +58,7 @@ src/static/                   .htaccess, robots.txt → site root
 
 Build output also includes `sitemap.xml` (with git `<lastmod>`), `llms.txt` (summary for AI assistants) and per-page schema.org `@graph` (LocalBusiness, BreadcrumbList, Person on /ueber-uns/, Event per upcoming camp). FAQ blocks (`<details class="faq"><summary>…</summary><div class="faq-a">…</div></details>`) become FAQPage schema. `[ALL CAPS]` placeholders are highlighted on the page. The build warns about todo boxes, placeholders and empty photo slots. `SITE_ENV=production` makes the site indexable; anything else = noindex + robots block (deploy requires the repo variable `SITE_ENV`). `BASE_PATH=/sub` serves the site from a subfolder (GitHub Pages preview); links in HTML/CSS get the prefix, scripts use `HM_CONFIG.base`.
 
-Old-site inventory (plugins, Zoho field meaning, facts, photo sources): `docs/old-site.md`.
+Old-site inventory (plugins, Zoho field meaning, facts, photo sources): `docs/old-site.md`. Search Console, GA settings and AI-search plan: `docs/google-and-ai-search.md`.
 
 Page tokens: `{{camps:list:<camp>}}`, `{{camps:band}}`, `{{camps:options:<camp>}}`, `{{ph:Label|class}}`, `{{year}}`. Page meta keys: `title`, `description`, `nav` (erwachsene|kids|camps|ueber), `noindex`.
 
@@ -85,6 +85,7 @@ Website:
 - [ ] Next camp dates in `camps.json` (all 2026 dates are past)
 - [ ] Legal check of Impressum, Datenschutz (now incl. Google Analytics, Zoho EU, Calendly), AGB
 - [ ] Google Business Profile with Hegifeldstrasse 6B
+- [ ] Search Console lost (15 Nov 2026): the old site's Rank Math verification tag was missing the token's last character. DNS TXT `google-site-verification=…flA6IUI` added in cPanel Zone Editor 15 Nov 2026 – Domain property verified again 15 Nov 2026; full token also in `site.json → searchConsole.verification` (production only). Next: Bing Webmaster Tools (`bingVerification` if import fails). AI-search plan A–D in `docs/google-and-ai-search.md`
 - [x] Preview on GitHub Pages: https://haruku08.github.io/horseandmind/ (`.github/workflows/pages.yml`, `BASE_PATH=/horseandmind`). Repo is **public** since 13 Nov 2026. Pages deploys only from `main` → merge the work branch into `main` to update the preview. FTP deploy (`deploy.yml`) is skipped until `SITE_ENV` is set.
 - [x] 29 Nov 2026: **Binzenloo switched off** (owner): course location page `/ueber-uns/kursort-binzenloo-winterthur/` kept in src/ with meta `"disabled": true` (not built) and 302 → /ueber-uns/ in `.htaccess`; «Ort» rows, «Wo finden … statt?» FAQs, partner card, menu/footer links removed; `site.json` venue = null (no Event location, no llms.txt line). New location **svevatoka** follows mid-December 2026 → set venue, add Ort/FAQ back, re-enable or replace the page, drop the 302. Texts approved by owner; camp form → Zoho tested OK; launch without camp dates is fine.
 - [x] 22 Nov 2026: /kontakt/ has no form any more (owner: show only email + phone, like the old site); Zoho now only gets the camp sign-up.
