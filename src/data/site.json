@@ -3,6 +3,58 @@
   "siteUrl": "https://horseandmind.ch",
   "summary": "Pferdegestütztes Coaching für Kinder und Erwachsene in Winterthur (Schweiz) mit Manuela Pattynama: Einzelcoaching, Reitpädagogik, Kids Camps, Wingwave und Epigenetik. Angebote auf Deutsch.",
   "email": "info@horseandmind.ch",
+  "telephone": "+41 76 507 78 37",
+  "_entity_help": "Facts about the business and its owner for schema.org (LocalBusiness, Person, Service) and llms.txt – what AI assistants and Google quote. Only add facts that are also on the website.",
+  "business": {
+    "name": "Horse & Mind",
+    "alternateName": [
+      "Horse and Mind",
+      "Horse & Mind by Manuela Pattynama"
+    ],
+    "description": "Pferdegestütztes Coaching für Kinder, Jugendliche und Erwachsene in Winterthur: Einzelbegleitung, Reitpädagogik, Kids Camps, Wingwave und Coaching für Eltern neurodivergenter Kinder.",
+    "knowsAbout": [
+      "Pferdegestütztes Coaching",
+      "Pferdeunterstütztes Coaching",
+      "Coaching mit Pferden",
+      "Reitpädagogik",
+      "Natural Horsemanship",
+      "Wingwave",
+      "NLP",
+      "Epigenetik",
+      "Coaching für Kinder",
+      "ADHS",
+      "Autismus",
+      "Hochsensibilität"
+    ],
+    "languages": [
+      "de"
+    ]
+  },
+  "person": {
+    "name": "Manuela Pattynama",
+    "jobTitle": "Coach für pferdegestütztes Coaching",
+    "description": "Manuela Pattynama ist die Gründerin von Horse & Mind in Winterthur. Sie begleitet Kinder, Jugendliche und Erwachsene mit ihren Pferden und arbeitet mit Natural Horsemanship (seit 2014, nach Pat Parelli), NLP und Wingwave.",
+    "image": "/assets/img/photos/manuela-portrait.jpg",
+    "knowsAbout": [
+      "Pferdegestütztes Coaching",
+      "Natural Horsemanship",
+      "Parelli",
+      "Reitpädagogik",
+      "NLP",
+      "Wingwave",
+      "Epigenetik"
+    ],
+    "credentials": [
+      "Zertifizierte KKP®-Trainerin"
+    ],
+    "memberOf": [
+      {
+        "name": "Schweizer Verband Pferdeunterstütztes Coaching",
+        "url": "https://www.schweizer-vpc.ch"
+      }
+    ],
+    "sameAs": []
+  },
   "address": {
     "streetAddress": "Hegifeldstrasse 6B",
     "postalCode": "8404",
@@ -20,6 +72,54 @@
     "https://www.instagram.com/horseandmind",
     "https://www.facebook.com/horseandmind.ch"
   ],
+  "offers": {
+    "_help": "One schema.org Service per offer page (url → name, serviceType, audience, minAge, price in CHF or null = on request). Shown in the LocalBusiness offer catalog and in llms.txt.",
+    "list": [
+      {
+        "url": "/pferdeunterstuetztes-coaching/",
+        "name": "Pferdegestütztes Coaching",
+        "serviceType": "Coaching mit Pferden",
+        "audience": "Erwachsene, Kinder und Jugendliche",
+        "price": null
+      },
+      {
+        "url": "/ruhe-im-chaos/",
+        "name": "Ruhe im Chaos",
+        "serviceType": "Intensiv-Coaching für Eltern",
+        "audience": "Eltern neurodivergenter Kinder (ADHS, Autismus, Hochsensibilität)",
+        "price": null
+      },
+      {
+        "url": "/wing-wave/",
+        "name": "Wingwave-Coaching",
+        "serviceType": "Kurzzeitcoaching",
+        "audience": "Kinder, Schüler und Erwachsene",
+        "price": null
+      },
+      {
+        "url": "/kids/in-der-ruhe-liegt-die-kraft-mit-pferden/",
+        "name": "In der Ruhe liegt die Kraft – Einzelbegleitung für Kinder",
+        "serviceType": "Kindercoaching mit Pferden",
+        "audience": "Kinder und Jugendliche",
+        "price": null
+      },
+      {
+        "url": "/kids/reitpaedagogik/",
+        "name": "Reitpädagogik",
+        "serviceType": "Reitpädagogik in Kleingruppen",
+        "audience": "Kinder ab 5 Jahren",
+        "minAge": 5,
+        "price": null
+      },
+      {
+        "url": "/kids/land-der-gefuehle/",
+        "name": "Kids Camp «Das Land der Gefühle»",
+        "serviceType": "Ferien-Camp mit Pferden",
+        "audience": "Kinder",
+        "price": 360
+      }
+    ]
+  },
   "apiBase": "",
   "services": [
     {
@@ -94,6 +194,13 @@
       "childNamesField": "Twitter"
     }
   },
+  "searchConsole": {
+    "_help": "Google Search Console verification tokens (meta tag method), production builds only. Same token as the DNS TXT record added 15 Nov 2026 (the old site's Rank Math tag had it with the last character missing – 42 instead of 43 characters – which is probably why verification was lost). Add your own token here only if you can't use the DNS method (preferred: Domain property via a TXT record in cPanel → Zone Editor).",
+    "verification": [
+      "vMr92tYMNANsjnLDJUsPRr_3A03DIuFVyOK3flA6IUI"
+    ]
+  },
+  "bingVerification": "",
   "analytics": {
     "_help": "Google Analytics 4 (same property as the old site). Loaded only in production builds and only after the visitor accepts the cookie banner.",
     "gaId": "G-RY5BHSBLTG"

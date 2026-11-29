@@ -50,3 +50,21 @@ jobs:
           protocol: ftps
           # Only uploads files that changed since the last deploy.
           # Never deletes anything else on the server (e.g. the old WordPress) unless you set dangerous-clean-slate.
+
+      # IndexNow: tells Bing (which feeds ChatGPT search and Copilot), Yandex, Seznam and Naver right away
+      # which pages exist, so changes (e.g. new camp dates) are picked up in hours instead of weeks.
+      # The key is public by design and must match the file src/static/<key>.txt. Live site only; never fails a deploy.
+      - name: Notify search engines (IndexNow)
+        if: ${{ vars.SITE_ENV == 'production' }}
+        continue-on-error: true
+        env:
+          INDEXNOW_KEY: ce2215b3f707509eacc5870ca198e9a3
+        run: |
+          node -e '
+            const fs = require("fs");
+            const key = process.env.INDEXNOW_KEY;
+            const urls = [...fs.readFileSync("dist/sitemap.xml", "utf8").matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+            const body = JSON.stringify({ host: "horseandmind.ch", key, keyLocation: "https://horseandmind.ch/" + key + ".txt", urlList: urls });
+            fetch("https://api.indexnow.org/indexnow", { method: "POST", headers: { "Content-Type": "application/json; charset=utf-8" }, body })
+              .then((r) => console.log("IndexNow:", r.status, "for", urls.length, "URLs"));
+          '
