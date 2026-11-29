@@ -28,6 +28,7 @@ Rebuild of **horseandmind.ch**, the website of Manuela Pattynama (pferdegestütz
    - **Backend (15 Nov 2026, owner's decision): own MySQL database at unaxus (cPanel) + small PHP API on the same host**, not on AWS/Supabase (Supabase Zurich was offered; owner wants it on own hosting). This reverses the earlier «no PHP» call – so: API outside the web root where possible, prepared statements only, admin login with 2FA, secrets in a config file outside `public_html`, rate limiting, nightly DB backup. Secrets (Google, DB) must never be in the static site.
    - Confirmation/reminder emails via a sending service (e.g. Resend).
    - Not decided yet: payments online or not.
+   - **Spec draft 29 Nov 2026: `docs/crm-spec.md`** – replaces Zoho + Calendly, adds a newsletter (proposed: Brevo, list + consent in our DB), **bexio stays the accounting system** (linked by contact/invoice IDs, paid status synced), DB proposal MySQL/MariaDB in production + SQLite for local tests. Open decisions listed there (§10).
    - **Until our backend exists ("website only" phase):** contact and camp forms post to the existing **Zoho CRM webform** (`site.json` → `zoho`, keys still to copy from the old site), Erstgespräch via Calendly. Zoho redirects to `/danke/`.
 7. **Zoho migration (later):** owner will export Leads/Contacts as CSV and explain which misused field means what. Plan: map fields, dedupe by email, link parents/children, keep Zoho ID, dry run with report, then import; run both systems in parallel 1–2 weeks.
 
