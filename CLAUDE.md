@@ -4,7 +4,7 @@ Rebuild of **horseandmind.ch**, the website of Manuela Pattynama (pferdegestütz
 
 ## Where we are (as of 25 Oct 2026)
 
-- Old site: WordPress 7.1 with a page builder, Bookly booking plugin, Calendly for the Erstgespräch, and HTML webforms posting to **Zoho CRM (free edition)**. Still live; untouched.
+- Old site: WordPress 7.1 with a page builder, Bookly booking plugin, Calendly for the Erstgespräch, and HTML webforms posting to **Zoho CRM (free edition)**. Replaced by the new site on 29 Nov 2026 (files in `public_html/wp-old/`, locked).
 - New site: **static HTML** in this repo, built by `build.mjs` (Node, no dependencies – keep it dependency-free). All pages have content (written 26 Oct from facts found via Google's index of the old site – Manuela to review); remaining gaps are `[PLACEHOLDER]`s and a few todo boxes, both listed by the build. Not deployed yet.
 - **Demo of booking + CRM (31 Oct):** `apiBase: "mock"` → `src/assets/js/mock-api.js` answers the booking API in the browser (localStorage, seeded example data) and powers the CRM at `/admin/` (`src/assets/js/admin.js`, `src/assets/css/admin.css`, `src/layout-admin.html`, page meta `"layout": "admin"`). Owner chose: no database, mock slots, no emails for now. Production build fails while mock is on.
 - 1 Nov: pages simplified and rebuilt with apple.com-style components (see decision 2). Owner's final designs will follow.
@@ -58,7 +58,9 @@ src/static/                   .htaccess, robots.txt → site root
 
 Build output also includes `sitemap.xml` (with git `<lastmod>`), `llms.txt` (summary for AI assistants) and per-page schema.org `@graph` (LocalBusiness, BreadcrumbList, Person on /ueber-uns/, Event per upcoming camp). FAQ blocks (`<details class="faq"><summary>…</summary><div class="faq-a">…</div></details>`) become FAQPage schema. `[ALL CAPS]` placeholders are highlighted on the page. The build warns about todo boxes, placeholders and empty photo slots. `SITE_ENV=production` makes the site indexable; anything else = noindex + robots block (deploy requires the repo variable `SITE_ENV`). `BASE_PATH=/sub` serves the site from a subfolder (GitHub Pages preview); links in HTML/CSS get the prefix, scripts use `HM_CONFIG.base`.
 
-Old-site inventory (plugins, Zoho field meaning, facts, photo sources): `docs/old-site.md`.
+Old-site inventory (plugins, Zoho field meaning, facts, photo sources): `docs/old-site.md`. Search Console, GA settings and AI-search plan: `docs/google-and-ai-search.md`.
+
+SEO/AI-search facts (29 Nov 2026): `site.json → business` (alternate names, topics), `person` (Manuela: description, credentials, memberships, sameAs), `offers.list` (one schema.org Service per offer page: audience, minAge, price or null) feed the JSON-LD graph (ProfessionalService + Person + WebSite + WebPage on every page, Service on offer pages) and `llms.txt` (fact sheet, offers, all FAQs by page). Each page's first photo becomes its `og:image` (home keeps og-image.jpg); photos get width/height. Title pattern «Name – what it is | Horse & Mind» (the part before « – » / « | » is the breadcrumb name). IndexNow ping after live deploys (key file `src/static/<key>.txt`).
 
 Page tokens: `{{camps:list:<camp>}}`, `{{camps:band}}`, `{{camps:options:<camp>}}`, `{{ph:Label|class}}`, `{{year}}`. Page meta keys: `title`, `description`, `nav` (erwachsene|kids|camps|ueber), `noindex`.
 
@@ -75,19 +77,23 @@ Page tokens: `{{camps:list:<camp>}}`, `{{camps:band}}`, `{{camps:options:<camp>}
 ## Open to-dos
 
 Website:
-- [ ] Manuela reviews all page texts. Facts now from the old site (13 Nov): Reitpädagogik schedule + waitlist, kids 1:1 ab CHF 110/h, AGB, partners. Still generic copy to check: FAQ answers, «Was du mitbringen solltest» (Kursort), /kids/ hub
+- [ ] Manuela reviews all page texts. Facts now from the old site (13 Nov): Reitpädagogik schedule + waitlist, kids 1:1 price on request, AGB, partners. Still generic copy to check: FAQ answers, «Was du mitbringen solltest» (Kursort), /kids/ hub
 - [x] 16 Nov 2026: «Familien» removed from target-group copy; no duration shown for Ruhe im Chaos (owner: leave open).
 - [x] 15 Nov 2026: prices for Coaching, Ruhe im Chaos, Wingwave, Reitpädagogik = no price shown (rows removed 15 Nov 2026, owner: prices on request; no session count/duration shown); UID CHE-419.735.904; photos © reflected horses, Valentina Marina (reflectedhorses.ch); host unaxus GmbH, Espenstrasse 137, 9443 Widnau
-- [ ] Open placeholders: kids 1:1 price `[PREIS PRO STUNDE]` (owner checking), character of Starlett (Dartmoor-Pony) and Zappa (Quarter Horse) – Manuela will send. Camp price confirmed CHF 360 (15 Nov 2026, camps.json price; null shows [PREIS CAMP])
-- [ ] Todo boxes: legal check notes on AGB + Datenschutz (Kursort «Anreise» = Google Maps route link, owner 15 Nov 2026)
+- [x] 22 Nov 2026: kids 1:1 price = «Auf Anfrage» (owner); Starlett/Zappa texts written from the owner's brief (Starlett cute and fine, Zappa nice and gentle). Camp price confirmed CHF 360 (15 Nov 2026, camps.json price; null shows [PREIS CAMP])
+- [x] 22 Nov 2026: AGB + Datenschutz approved by owner, todo boxes removed (Kursort «Anreise» = Google Maps route link, owner 15 Nov 2026)
 - [ ] Original photos to replace the web versions (same file names), photo og-image
 - [ ] Switch forms to Zoho for go-live: `site.json` apiBase `""` (now `"mock"` for the demo); keys are filled. Send one real test lead per form
 - [ ] Next camp dates in `camps.json` (all 2026 dates are past)
 - [ ] Legal check of Impressum, Datenschutz (now incl. Google Analytics, Zoho EU, Calendly), AGB
 - [ ] Google Business Profile with Hegifeldstrasse 6B
+- [ ] Search Console lost (15 Nov 2026): the old site's Rank Math verification tag was missing the token's last character. DNS TXT `google-site-verification=…flA6IUI` added in cPanel Zone Editor 15 Nov 2026 – Domain property verified again 15 Nov 2026; full token also in `site.json → searchConsole.verification` (production only). Next: Bing Webmaster Tools (`bingVerification` if import fails). AI-search plan A–D in `docs/google-and-ai-search.md`
 - [x] Preview on GitHub Pages: https://haruku08.github.io/horseandmind/ (`.github/workflows/pages.yml`, `BASE_PATH=/horseandmind`). Repo is **public** since 13 Nov 2026. Pages deploys only from `main` → merge the work branch into `main` to update the preview. FTP deploy (`deploy.yml`) is skipped until `SITE_ENV` is set.
+- [x] 29 Nov 2026: **Binzenloo switched off** (owner): course location page `/ueber-uns/kursort-binzenloo-winterthur/` kept in src/ with meta `"disabled": true` (not built) and 302 → /ueber-uns/ in `.htaccess`; «Ort» rows, «Wo finden … statt?» FAQs, partner card, menu/footer links removed; `site.json` venue = null (no Event location, no llms.txt line). New location **svevatoka** follows mid-December 2026 → set venue, add Ort/FAQ back, re-enable or replace the page, drop the 302. Texts approved by owner; camp form → Zoho tested OK; launch without camp dates is fine.
+- [x] 22 Nov 2026: /kontakt/ has no form any more (owner: show only email + phone, like the old site); Zoho now only gets the camp sign-up.
 - [x] Staging live 15 Nov 2026: https://staging.horseandmind.ch (unaxus, FTP account `deploy-staging@` → folder `staging.horseandmind.ch`, repo variable `SITE_ENV=staging`); forms → Zoho (`apiBase ""`), GitHub Pages keeps the demo (`API_BASE=mock`), `/admin/` only in demo builds. Redirect test passed.
-- [ ] Hosting switch: follow `docs/go-live-plan.md` (FTP secrets, `SITE_ENV`, staging subdomain, redirect test, Zoho test leads, backup, document-root switch, Search Console)
+- [x] **29 Nov 2026: LIVE.** Full cPanel account backup downloaded; FTP account `deploy@horseandmind.ch` → `/data/horseand/public_html`, `SITE_ENV=production`, `FTP_DIR=./`; WordPress moved to `public_html/wp-old/` (locked with `Require all denied`, original `.htaccess` kept as `.htaccess-wordpress` for rollback). Smoke test passed: 51 old/new URLs 200 or 301 → right page, http/www → https bare domain, robots allows, index meta, 404, wp-old 403. Staging (`staging.horseandmind.ch`) no longer updated. Walkthrough doc: https://claude.ai/artifact/HDi9WTzLB6jznajuX6aUoC
+- [ ] Aftercare: GA Realtime check + key event `/danke/`, Zoho test lead, Search Console sitemap + indexing, Bing import, 4 weeks of 404 checks; after a week delete `deploy-staging@` FTP account; after 3 months delete `wp-old/` + WP database
 
 Later (backend – replaces mock-api.js, same API + CRM functions):
 - [ ] Durations for Coaching / Reitpädagogik in `site.json` services
@@ -99,7 +105,7 @@ Later (backend – replaces mock-api.js, same API + CRM functions):
 
 - 26 Oct 2026: «Ruhe im Chaos» is for **parents of neurodivergent children** (ADHS, ASS), a 3-month intensive with Epigenetik, Selbstliebe, Kommunikation – not a general adult offer. "Erwachsene" nav now goes to /pferdeunterstuetztes-coaching/ (hub). More old URLs found and redirected (see `.htaccess`), incl. Bookly pages under /buchung/ (→ /termin/, except our camp sign-up). Old phone on the site: +41 76 507 78 37.
 
-- Review 25 Oct 2026 (via Google index; live site not reachable from the sandbox): indexed URLs include `/kids/` and `/kids/workshop/` – now a `/kids/` hub page and a 301 for the workshop. Official address confirmed: Hegifeldstrasse 6B, 8404 Winterthur. Public email: info@horseandmind.ch.
+- Review 25 Oct 2026 (via Google index; live site not reachable from the sandbox): indexed URLs include `/kids/` and `/kids/workshop/` – now a `/kids/` hub page and a 301 for the workshop. Official address confirmed: Hegifeldstrasse 6B, 8404 Winterthur (the old Kontakt page's «Schlossackerstrasse 30» is wrong, owner 22 Nov 2026). Public email: info@horseandmind.ch.
 - Searching "Manuela Pattynama Horse & Mind" finds nothing – weak entity signal for Google and AI assistants; the Über-mich page, Person schema and consistent name/address across profiles fix that.
 
 - Camp dates were stale (past dates still shown as "Warteliste") – hence automatic hiding.

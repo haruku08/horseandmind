@@ -10,6 +10,8 @@ RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
 # Old WordPress URLs → new pages (keeps Google rankings and old links working).
 # Complete list from the crawl of 13 Nov 2026 (all 54 pages of the old sitemap + older addresses from Google).
 # First match wins. NE keeps the # in targets intact.
+# Temporary (302) while the course location is switched off (29 Nov 2026, new location follows mid-December):
+RewriteRule ^ueber-uns/kursort-binzenloo-winterthur/?$ /ueber-uns/ [R=302,L,NE]
 RewriteRule ^kids-mini-camp/?$ /kids/land-der-gefuehle/ [R=301,L,NE]
 RewriteRule ^kids/workshop/?$ /kids/ [R=301,L,NE]
 RewriteRule ^kids/kinder-jugendliche/?$ /kids/in-der-ruhe-liegt-die-kraft-mit-pferden/ [R=301,L,NE]
