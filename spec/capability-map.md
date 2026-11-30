@@ -22,6 +22,7 @@ Build order: `backend-core` → `notifications` → `crm-admin` → `zoho-import
 - **Transactional email** (registration/booking confirmations, staff alerts – a few per week): our PHP app through the unaxus mail server (owner, 30 Nov 2026).
 - **Newsletter:** our CRM is the master list (consent, segments). Proposed sender: Odoo Email Marketing, free plan (owner's suggestion 30 Nov 2026) – editor, templates and deliverability come with it, nothing to build or host. Sync by CSV in both directions unless the Odoo plan includes API access. Fallback if Odoo doesn't fit: phpList on unaxus with our own templates + block builder, sent in batches through unaxus SMTP.
 - **SMS/WhatsApp:** the only external messaging service. SMS first, WhatsApp later behind the same interface (needs Meta business verification, own number, approved templates, client opt-in).
+- **MailerSend** (owner found it, 30 Nov 2026 – for later): transactional email API by MailerLite (EU). Candidate if unaxus mail ever isn't enough for confirmations/alerts, or for delivery reports. Check at `notifications` time: price/free tier, data location, whether its SMS covers Switzerland (as far as known: US/Canada only → SMS provider still needed).
 - **Mailchimp / Brevo:** set aside for now (owner prefers own hosting; ~300 contacts).
 
 ## Host facts (unaxus, checked in cPanel 30 Nov 2026)
