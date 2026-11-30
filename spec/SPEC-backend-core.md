@@ -208,7 +208,7 @@ final class Bookings
 
 ## Open questions
 
-1. **PHP extensions** pdo_mysql + sodium enabled for the website? (PHP 8.3 + MySQL 8.4.13 confirmed 30 Nov; the first deploy checks automatically.)
+1. **PHP extension sodium** is off on unaxus (nd_pdo_mysql is on, 30 Nov) – owner ticks it in «Select PHP Version»; if that is not possible, Crypto.php uses openssl AES-256-GCM and passwords use bcrypt.
 2. **Camp dates:** OK that `camps.json` stays the source for dates and the DB holds seats/status (proposal above)?
 3. **Admin login email:** which address is the admin user (e.g. manuela@ or info@horseandmind.ch)? Which authenticator app will Manuela use (any TOTP app works)?
 4. **Weekly groups:** names, weekdays, times and seats of the current Reitpädagogik groups (can come with the Zoho export; not needed to build).
