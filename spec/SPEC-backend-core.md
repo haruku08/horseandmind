@@ -105,7 +105,7 @@ So the root of trust is the cPanel login → it must have its own strong passwor
 
 ```
 Unit + API tests (SQLite, PHP built-in server):  php api/tests/run.php
-Contract tests (same cases vs. mock-api.js and vs. PHP):  node --test api/tests/contract/
+Contract tests (same cases vs. mock-api.js and vs. PHP):  node --test 'api/tests/contract/*.test.mjs'
 Local API server:  php -S 127.0.0.1:8081 api/dev-router.php      (uses api/app/config.local.php → SQLite file in api/var/)
 Site against local API:  API_BASE=http://127.0.0.1:8081/api node build.mjs && python3 -m http.server 8080 -d dist
 Migrate (server, also runs automatically after deploy):  /usr/local/bin/php /data/horseand/app/bin/migrate.php
@@ -196,7 +196,7 @@ final class Bookings
 
 ## Success criteria
 
-1. `php api/tests/run.php` and `node --test api/tests/contract/` pass locally and in the GitHub Action.
+1. `php api/tests/run.php` and `node --test 'api/tests/contract/*.test.mjs'` pass locally and in the GitHub Action.
 2. On unaxus, `https://horseandmind.ch/api/offers` answers JSON; no URL reaches `config.php` or other app files (404/403); `/data/horseand/app` contains no file reachable over HTTP.
 3. With `apiBase: "/api"` on a test build, a camp sign-up with two children creates 1 contact, 2 children, 1 booking, consents – visible in `GET /admin/data` after login + TOTP; the 2nd sign-up beyond the seat limit is marked waitlist with the waitlist message.
 4. An appointment request for a free slot succeeds; the same slot again returns 409 with the German message.

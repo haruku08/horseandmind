@@ -1,0 +1,39 @@
+{
+  "_help": "Same requests against mock-api.js and the PHP API; both must answer alike. Run in order on a fresh backend. '$slot' = first free slot from the previous /slots answer.",
+  "camps": [
+    { "id": "contract-2099-04", "camp": "land-der-gefuehle", "title": "Das Land der Gefühle", "start": "2099-04-19", "end": "2099-04-22", "time": "09.00–12.00", "price": 360, "status": "auto", "seats": 2 }
+  ],
+  "cases": [
+    { "name": "camp: two children fill the camp", "method": "POST", "path": "/bookings/camp",
+      "body": { "date": "contract-2099-04", "firstName": "Sandra", "lastName": "Keller", "email": "sandra@example.ch", "children": [{ "name": "Mia", "age": "8", "notes": "" }, { "name": "Noah", "age": "6", "notes": "" }], "agb": "on", "privacy": "on", "source": "web:kids-camp" },
+      "expect": { "status": 201, "message": "Danke! Deine Anmeldung ist angekommen. Wir melden uns mit der Bestätigung." } },
+    { "name": "camp: next sign-up goes on the waitlist", "method": "POST", "path": "/bookings/camp",
+      "body": { "date": "contract-2099-04", "firstName": "Lea", "lastName": "Brunner", "email": "lea@example.ch", "children": [{ "name": "Elin", "age": "9", "notes": "" }], "agb": "on", "privacy": "on", "source": "web:kids-camp" },
+      "expect": { "status": 201, "message": "Danke! Das Camp ist leider voll – du stehst auf der Warteliste. Wir melden uns, sobald ein Platz frei wird." } },
+    { "name": "camp: interest without date", "method": "POST", "path": "/bookings/camp",
+      "body": { "date": "interesse", "firstName": "Julia", "lastName": "Steiner", "email": "julia@example.ch", "children": [{ "name": "Tim", "age": "7", "notes": "" }], "agb": "on", "privacy": "on" },
+      "expect": { "status": 201, "message": "Danke! Wir melden uns, sobald die nächsten Camp-Daten feststehen." } },
+    { "name": "camp: names missing", "method": "POST", "path": "/bookings/camp",
+      "body": { "date": "contract-2099-04", "firstName": "", "lastName": "X", "email": "x@example.ch", "children": [{ "name": "A", "age": "", "notes": "" }] },
+      "expect": { "status": 400, "error": "Bitte gib deinen Vor- und Nachnamen an." } },
+    { "name": "camp: bad email", "method": "POST", "path": "/bookings/camp",
+      "body": { "date": "contract-2099-04", "firstName": "A", "lastName": "B", "email": "nope", "children": [{ "name": "A", "age": "", "notes": "" }] },
+      "expect": { "status": 400, "error": "Bitte prüfe deine E-Mail-Adresse." } },
+    { "name": "camp: no child", "method": "POST", "path": "/bookings/camp",
+      "body": { "date": "contract-2099-04", "firstName": "A", "lastName": "B", "email": "a@example.ch", "children": [] },
+      "expect": { "status": 400, "error": "Bitte gib mindestens ein Kind an." } },
+    { "name": "slots: contract shape", "method": "GET", "path": "/slots?service=coaching&days=14",
+      "expect": { "status": 200, "days": 14 } },
+    { "name": "appointment: free slot", "method": "POST", "path": "/bookings/appointment",
+      "body": { "service": "coaching", "start": "$slot", "firstName": "Nadine", "lastName": "Frei", "email": "nadine@example.ch", "privacy": "on", "source": "web:termin" },
+      "expect": { "status": 201, "message": "Danke! Dein Termin ist eingetragen." } },
+    { "name": "appointment: same slot again", "method": "POST", "path": "/bookings/appointment",
+      "body": { "service": "coaching", "start": "$slot", "firstName": "Marco", "lastName": "Huber", "email": "marco@example.ch", "privacy": "on" },
+      "expect": { "status": 409, "error": "Diese Zeit ist leider nicht mehr frei. Bitte wähle eine andere." } },
+    { "name": "contact form", "method": "POST", "path": "/contact",
+      "body": { "firstName": "Marco", "lastName": "Huber", "email": "marco@example.ch", "message": "Frage zu Wingwave", "source": "web:kontakt" },
+      "expect": { "status": 201, "message": "Danke für deine Nachricht! Ich melde mich so bald wie möglich." } },
+    { "name": "unknown path", "method": "POST", "path": "/nope", "body": { "firstName": "A", "lastName": "B", "email": "a@example.ch" },
+      "expect": { "status": 404, "error": "Unbekannte Anfrage." } }
+  ]
+}

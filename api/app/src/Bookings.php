@@ -150,7 +150,7 @@ final class Bookings
 
     private function limit(Request $req): void
     {
-        (new RateLimit($this->app->db()))->hit('post:' . $this->ipHash($req), self::POST_LIMIT, 600);
+        (new RateLimit($this->app->db()))->hit('post:' . $this->ipHash($req), (int) ($this->app->config['post_limit'] ?? self::POST_LIMIT), 600);
     }
 
     /** IPs are never stored in clear; the salt lives in config.php. */

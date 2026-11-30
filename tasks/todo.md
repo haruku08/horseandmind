@@ -19,12 +19,13 @@ Plan: [`tasks/plan.md`](plan.md) · Spec: [`spec/SPEC-backend-core.md`](../spec/
   - Verify: unit tests with the demo's cases; API tests incl. double-booking → 409.
   - Files: `src/Slots.php`, `src/Bookings.php`, `api/tests/unit/slots.php`, `api/tests/api/appointment.php`
 
-- [ ] **T4 Contract tests**
+- [x] **T4 Contract tests** (30 Nov 2026)
   - Acceptance: one JSON case list (request → expected status + body shape/message) run against `mock-api.js` (Node, fake `localStorage`/`HM_CONFIG`) and against PHP over `php -S`; both green.
-  - Verify: `node --test api/tests/contract/`.
+  - Verify: `node --test 'api/tests/contract/*.test.mjs'`.
   - Files: `api/tests/contract/cases.json`, `api/tests/contract/{mock,php}.test.mjs`
 
 **Checkpoint A** – local site built with `API_BASE=http://127.0.0.1:8081/api` books a camp + an appointment end-to-end. Review with owner.
+  - 30 Nov 2026: passed in Chromium (camp «Interesse» sign-up + Erstgespräch booking, no JS errors, rows in the DB). Found: the seat chips on camp dates only read the demo (`HMMock.seatsLeft`) → with the real API they must read `GET /offers` – added to T8.
 
 ## Phase B – Admin API
 
@@ -48,7 +49,7 @@ Plan: [`tasks/plan.md`](plan.md) · Spec: [`spec/SPEC-backend-core.md`](../spec/
 ## Phase C – Server pieces
 
 - [ ] **T8 Build integration**
-  - Acceptance: `build.mjs` copies `api/public/` → `dist/api/` when `apiBase` is not `"mock"`; `src/static/.htaccess` skips redirects for `/api/`; `api/public/.htaccess` routes to `index.php`, no directory listing; `index.php` finds `../../app/bootstrap.php`.
+  - Acceptance: `site.js` reads seat chips from `GET /offers` when `apiBase` is a real API (today only the demo path exists); `build.mjs` copies `api/public/` → `dist/api/` when `apiBase` is not `"mock"`; `src/static/.htaccess` skips redirects for `/api/`; `api/public/.htaccess` routes to `index.php`, no directory listing; `index.php` finds `../../app/bootstrap.php`.
   - Verify: `node build.mjs` (mock → no `dist/api`; `API_BASE=/api` → `dist/api/index.php`); local Apache-free check of paths; existing build warnings unchanged.
   - Files: `build.mjs`, `src/static/.htaccess`, `api/public/.htaccess`
 

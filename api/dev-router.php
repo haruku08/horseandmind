@@ -3,15 +3,15 @@ declare(strict_types=1);
 
 // Local development server – not deployed.
 //   php -S 127.0.0.1:8081 api/dev-router.php
-// Uses api/app/config.local.php if present, otherwise a SQLite file in api/var/ (migrated + camps synced on start).
+// Uses $HM_CONFIG or api/app/config.local.php if present, otherwise a SQLite file in api/var/ (migrated + camps synced on start).
 require __DIR__ . '/app/bootstrap.php';
 
 $local = HM_APP . '/config.local.php';
-$config = is_file($local) ? require $local : [
+$config = getenv('HM_CONFIG') ? hm_config() : (is_file($local) ? require $local : [
     'db' => ['dsn' => 'sqlite:' . __DIR__ . '/var/dev.sqlite'],
     'camps_json' => dirname(__DIR__) . '/src/data/camps.json',
     'log_file' => __DIR__ . '/var/api.log',
-];
+]);
 $app = new App($config);
 $app->migrate();
 $camps = json_decode((string) file_get_contents($config['camps_json']), true)['camps'] ?? [];
