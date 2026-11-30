@@ -5,7 +5,7 @@ Product overview and data model: [`docs/crm-spec.md`](../docs/crm-spec.md). This
 
 | Module id | Responsibility | Depends on |
 |---|---|---|
-| `backend-core` | MariaDB schema, PHP API for the existing booking contract, admin login + 2FA, deploy of the API outside the web root, nightly backups | — |
+| `backend-core` | MySQL schema, PHP API for the existing booking contract, admin login + 2FA, deploy of the API outside the web root, nightly backups | — |
 | `notifications` | Staff alerts (email + SMS, later WhatsApp) on every new lead/booking; client confirmations (email + SMS) with date; sent through unaxus SMTP + one SMS provider | backend-core |
 | `crm-admin` | `/admin/` on real data: contacts, children, bookings, statuses, notes, «+ Buchung» for phone/WhatsApp bookings, CSV export, delete on request | backend-core |
 | `zoho-import` | Zoho CSV import: field mapping, dedupe by email, children/camp from misused fields, dry-run report | crm-admin |
@@ -18,7 +18,7 @@ Build order: `backend-core` → `notifications` → `crm-admin` → `zoho-import
 
 ## Decisions so far
 
-- **Database:** MariaDB/MySQL at unaxus (cPanel) in production; SQLite for local development and automated tests; contract tests also run once against MariaDB before each release. Queries stay portable, dialect differences in one helper.
+- **Database:** MySQL 8.4 at unaxus (cPanel) in production; SQLite for local development and automated tests; contract tests also run once against MariaDB before each release. Queries stay portable, dialect differences in one helper.
 - **Transactional email** (registration/booking confirmations, staff alerts – a few per week): our PHP app through the unaxus mail server (owner, 30 Nov 2026).
 - **Newsletter:** our CRM is the master list (consent, segments). Proposed sender: Odoo Email Marketing, free plan (owner's suggestion 30 Nov 2026) – editor, templates and deliverability come with it, nothing to build or host. Sync by CSV in both directions unless the Odoo plan includes API access. Fallback if Odoo doesn't fit: phpList on unaxus with our own templates + block builder, sent in batches through unaxus SMTP.
 - **SMS/WhatsApp:** the only external messaging service. SMS first, WhatsApp later behind the same interface (needs Meta business verification, own number, approved templates, client opt-in).
@@ -29,7 +29,8 @@ Build order: `backend-core` → `notifications` → `crm-admin` → `zoho-import
 - Server `cloud70.unaxus.net`, cPanel theme Jupiter. Home `/data/horseand`, web root `/data/horseand/public_html` → API code + config go to `/data/horseand/app` (outside the web root).
 - Cron jobs available (none set up yet); PHP CLI `/usr/local/bin/php`. Cron email currently goes to the local account mailbox – set a real address with the first job.
 - Email deliverability for horseandmind.ch: DKIM, SPF, PTR valid; DMARC added 30 Nov 2026 (`v=DMARC1; p=none;`) → all valid.
-- Still to ask unaxus: PHP + MariaDB versions, outgoing mail limit per hour/day.
+- MySQL 8.4.13 Community (utf8mb4), cPanel prefix `horseand_`; 3 old WordPress DBs (`horseand_wp23`, `wp369`, `wp56`) – keep until `wp-old/` is deleted.
+- Still to ask unaxus: PHP version, outgoing mail limit per hour/day.
 
 ## Deferred (V2)
 
@@ -42,7 +43,7 @@ Build order: `backend-core` → `notifications` → `crm-admin` → `zoho-import
 
 0. Odoo (check on odoo.com/pricing, not reachable from our build container): does «One App Free» cover Email Marketing without a paid second app? Monthly/daily sending limit? Sending from @horseandmind.ch with SPF/DKIM? External API on the free plan (if not: CSV sync)? Data hosting region?
 
-1. unaxus: PHP + MariaDB versions, outgoing mail limit per hour/day (cron + deliverability done, see Host facts)?
+1. unaxus: PHP version, outgoing mail limit per hour/day (cron + deliverability done, see Host facts)?
 2. SMS provider: Twilio (SMS + WhatsApp later) or ASPSMS (Swiss, SMS only)?
 3. Is «Beratungsgespräch» the Erstgespräch, or do Coaching/Reitpädagogik bookings also get client messages?
 4. Which @horseandmind.ch addresses and which phone numbers get staff alerts? Is email on Google Workspace or unaxus mailboxes?

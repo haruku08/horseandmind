@@ -11,13 +11,13 @@ Who uses it:
 - **Manuela (admin)** – logs in with password + 2FA; the admin endpoints give the CRM (`/admin/`) everything `HMMock.crm` gives it today. Rewiring `admin.js` to these endpoints is the next module (`crm-admin`), not this one.
 - **Later modules** (`notifications`, `appointments`, `zoho-import`, `bexio-link`, `newsletter`) build on this schema and code; none of their features are in here.
 
-Success in one sentence: a camp sign-up and an appointment request made on the live site land in MariaDB, are visible through the admin API after login with 2FA, and are in the next night's encrypted backup.
+Success in one sentence: a camp sign-up and an appointment request made on the live site land in MySQL, are visible through the admin API after login with 2FA, and are in the next night's encrypted backup.
 
 ## Decisions this spec builds on
 
 | Decision | Source |
 |---|---|
-| MariaDB/MySQL at unaxus in production, SQLite for local dev + tests | capability map, 30 Nov 2026 |
+| MySQL 8.4 at unaxus in production, SQLite for local dev + tests | capability map, 30 Nov 2026 |
 | PHP, no framework, no Composer packages | CLAUDE.md decision 6 (15 Nov 2026) + «dependency-free» convention |
 | Code + config in `/data/horseand/app` (outside web root), only a thin `public_html/api/index.php` public | crm-spec §4, host facts 30 Nov 2026 |
 | Deploy automatically via GitHub Action + a second FTP account limited to `/data/horseand/app` | owner, 30 Nov 2026 |
@@ -32,7 +32,7 @@ Success in one sentence: a camp sign-up and an appointment request made on the l
 
 ## Data model
 
-Plain portable SQL; JSON is stored as `TEXT` and decoded in PHP (works the same on SQLite and MariaDB). IDs are integers internally; the API exposes them as strings with a prefix (`c_12`, `b_40`) so the admin UI keeps its current id format. All tables have `created_at`, `updated_at` (UTC, ISO strings); appointment times are stored as Swiss local time `YYYY-MM-DDTHH:MM` as in the contract.
+Plain portable SQL; JSON is stored as `TEXT` and decoded in PHP (works the same on SQLite and MySQL). IDs are integers internally; the API exposes them as strings with a prefix (`c_12`, `b_40`) so the admin UI keeps its current id format. All tables have `created_at`, `updated_at` (UTC, ISO strings); appointment times are stored as Swiss local time `YYYY-MM-DDTHH:MM` as in the contract.
 
 | Table | Fields (besides id, timestamps) | Notes |
 |---|---|---|
@@ -89,7 +89,7 @@ Cookie: `hm_admin`, `Secure; HttpOnly; SameSite=Strict; Path=/api`, idle timeout
 ## Tech stack
 
 - PHP ≥ 8.1 (exact version on unaxus still to confirm), extensions: PDO (mysql + sqlite), sodium, json, mbstring. No Composer.
-- MariaDB/MySQL (version to confirm), utf8mb4. SQLite 3 for tests.
+- MySQL 8.4 (unaxus: 8.4.13 Community, utf8mb4, local socket – checked 30 Nov 2026); DB/user names get the cPanel prefix `horseand_` (e.g. `horseand_crm`). SQLite 3 for tests.
 - Node 22 (already used by `build.mjs`) only for the contract tests – no npm packages (`node:test`).
 
 ## Commands
@@ -158,7 +158,7 @@ final class Bookings
             if (!$children) {
                 throw new HttpError(400, 'Bitte gib mindestens ein Kind an.');
             }
-            // … waitlist check with SELECT … FOR UPDATE on MariaDB (no-op on SQLite)
+            // … waitlist check with SELECT … FOR UPDATE on MySQL (no-op on SQLite)
         });
         return $result;
     }
@@ -175,7 +175,7 @@ final class Bookings
 - **Unit** (`api/tests/unit/`): TOTP (RFC 6238 vectors), slot calculation (ported cases from the demo), seats/waitlist, contact upsert, input validation, crypto round-trip.
 - **API** (`api/tests/api/`): in-process requests against a fresh SQLite DB per test – every public and admin route incl. 401/403/429/409 paths, honeypot, CSRF, login lock-out.
 - **Contract** (`api/tests/contract/`): the same JSON request/response cases run against `mock-api.js` (in Node with a fake `localStorage`) and against the PHP API over `php -S`, so the demo and the real backend can't drift apart.
-- **Before each release** (manual, documented): run the API tests once against a local MariaDB (installed in the dev container) to catch dialect differences.
+- **Before each release** (manual, documented): run the API tests once against a local MySQL 8.4 (installed in the dev container) to catch dialect differences.
 - Small own test runner (`run.php`, ~50 lines) instead of PHPUnit – keeps the repo dependency-free.
 - Target: every route and every branch of `Bookings`, `Auth`, `Slots` covered; no coverage tool.
 
@@ -208,7 +208,7 @@ final class Bookings
 
 ## Open questions
 
-1. **PHP + MariaDB versions** on unaxus (support asked 30 Nov) – PHP < 8.1 or missing sodium/Argon2id changes details, not the design.
+1. **PHP version + extensions** on unaxus (MySQL 8.4.13 confirmed 30 Nov) – PHP < 8.1 or missing sodium/Argon2id changes details, not the design.
 2. **Camp dates:** OK that `camps.json` stays the source for dates and the DB holds seats/status (proposal above)?
 3. **Admin login email:** which address is the admin user (e.g. manuela@ or info@horseandmind.ch)? Which authenticator app will Manuela use (any TOTP app works)?
 4. **Weekly groups:** names, weekdays, times and seats of the current Reitpädagogik groups (can come with the Zoho export; not needed to build).
