@@ -30,7 +30,7 @@ Build order: `backend-core` → `notifications` → `crm-admin` → `zoho-import
 - Cron jobs available (none set up yet); PHP CLI `/usr/local/bin/php`. Cron email currently goes to the local account mailbox – set a real address with the first job.
 - Email deliverability for horseandmind.ch: DKIM, SPF, PTR valid; DMARC added 30 Nov 2026 (`v=DMARC1; p=none;`) → all valid.
 - MySQL 8.4.13 Community (utf8mb4), cPanel prefix `horseand_`; 3 old WordPress DBs (`horseand_wp23`, `wp369`, `wp56`) – keep until `wp-old/` is deleted.
-- phpMyAdmin reports PHP 8.4.28 (mysqlnd) – website PHP version + extensions (pdo_mysql, sodium) still to confirm in MultiPHP Manager.
+- Website PHP 8.3 (CloudLinux PHP selector; phpMyAdmin runs 8.4.28). Extensions pdo_mysql + sodium: checked on first deploy.
 - Still to ask unaxus: outgoing mail limit per hour/day.
 
 ## Deferred (V2)
@@ -44,7 +44,7 @@ Build order: `backend-core` → `notifications` → `crm-admin` → `zoho-import
 
 0. Odoo (check on odoo.com/pricing, not reachable from our build container): does «One App Free» cover Email Marketing without a paid second app? Monthly/daily sending limit? Sending from @horseandmind.ch with SPF/DKIM? External API on the free plan (if not: CSV sync)? Data hosting region?
 
-1. unaxus: website PHP version + extensions, outgoing mail limit per hour/day (cron + deliverability done, see Host facts)?
+1. unaxus: outgoing mail limit per hour/day (cron + deliverability done, see Host facts)?
 2. SMS provider: Twilio (SMS + WhatsApp later) or ASPSMS (Swiss, SMS only)?
 3. Is «Beratungsgespräch» the Erstgespräch, or do Coaching/Reitpädagogik bookings also get client messages?
 4. Which @horseandmind.ch addresses and which phone numbers get staff alerts? Is email on Google Workspace or unaxus mailboxes?
