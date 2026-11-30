@@ -11,7 +11,7 @@ Product overview and data model: [`docs/crm-spec.md`](../docs/crm-spec.md). This
 | `zoho-import` | Zoho CSV import: field mapping, dedupe by email, children/camp from misused fields, dry-run report | crm-admin |
 | `appointments` | Google Calendar free/busy → slots, booking creates the event (staff invited), client gets email + SMS (replaces Calendly) | backend-core, notifications |
 | `bexio-link` | Phase A: bexio contact/invoice numbers by hand; Phase B: nightly paid-status sync | crm-admin |
-| `newsletter` | Double opt-in, consent records, our own branded templates + block builder in `/admin/`, sending via phpList through unaxus SMTP (batched), unsubscribe/bounce back to the CRM | backend-core, crm-admin |
+| `newsletter` | Sign-up + double opt-in and consent records in our CRM; sending with **Odoo Email Marketing** («One App Free», proposed 30 Nov 2026 – to verify, see open questions); CRM exports subscribers as Odoo CSV, unsubscribes/bounces from Odoo are imported back. Fallback: phpList on unaxus with our own templates | backend-core, crm-admin |
 | `switch-off` | 1–2 weeks parallel run, then cancel Zoho + Calendly | all of the above |
 
 Build order: `backend-core` → `notifications` → `crm-admin` → `zoho-import`, `appointments` → `bexio-link` → `newsletter` → `switch-off`
@@ -19,7 +19,8 @@ Build order: `backend-core` → `notifications` → `crm-admin` → `zoho-import
 ## Decisions so far
 
 - **Database:** MariaDB/MySQL at unaxus (cPanel) in production; SQLite for local development and automated tests; contract tests also run once against MariaDB before each release. Queries stay portable, dialect differences in one helper.
-- **Newsletter:** our CRM is the master list (consent, segments). phpList on unaxus as sending engine, our own HTML templates and a block builder (fixed blocks, not free drag & drop). Sending through unaxus SMTP in batches below the host's limit. If syncing CRM ↔ phpList becomes a burden, the CRM sends itself and phpList is dropped.
+- **Transactional email** (registration/booking confirmations, staff alerts – a few per week): our PHP app through the unaxus mail server (owner, 30 Nov 2026).
+- **Newsletter:** our CRM is the master list (consent, segments). Proposed sender: Odoo Email Marketing, free plan (owner's suggestion 30 Nov 2026) – editor, templates and deliverability come with it, nothing to build or host. Sync by CSV in both directions unless the Odoo plan includes API access. Fallback if Odoo doesn't fit: phpList on unaxus with our own templates + block builder, sent in batches through unaxus SMTP.
 - **SMS/WhatsApp:** the only external messaging service. SMS first, WhatsApp later behind the same interface (needs Meta business verification, own number, approved templates, client opt-in).
 - **Mailchimp / Brevo:** set aside for now (owner prefers own hosting; ~300 contacts).
 
@@ -31,6 +32,8 @@ Build order: `backend-core` → `notifications` → `crm-admin` → `zoho-import
 - Online payment (TWINT/card)
 
 ## Open questions (owner)
+
+0. Odoo (check on odoo.com/pricing, not reachable from our build container): does «One App Free» cover Email Marketing without a paid second app? Monthly/daily sending limit? Sending from @horseandmind.ch with SPF/DKIM? External API on the free plan (if not: CSV sync)? Data hosting region?
 
 1. unaxus: PHP + MariaDB versions, cron jobs allowed, outgoing mail limit per hour/day; SPF/DKIM/DMARC active (cPanel → Email Deliverability)?
 2. SMS provider: Twilio (SMS + WhatsApp later) or ASPSMS (Swiss, SMS only)?
