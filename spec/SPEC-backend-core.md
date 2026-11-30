@@ -83,8 +83,17 @@ All public POSTs: honeypot `company` must be empty (silently answer 201 and stor
 | `POST /admin/bookings/{id}/notes` | `addNote` |
 | `PATCH /admin/offers/{id}` (seats, status) | `setSeats` |
 | `GET/PUT /admin/availability` | `availability`, `setAvailability` |
+| `POST /admin/users/{id}/reset-2fa` (own password + current TOTP code) | – (new: one admin resets the other's 2FA; the other sets it up again on next login) |
 
 Cookie: `hm_admin`, `Secure; HttpOnly; SameSite=Strict; Path=/api`, idle timeout 8 h, absolute 30 days. CSRF token returned by `/auth/me`, sent as `X-CSRF-Token`. Login: 5 wrong attempts → 15 min lock per user and per IP. Passwords: `password_hash` with Argon2id if the host's PHP supports it (`PASSWORD_ARGON2ID` defined), else bcrypt (cost 12). TOTP: RFC 6238, 30 s, 6 digits, ±1 step, implemented in ~60 lines and tested against the RFC test vectors; secret encrypted with a key from `config.php` (openssl AES-256-GCM – sodium cannot be enabled on unaxus, 30 Nov 2026). 10 one-time recovery codes. Admins are created on the server with `bin/create-admin.php <email>` (prints the QR-code URI and the recovery codes once). Login email addresses are not written into the public repo.
+
+**Lost phone *and* recovery codes – fallback chain:**
+1. Recovery codes (10, one-time; print or password manager).
+2. The other admin resets your 2FA (`reset-2fa` endpoint, needs their password + current code); you log in with your password and scan a new QR code. Both admins notified by email via `notifications` once it exists; audit-logged.
+3. Both locked out: `bin/reset-2fa.php <email>` on the server (cPanel Terminal, or a one-time cron job if Terminal is not available) – same effect as 2.
+4. cPanel itself lost: unaxus support restores access to the account holder.
+
+So the root of trust is the cPanel login → it must have its own strong password + cPanel two-factor authentication (cPanel → Security → Zwei-Faktor-Authentifizierung), owner task.
 
 ## Tech stack
 
@@ -116,7 +125,7 @@ api/
     src/                  Db.php Http.php Router.php Auth.php Totp.php Crypto.php RateLimit.php
                           Contacts.php Bookings.php Offers.php Slots.php Admin.php
     migrations/           001_init.sql … (portable SQL; dialect differences via Db::sql() helper)
-    bin/                  migrate.php create-admin.php sync-offers.php
+    bin/                  migrate.php create-admin.php reset-2fa.php sync-offers.php
     jobs/                 backup.php
   tests/                  run.php, unit/*.php, api/*.php, contract/*.test.mjs
   dev-router.php          local php -S router
@@ -191,10 +200,11 @@ final class Bookings
 2. On unaxus, `https://horseandmind.ch/api/offers` answers JSON; no URL reaches `config.php` or other app files (404/403); `/data/horseand/app` contains no file reachable over HTTP.
 3. With `apiBase: "/api"` on a test build, a camp sign-up with two children creates 1 contact, 2 children, 1 booking, consents – visible in `GET /admin/data` after login + TOTP; the 2nd sign-up beyond the seat limit is marked waitlist with the waitlist message.
 4. An appointment request for a free slot succeeds; the same slot again returns 409 with the German message.
-5. Wrong password ×5 locks the login for 15 min; a write without CSRF header → 403; 6 public POSTs from one IP in 10 min → 429; honeypot filled → 201 but nothing stored.
-6. The backup cron produces an encrypted dump in `/data/horseand/backups/`, older than 30 days are removed, and a restore of that dump into a test DB succeeds (done once, documented).
-7. A push to `main` with `API_DEPLOY=true` deploys the API, runs migrations, and leaves `config.php` untouched.
-8. The live site keeps working unchanged until `apiBase` is switched (Zoho forms stay active).
+5. Admin A can reset admin B's 2FA (with A's password + code); `bin/reset-2fa.php` does the same on the server; both audit-logged.
+6. Wrong password ×5 locks the login for 15 min; a write without CSRF header → 403; 6 public POSTs from one IP in 10 min → 429; honeypot filled → 201 but nothing stored.
+7. The backup cron produces an encrypted dump in `/data/horseand/backups/`, older than 30 days are removed, and a restore of that dump into a test DB succeeds (done once, documented).
+8. A push to `main` with `API_DEPLOY=true` deploys the API, runs migrations, and leaves `config.php` untouched.
+9. The live site keeps working unchanged until `apiBase` is switched (Zoho forms stay active).
 
 ## Out of scope (deferred)
 
