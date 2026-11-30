@@ -18,7 +18,7 @@ Build order: `backend-core` → `notifications` → `crm-admin` → `zoho-import
 
 ## Decisions so far
 
-- **Database:** MySQL 8.4 at unaxus (cPanel) in production; SQLite for local development and automated tests; contract tests also run once against MariaDB before each release. Queries stay portable, dialect differences in one helper.
+- **Database:** MySQL 8.4 at unaxus (cPanel) in production; SQLite for local development and automated tests; contract tests also run once against MySQL 8.4 before each release. Queries stay portable, dialect differences in one helper.
 - **Transactional email** (registration/booking confirmations, staff alerts – a few per week): our PHP app through the unaxus mail server (owner, 30 Nov 2026).
 - **Newsletter:** our CRM is the master list (consent, segments). Proposed sender: Odoo Email Marketing, free plan (owner's suggestion 30 Nov 2026) – editor, templates and deliverability come with it, nothing to build or host. Sync by CSV in both directions unless the Odoo plan includes API access. Fallback if Odoo doesn't fit: phpList on unaxus with our own templates + block builder, sent in batches through unaxus SMTP.
 - **SMS/WhatsApp:** the only external messaging service. SMS first, WhatsApp later behind the same interface (needs Meta business verification, own number, approved templates, client opt-in).
