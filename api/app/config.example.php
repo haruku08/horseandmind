@@ -1,0 +1,13 @@
+<?php
+// Copy to config.php ON THE SERVER ONLY (/data/horseand/app/config.php) and fill in.
+// Never commit config.php – the repository is public. The deploy never uploads or overwrites it.
+return [
+    'db' => [
+        'dsn' => 'mysql:host=localhost;dbname=horseand_crm;charset=utf8mb4',
+        'user' => 'horseand_crmapp',
+        'password' => 'CHANGE-ME',
+    ],
+    // camps.json as uploaded by the deploy (source: src/data/camps.json)
+    'camps_json' => __DIR__ . '/data/camps.json',
+    'log_file' => __DIR__ . '/var/api.log',
+];

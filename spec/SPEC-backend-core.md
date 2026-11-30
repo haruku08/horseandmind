@@ -120,7 +120,7 @@ api/
   public/index.php        → built into dist/api/index.php (only public file; requires ../../app/bootstrap.php)
   public/.htaccess        → dist/api/.htaccess (route everything to index.php, no listing)
   app/                    → deployed to /data/horseand/app (second FTP account)
-    bootstrap.php         loads config, autoloads src/, error handling, runs pending migrations under a DB lock
+    bootstrap.php         loads config, autoloads src/ (migrations run via bin/migrate.php and /_deploy, not per request)
     config.example.php    template; real config.php only on the server, never in git or dist/
     src/                  Db.php Http.php Router.php Auth.php Totp.php Crypto.php RateLimit.php
                           Contacts.php Bookings.php Offers.php Slots.php Admin.php

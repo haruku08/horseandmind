@@ -4,7 +4,7 @@ Plan: [`tasks/plan.md`](plan.md) · Spec: [`spec/SPEC-backend-core.md`](../spec/
 
 ## Phase A – Public API
 
-- [ ] **T1 Skeleton + offers**
+- [x] **T1 Skeleton + offers** (30 Nov 2026)
   - Acceptance: `api/` layout as in the spec; `Db` (PDO, SQLite + MySQL DSN from config, `transaction()`, `sql()` dialect helper), `Http` (JSON in/out, `HttpError`), `Router`; migration runner + `001_init.sql` (all tables of the spec); `bin/sync-offers.php` upserts `camps.json` by slug (never deletes); `GET /offers` returns upcoming offers with `seatsLeft`; own test runner `api/tests/run.php`; `api/dev-router.php`; `.gitignore` for `api/var/`, `api/app/config.php`.
   - Verify: `php api/tests/run.php` (migrations apply on empty SQLite; sync twice = same rows; `/offers` hides past camps); `php -S 127.0.0.1:8081 api/dev-router.php` + `curl /api/offers`.
   - Files: `api/public/index.php`, `api/app/bootstrap.php`, `api/app/src/{Db,Http,Router,Offers}.php`, `api/app/migrations/001_init.sql`, `api/app/bin/{migrate,sync-offers}.php`, `api/tests/run.php`, `api/dev-router.php`, `api/app/config.example.php`, `.gitignore`

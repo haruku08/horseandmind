@@ -1,0 +1,8 @@
+{
+  "_help": "Test fixture in the shape of src/data/camps.json. Tests pin today to 2027-03-01.",
+  "camps": [
+    { "id": "ldg-2026-10", "camp": "land-der-gefuehle", "title": "Das Land der Gefühle", "start": "2026-10-05", "end": "2026-10-08", "time": "09.00–12.00", "price": 360, "status": "auto", "seatsLeft": null },
+    { "id": "ldg-2027-04", "camp": "land-der-gefuehle", "title": "Das Land der Gefühle", "start": "2027-04-19", "end": "2027-04-22", "time": "08.30–11.30", "price": 360, "status": "auto", "seatsLeft": null, "seats": 6 },
+    { "id": "ldg-2027-07", "camp": "land-der-gefuehle", "title": "Das Land der Gefühle", "start": "2027-07-12", "end": "2027-07-15", "time": "09.00–12.00", "price": null, "status": "waitlist", "seatsLeft": null }
+  ]
+}
