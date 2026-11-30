@@ -24,6 +24,13 @@ Build order: `backend-core` → `notifications` → `crm-admin` → `zoho-import
 - **SMS/WhatsApp:** the only external messaging service. SMS first, WhatsApp later behind the same interface (needs Meta business verification, own number, approved templates, client opt-in).
 - **Mailchimp / Brevo:** set aside for now (owner prefers own hosting; ~300 contacts).
 
+## Host facts (unaxus, checked in cPanel 30 Nov 2026)
+
+- Server `cloud70.unaxus.net`, cPanel theme Jupiter. Home `/data/horseand`, web root `/data/horseand/public_html` → API code + config go to `/data/horseand/app` (outside the web root).
+- Cron jobs available (none set up yet); PHP CLI `/usr/local/bin/php`. Cron email currently goes to the local account mailbox – set a real address with the first job.
+- Email deliverability for horseandmind.ch: DKIM, SPF, PTR valid; DMARC added 30 Nov 2026 (`v=DMARC1; p=none;`) → all valid.
+- Still to ask unaxus: PHP + MariaDB versions, outgoing mail limit per hour/day.
+
 ## Deferred (V2)
 
 - WhatsApp messages (after SMS works)
@@ -35,7 +42,7 @@ Build order: `backend-core` → `notifications` → `crm-admin` → `zoho-import
 
 0. Odoo (check on odoo.com/pricing, not reachable from our build container): does «One App Free» cover Email Marketing without a paid second app? Monthly/daily sending limit? Sending from @horseandmind.ch with SPF/DKIM? External API on the free plan (if not: CSV sync)? Data hosting region?
 
-1. unaxus: PHP + MariaDB versions, cron jobs allowed, outgoing mail limit per hour/day; SPF/DKIM/DMARC active (cPanel → Email Deliverability)?
+1. unaxus: PHP + MariaDB versions, outgoing mail limit per hour/day (cron + deliverability done, see Host facts)?
 2. SMS provider: Twilio (SMS + WhatsApp later) or ASPSMS (Swiss, SMS only)?
 3. Is «Beratungsgespräch» the Erstgespräch, or do Coaching/Reitpädagogik bookings also get client messages?
 4. Which @horseandmind.ch addresses and which phone numbers get staff alerts? Is email on Google Workspace or unaxus mailboxes?
