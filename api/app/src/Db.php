@@ -98,6 +98,25 @@ final class Db
     }
 
     /**
+     * Named lock across requests (MySQL GET_LOCK); SQLite serialises writers by itself.
+     * Used where there is no row to lock, e.g. two people booking the same free slot.
+     */
+    public function withLock(string $name, callable $fn): mixed
+    {
+        if ($this->driver !== 'mysql') {
+            return $fn();
+        }
+        if ((int) $this->value('SELECT GET_LOCK(?, 10)', ["hm_$name"]) !== 1) {
+            throw new HttpError(503, 'Gerade ist viel los. Bitte versuch es in einem Moment nochmals.');
+        }
+        try {
+            return $fn();
+        } finally {
+            $this->value('SELECT RELEASE_LOCK(?)', ["hm_$name"]);
+        }
+    }
+
+    /**
      * @template T
      * @param callable():T $fn
      * @return T

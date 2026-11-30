@@ -14,7 +14,7 @@ Plan: [`tasks/plan.md`](plan.md) · Spec: [`spec/SPEC-backend-core.md`](../spec/
   - Verify: API tests for each branch.
   - Files: `src/{Contacts,Bookings,RateLimit}.php`, `api/tests/api/camp.php`, `api/tests/unit/contacts.php`
 
-- [ ] **T3 Slots, appointment, contact**
+- [x] **T3 Slots, appointment, contact** (30 Nov 2026)
   - Acceptance: `GET /slots` = port of `freeSlots` (availability, blocked days, existing appointments, 30-min steps, max 60 days); `POST /bookings/appointment` re-checks the slot in a transaction → 409 with the demo message; `POST /contact` kept.
   - Verify: unit tests with the demo's cases; API tests incl. double-booking → 409.
   - Files: `src/Slots.php`, `src/Bookings.php`, `api/tests/unit/slots.php`, `api/tests/api/appointment.php`

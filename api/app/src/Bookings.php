@@ -70,6 +70,78 @@ final class Bookings
         });
     }
 
+    /** GET /slots?service=&days= */
+    public function slots(Request $req): array
+    {
+        $service = (string) ($req->query['service'] ?? '');
+        $slots = new Slots($this->app->db());
+        if (!$slots->knows($service)) {
+            throw new HttpError(400, 'Bitte wähle ein Angebot.');
+        }
+        return ['days' => $slots->free($service, (int) ($req->query['days'] ?? 21), $this->app->today())];
+    }
+
+    /** POST /bookings/appointment */
+    public function appointment(Request $req): Response
+    {
+        $ok = 'Danke! Dein Termin ist eingetragen.';
+        if (Input::isBot($req->body)) {
+            return new Response(201, ['message' => $ok]);
+        }
+        $f = Input::fields($req->body);
+        Input::requireContact($f);
+        $details = Input::details($req->body);
+        $db = $this->app->db();
+        $slots = new Slots($db);
+        if (!$slots->knows($f['service'])) {
+            throw new HttpError(400, 'Bitte wähle ein Angebot.');
+        }
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/', $f['start'])) {
+            throw new HttpError(400, 'Bitte wähle einen Termin.');
+        }
+        $this->limit($req);
+        return $db->withLock('appointments', function () use ($db, $slots, $f, $details, $req, $ok) {
+            return $db->transaction(function () use ($db, $slots, $f, $details, $req, $ok) {
+                if (!$slots->isFree($f['service'], $f['start'], $this->app->today())) {
+                    throw new HttpError(409, 'Diese Zeit ist leider nicht mehr frei. Bitte wähle eine andere.');
+                }
+                $contacts = new Contacts($db);
+                $contactId = $contacts->upsert($f);
+                $db->insert('bookings', [
+                    'contact_id' => $contactId, 'kind' => 'appointment', 'service' => $f['service'], 'start' => $f['start'],
+                    'status' => 'gebucht', 'source' => $f['source'], 'message' => $f['message'],
+                    'details' => json_encode($details, JSON_UNESCAPED_UNICODE),
+                ]);
+                $contacts->recordConsents($contactId, $details, $f['source'], $this->ipHash($req));
+                return new Response(201, ['message' => $ok]);
+            });
+        });
+    }
+
+    /** POST /contact – kept for the contract; no page uses it since 22 Nov 2026. */
+    public function contact(Request $req): Response
+    {
+        $ok = 'Danke für deine Nachricht! Ich melde mich so bald wie möglich.';
+        if (Input::isBot($req->body)) {
+            return new Response(201, ['message' => $ok]);
+        }
+        $f = Input::fields($req->body);
+        Input::requireContact($f);
+        $details = Input::details($req->body);
+        $this->limit($req);
+        $db = $this->app->db();
+        $db->transaction(function () use ($db, $f, $details, $req) {
+            $contacts = new Contacts($db);
+            $contactId = $contacts->upsert($f);
+            $db->insert('bookings', [
+                'contact_id' => $contactId, 'kind' => 'contact', 'status' => 'neu', 'source' => $f['source'],
+                'message' => $f['message'], 'details' => json_encode($details, JSON_UNESCAPED_UNICODE),
+            ]);
+            $contacts->recordConsents($contactId, $details, $f['source'], $this->ipHash($req));
+        });
+        return new Response(201, ['message' => $ok]);
+    }
+
     /** Bots get the same answer as people, and nothing is stored. */
     private function fakeOk(): Response
     {
