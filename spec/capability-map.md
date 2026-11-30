@@ -30,7 +30,7 @@ Build order: `backend-core` → `notifications` → `crm-admin` → `zoho-import
 - Cron jobs available (none set up yet); PHP CLI `/usr/local/bin/php`. Cron email currently goes to the local account mailbox – set a real address with the first job.
 - Email deliverability for horseandmind.ch: DKIM, SPF, PTR valid; DMARC added 30 Nov 2026 (`v=DMARC1; p=none;`) → all valid.
 - MySQL 8.4.13 Community (utf8mb4), cPanel prefix `horseand_`; 3 old WordPress DBs (`horseand_wp23`, `wp369`, `wp56`) – keep until `wp-old/` is deleted.
-- Website PHP 8.3 (CloudLinux PHP selector; phpMyAdmin runs 8.4.28). Extensions 30 Nov 2026: `nd_pdo_mysql` on, `sodium` off → to be ticked (needed for encrypting the 2FA secrets; fallback: openssl).
+- Website PHP 8.3 (CloudLinux PHP selector; phpMyAdmin runs 8.4.28). Extensions 30 Nov 2026: `nd_pdo_mysql` on; `sodium` cannot be enabled (selector refuses) → encryption via openssl.
 - Still to ask unaxus: outgoing mail limit per hour/day.
 
 ## Deferred (V2)
