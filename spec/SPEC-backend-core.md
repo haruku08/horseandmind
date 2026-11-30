@@ -45,7 +45,7 @@ Plain portable SQL; JSON is stored as `TEXT` and decoded in PHP (works the same 
 | `availability` | weekday, time_from, time_to | demo «Öffnungszeiten»; replaced/extended by `appointments` |
 | `blocked_days` | date | |
 | `consents` | contact_id, type `agb`\|`privacy`\|`newsletter`, given_at, withdrawn_at, source, ip_hash | written on every form post that carries the checkbox |
-| `users` | email, password_hash, totp_secret (encrypted), recovery_codes (hashed, JSON), failed_logins, locked_until, last_login_at | one admin row for now |
+| `users` | email, name, password_hash, totp_secret (encrypted), recovery_codes (hashed, JSON), failed_logins, locked_until, last_login_at | two full admins: Manuela + Kim (owner, 30 Nov 2026); every account has its own password + 2FA; audit log shows who did what |
 | `sessions` | id (random 256 bit, stored hashed), user_id, csrf_token, created_at, last_seen_at, ip_hash | DB sessions, not PHP file sessions (shared hosting) |
 | `rate_limits` | key (ip_hash + route), window_start, count | |
 | `audit_log` | user_id (nullable), action, entity, entity_id, before (JSON), after (JSON) | every admin write + deletes |
@@ -84,7 +84,7 @@ All public POSTs: honeypot `company` must be empty (silently answer 201 and stor
 | `PATCH /admin/offers/{id}` (seats, status) | `setSeats` |
 | `GET/PUT /admin/availability` | `availability`, `setAvailability` |
 
-Cookie: `hm_admin`, `Secure; HttpOnly; SameSite=Strict; Path=/api`, idle timeout 8 h, absolute 30 days. CSRF token returned by `/auth/me`, sent as `X-CSRF-Token`. Login: 5 wrong attempts → 15 min lock per user and per IP. Passwords: `password_hash` with Argon2id if the host's PHP supports it (`PASSWORD_ARGON2ID` defined), else bcrypt (cost 12). TOTP: RFC 6238, 30 s, 6 digits, ±1 step, implemented in ~60 lines and tested against the RFC test vectors; secret encrypted with a key from `config.php` (openssl AES-256-GCM – sodium cannot be enabled on unaxus, 30 Nov 2026). 10 one-time recovery codes. The first admin is created on the server with `bin/create-admin.php` (prints the QR-code URI once).
+Cookie: `hm_admin`, `Secure; HttpOnly; SameSite=Strict; Path=/api`, idle timeout 8 h, absolute 30 days. CSRF token returned by `/auth/me`, sent as `X-CSRF-Token`. Login: 5 wrong attempts → 15 min lock per user and per IP. Passwords: `password_hash` with Argon2id if the host's PHP supports it (`PASSWORD_ARGON2ID` defined), else bcrypt (cost 12). TOTP: RFC 6238, 30 s, 6 digits, ±1 step, implemented in ~60 lines and tested against the RFC test vectors; secret encrypted with a key from `config.php` (openssl AES-256-GCM – sodium cannot be enabled on unaxus, 30 Nov 2026). 10 one-time recovery codes. Admins are created on the server with `bin/create-admin.php <email>` (prints the QR-code URI and the recovery codes once). Login email addresses are not written into the public repo.
 
 ## Tech stack
 
@@ -100,7 +100,7 @@ Contract tests (same cases vs. mock-api.js and vs. PHP):  node --test api/tests/
 Local API server:  php -S 127.0.0.1:8081 api/dev-router.php      (uses api/app/config.local.php → SQLite file in api/var/)
 Site against local API:  API_BASE=http://127.0.0.1:8081/api node build.mjs && python3 -m http.server 8080 -d dist
 Migrate (server, also runs automatically after deploy):  /usr/local/bin/php /data/horseand/app/bin/migrate.php
-Create admin (server, once):  /usr/local/bin/php /data/horseand/app/bin/create-admin.php you@horseandmind.ch
+Create admin (server, once per person):  /usr/local/bin/php /data/horseand/app/bin/create-admin.php <email>
 Nightly backup (cron 03:17):  /usr/local/bin/php /data/horseand/app/jobs/backup.php
 ```
 
@@ -202,13 +202,13 @@ final class Bookings
 - Google Calendar free/busy + events → `appointments`
 - `admin.js` talking to the real API → `crm-admin`
 - Paging / search on the server (snapshot is enough for ~300 contacts)
-- Second (read-only) admin user
+- Roles (e.g. read-only) – both admins have full rights in V1
 - Off-host copy of backups (e.g. to Drive) – decide with `crm-admin`
 - Delete-contact (right to erasure) endpoint → `crm-admin`
 
 ## Open questions
 
 1. ~~PHP extensions~~ – settled 30 Nov: nd_pdo_mysql on, sodium not available → openssl AES-256-GCM. Only check left: openssl enabled (almost always; the first deploy verifies).
-2. **Camp dates:** OK that `camps.json` stays the source for dates and the DB holds seats/status (proposal above)?
-3. **Admin login email:** which address is the admin user (e.g. manuela@ or info@horseandmind.ch)? Which authenticator app will Manuela use (any TOTP app works)?
+2. ~~Camp dates~~ – proposal above (camps.json = dates, DB = seats/status/waitlist, synced on deploy); «Neues Camp anlegen» in the admin is deferred. Awaiting owner OK.
+3. ~~Admin login~~ – settled 30 Nov: two admins (Manuela, Kim) with their personal @horseandmind.ch addresses; Manuela has an authenticator app.
 4. **Weekly groups:** names, weekdays, times and seats of the current Reitpädagogik groups (can come with the Zoho export; not needed to build).
