@@ -88,7 +88,7 @@ Cookie: `hm_admin`, `Secure; HttpOnly; SameSite=Strict; Path=/api`, idle timeout
 
 ## Tech stack
 
-- PHP ≥ 8.1 (exact version on unaxus still to confirm), extensions: PDO (mysql + sqlite), sodium, json, mbstring. No Composer.
+- PHP ≥ 8.1, written for 8.4 (phpMyAdmin on unaxus reports 8.4.28 – that may be cPanel's own PHP; the website's version is confirmed in MultiPHP Manager), extensions: pdo_mysql, sodium, json, mbstring (pdo_sqlite only in tests). No Composer.
 - MySQL 8.4 (unaxus: 8.4.13 Community, utf8mb4, local socket – checked 30 Nov 2026); DB/user names get the cPanel prefix `horseand_` (e.g. `horseand_crm`). SQLite 3 for tests.
 - Node 22 (already used by `build.mjs`) only for the contract tests – no npm packages (`node:test`).
 
@@ -208,7 +208,7 @@ final class Bookings
 
 ## Open questions
 
-1. **PHP version + extensions** on unaxus (MySQL 8.4.13 confirmed 30 Nov) – PHP < 8.1 or missing sodium/Argon2id changes details, not the design.
+1. **PHP version + extensions for the website** (MultiPHP Manager / «PHP-Version auswählen»): is it 8.4 like phpMyAdmin, and are pdo_mysql + sodium enabled? MySQL 8.4.13 confirmed 30 Nov.
 2. **Camp dates:** OK that `camps.json` stays the source for dates and the DB holds seats/status (proposal above)?
 3. **Admin login email:** which address is the admin user (e.g. manuela@ or info@horseandmind.ch)? Which authenticator app will Manuela use (any TOTP app works)?
 4. **Weekly groups:** names, weekdays, times and seats of the current Reitpädagogik groups (can come with the Zoho export; not needed to build).
