@@ -1,6 +1,6 @@
 # Spec: backend-core — V1
 
-Status: **draft for review** (30 Nov 2026). Module id `backend-core` from [`capability-map.md`](capability-map.md); product context in [`docs/crm-spec.md`](../docs/crm-spec.md).
+Status: **approved** (owner, 30 Nov 2026). Module id `backend-core` from [`capability-map.md`](capability-map.md); product context in [`docs/crm-spec.md`](../docs/crm-spec.md). Plan: [`tasks/plan.md`](../tasks/plan.md).
 
 ## Objective
 
@@ -219,6 +219,6 @@ final class Bookings
 ## Open questions
 
 1. ~~PHP extensions~~ – settled 30 Nov: nd_pdo_mysql on, sodium not available → openssl AES-256-GCM. Only check left: openssl enabled (almost always; the first deploy verifies).
-2. ~~Camp dates~~ – proposal above (camps.json = dates, DB = seats/status/waitlist, synced on deploy); «Neues Camp anlegen» in the admin is deferred. Awaiting owner OK.
+2. ~~Camp dates~~ – settled 30 Nov (owner OK): camps.json = dates, DB = seats/status/waitlist, synced on deploy; «Neues Camp anlegen» in the admin is deferred.
 3. ~~Admin login~~ – settled 30 Nov: two admins (Manuela, Kim) with their personal @horseandmind.ch addresses; Manuela has an authenticator app.
 4. **Weekly groups:** names, weekdays, times and seats of the current Reitpädagogik groups (can come with the Zoho export; not needed to build).

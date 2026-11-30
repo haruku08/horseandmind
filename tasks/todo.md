@@ -1,0 +1,79 @@
+# Tasks: backend-core
+
+Plan: [`tasks/plan.md`](plan.md) · Spec: [`spec/SPEC-backend-core.md`](../spec/SPEC-backend-core.md). Status: **draft for review** (30 Nov 2026).
+
+## Phase A – Public API
+
+- [ ] **T1 Skeleton + offers**
+  - Acceptance: `api/` layout as in the spec; `Db` (PDO, SQLite + MySQL DSN from config, `transaction()`, `sql()` dialect helper), `Http` (JSON in/out, `HttpError`), `Router`; migration runner + `001_init.sql` (all tables of the spec); `bin/sync-offers.php` upserts `camps.json` by slug (never deletes); `GET /offers` returns upcoming offers with `seatsLeft`; own test runner `api/tests/run.php`; `api/dev-router.php`; `.gitignore` for `api/var/`, `api/app/config.php`.
+  - Verify: `php api/tests/run.php` (migrations apply on empty SQLite; sync twice = same rows; `/offers` hides past camps); `php -S 127.0.0.1:8081 api/dev-router.php` + `curl /api/offers`.
+  - Files: `api/public/index.php`, `api/app/bootstrap.php`, `api/app/src/{Db,Http,Router,Offers}.php`, `api/app/migrations/001_init.sql`, `api/app/bin/{migrate,sync-offers}.php`, `api/tests/run.php`, `api/dev-router.php`, `api/app/config.example.php`, `.gitignore`
+
+- [ ] **T2 Camp sign-up**
+  - Acceptance: `POST /bookings/camp` = demo behaviour: validation + German errors, contact upsert by email, children upsert (age → birth_year, age_at_booking), `interesse`, waitlist when seats exceeded, consents rows, `details` = unknown fields (length-checked), honeypot → 201 + nothing stored, rate limit 5/10 min/IP → 429.
+  - Verify: API tests for each branch.
+  - Files: `src/{Contacts,Bookings,RateLimit}.php`, `api/tests/api/camp.php`, `api/tests/unit/contacts.php`
+
+- [ ] **T3 Slots, appointment, contact**
+  - Acceptance: `GET /slots` = port of `freeSlots` (availability, blocked days, existing appointments, 30-min steps, max 60 days); `POST /bookings/appointment` re-checks the slot in a transaction → 409 with the demo message; `POST /contact` kept.
+  - Verify: unit tests with the demo's cases; API tests incl. double-booking → 409.
+  - Files: `src/Slots.php`, `src/Bookings.php`, `api/tests/unit/slots.php`, `api/tests/api/appointment.php`
+
+- [ ] **T4 Contract tests**
+  - Acceptance: one JSON case list (request → expected status + body shape/message) run against `mock-api.js` (Node, fake `localStorage`/`HM_CONFIG`) and against PHP over `php -S`; both green.
+  - Verify: `node --test api/tests/contract/`.
+  - Files: `api/tests/contract/cases.json`, `api/tests/contract/{mock,php}.test.mjs`
+
+**Checkpoint A** – local site built with `API_BASE=http://127.0.0.1:8081/api` books a camp + an appointment end-to-end. Review with owner.
+
+## Phase B – Admin API
+
+- [ ] **T5 Crypto, TOTP, users**
+  - Acceptance: `Crypto` = openssl AES-256-GCM with key from config (tamper → exception); `Totp` passes the RFC 6238 test vectors, ±1 step; `Passwords` uses Argon2id if available else bcrypt 12; `bin/create-admin.php <email>` creates a user, prints password prompt, QR URI and 10 recovery codes once.
+  - Verify: unit tests; run `create-admin.php` against local SQLite.
+  - Files: `src/{Crypto,Totp,Passwords,Users}.php`, `bin/create-admin.php`, `api/tests/unit/{crypto,totp}.php`
+
+- [ ] **T6 Login + sessions**
+  - Acceptance: `/auth/login` → `needsTotp`; `/auth/totp` (code or recovery code, recovery code single-use) → `hm_admin` cookie (Secure, HttpOnly, SameSite=Strict, Path=/api), DB session (hashed id), 8 h idle / 30 d absolute; `/auth/me` returns user + CSRF token; `/auth/logout`; 5 failures → 15 min lock per user and per IP.
+  - Verify: API tests for success, wrong password, wrong code, lock-out, expiry, recovery code reuse.
+  - Files: `src/{Auth,Sessions}.php`, `api/tests/api/auth.php`
+
+- [ ] **T7 Admin endpoints + audit**
+  - Acceptance: `GET /admin/data` snapshot in the shape `admin.js` reads today (ids with prefixes); `PATCH /admin/bookings/{id}`, `POST …/notes`, `PATCH /admin/offers/{id}`, `GET/PUT /admin/availability`, `POST /admin/users/{id}/reset-2fa` (own password + code); CSRF required on writes (403); every write in `audit_log`; `bin/reset-2fa.php <email>`.
+  - Verify: API tests per route incl. 401 without session, 403 without CSRF; snapshot compared with `HMMock.crm.data()` field names.
+  - Files: `src/{Admin,Audit}.php`, `bin/reset-2fa.php`, `api/tests/api/admin.php`
+
+**Checkpoint B** – review with owner.
+
+## Phase C – Server pieces
+
+- [ ] **T8 Build integration**
+  - Acceptance: `build.mjs` copies `api/public/` → `dist/api/` when `apiBase` is not `"mock"`; `src/static/.htaccess` skips redirects for `/api/`; `api/public/.htaccess` routes to `index.php`, no directory listing; `index.php` finds `../../app/bootstrap.php`.
+  - Verify: `node build.mjs` (mock → no `dist/api`; `API_BASE=/api` → `dist/api/index.php`); local Apache-free check of paths; existing build warnings unchanged.
+  - Files: `build.mjs`, `src/static/.htaccess`, `api/public/.htaccess`
+
+- [ ] **T9 Deploy job**
+  - Acceptance: `deploy.yml` job `deploy-api` (only if `vars.API_DEPLOY == 'true'`): runs PHP tests, uploads `api/app/` via FTPS (excludes `config.php`, `var/`), then calls `POST /api/_deploy` with `X-Deploy-Token` → migrations + offer sync + JSON report (PHP version, openssl, pdo_mysql, Argon2id). Website job runs after it. Unknown callers of `/_deploy` → 404.
+  - Verify: workflow syntax check; `/_deploy` API tests; job stays skipped while `API_DEPLOY` is unset.
+  - Files: `.github/workflows/deploy.yml`, `src/Deploy.php`, `api/tests/api/deploy.php`
+
+- [ ] **T10 Backup**
+  - Acceptance: `jobs/backup.php` dumps all tables via PDO (no shell `mysqldump` dependency), gzip + openssl encrypt, writes to `/data/horseand/backups/` (path from config), deletes files > 30 days, logs; `bin/restore.php` decrypts into a given DB; mail on failure only.
+  - Verify: backup + restore round-trip test on SQLite (and MySQL in T11).
+  - Files: `jobs/backup.php`, `bin/restore.php`, `src/Backup.php`, `api/tests/unit/backup.php`
+
+- [ ] **T11 MySQL run**
+  - Acceptance: whole test suite green against a local MySQL 8 in the dev container; parallel camp sign-ups cannot exceed seats.
+  - Verify: `HM_TEST_DSN=mysql:… php api/tests/run.php`.
+  - Files: `api/tests/run.php` (DSN switch), fixes where needed
+
+**Checkpoint C** – review with owner.
+
+## Phase D – On unaxus
+
+- [ ] **T12 Owner setup + live verification** (guided step by step, like the cPanel checks)
+  - Owner: cPanel 2FA on; create DB `horseand_crm` + user with limited rights; FTP account for `/data/horseand/app`; upload `config.php` (I prepare it without secrets, owner fills passwords); GitHub secrets `FTP_APP_USERNAME`, `FTP_APP_PASSWORD`, `DEPLOY_TOKEN` + variable `API_DEPLOY=true`; backup cron 03:17; `create-admin.php` for Manuela and Kim (Terminal or one-time cron).
+  - Verify: spec success criteria 2–9 on the live host, incl. one restore test and the old-URL redirect smoke test; then `docs/backend-setup.md` records what was done.
+  - Files: `docs/backend-setup.md`, `api/app/config.example.php`
+
+Forms stay on Zoho until the owner decides to switch `apiBase` (that switch belongs with `notifications`, so new bookings also send alerts).
