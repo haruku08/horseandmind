@@ -48,7 +48,7 @@ function test_app(array $config = []): App
         'db' => ['dsn' => $dsn, 'user' => getenv('HM_TEST_USER') ?: null, 'password' => getenv('HM_TEST_PASSWORD') ?: null],
         'today' => '2027-03-01',
         'camps_json' => __DIR__ . '/fixtures/camps.json',
-        'log_file' => null,
+        'log_file' => getenv('HM_TEST_LOG') ?: '/dev/null',
     ];
     $app = new App(array_replace_recursive($base, $config));
     if (str_starts_with($dsn, 'mysql:')) {

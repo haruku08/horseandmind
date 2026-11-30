@@ -67,10 +67,12 @@ final class Db
     }
 
     /** Insert a row (column names are code constants, never user input). Returns the new id. */
-    public function insert(string $table, array $row): int
+    public function insert(string $table, array $row, bool $timestamps = true): int
     {
-        $now = self::now();
-        $row += ['created_at' => $now, 'updated_at' => $now];
+        if ($timestamps) {
+            $now = self::now();
+            $row += ['created_at' => $now, 'updated_at' => $now];
+        }
         $cols = array_keys($row);
         $this->run(
             sprintf('INSERT INTO %s (%s) VALUES (%s)', $table, implode(', ', $cols), implode(', ', array_fill(0, count($cols), '?'))),

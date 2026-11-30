@@ -28,7 +28,9 @@ final class App
         }
         $r = new Router();
         $offers = new Offers($this->db());
+        $bookings = new Bookings($this);
         $r->add('GET', '/offers', fn () => ['offers' => $offers->upcoming($this->today())]);
+        $r->add('POST', '/bookings/camp', fn (Request $q) => $bookings->camp($q));
         return $this->router = $r;
     }
 

@@ -1,0 +1,89 @@
+<?php
+declare(strict_types=1);
+
+/** Public booking endpoints. Responses and messages match mock-api.js. */
+final class Bookings
+{
+    public const STATUSES = ['neu', 'kontaktiert', 'gebucht', 'bezahlt', 'abgeschlossen', 'abgesagt'];
+    /** Public POSTs per IP that reach storage, per 10 minutes. */
+    public const POST_LIMIT = 5;
+
+    public function __construct(private App $app) {}
+
+    /** POST /bookings/camp */
+    public function camp(Request $req): Response
+    {
+        if (Input::isBot($req->body)) {
+            return $this->fakeOk();
+        }
+        $f = Input::fields($req->body);
+        Input::requireContact($f);
+        $children = Input::children($req->body['children'] ?? null);
+        if (!$children) {
+            throw new HttpError(400, 'Bitte gib mindestens ein Kind an.');
+        }
+        $details = Input::details($req->body);
+        $interest = $f['date'] === 'interesse';
+        $db = $this->app->db();
+        $offers = new Offers($db);
+        if (!$interest) {
+            $offer = $offers->bySlug($f['date']);
+            if (!$offer || $offer['status'] === 'closed' || ($offer['type'] === 'camp' && $offer['date_to'] < $this->app->today())) {
+                throw new HttpError(400, 'Bitte wähle ein Datum aus der Liste.');
+            }
+        }
+        $this->limit($req);
+
+        return $db->transaction(function () use ($db, $offers, $f, $children, $details, $interest, $req) {
+            $wait = false;
+            $offerId = null;
+            if (!$interest) {
+                $offer = $db->one('SELECT * FROM offers WHERE slug = ?' . $db->forUpdate(), [$f['date']]);
+                $offerId = (int) $offer['id'];
+                $full = $offer['seats'] !== null && $offers->seatsTaken($offerId) + count($children) > (int) $offer['seats'];
+                $wait = $full || in_array($offer['status'], ['waitlist', 'full'], true);
+            }
+            $contacts = new Contacts($db);
+            $contactId = $contacts->upsert($f);
+            $kids = $contacts->upsertChildren($contactId, $children, $this->app->today());
+            $bookingId = $db->insert('bookings', [
+                'contact_id' => $contactId,
+                'kind' => $interest ? 'interest' : (isset($offer) && $offer['type'] === 'group' ? 'group' : 'camp'),
+                'offer_id' => $offerId,
+                'status' => 'neu',
+                'waitlist' => $wait ? 1 : 0,
+                'source' => $f['source'],
+                'message' => $f['message'],
+                'details' => json_encode($details, JSON_UNESCAPED_UNICODE),
+            ]);
+            foreach ($kids as $k) {
+                $db->insert('booking_children', ['booking_id' => $bookingId, 'child_id' => $k['id'], 'age_at_booking' => $k['age']], false);
+            }
+            $contacts->recordConsents($contactId, $details, $f['source'], $this->ipHash($req));
+            if ($interest) {
+                return new Response(201, ['message' => 'Danke! Wir melden uns, sobald die nächsten Camp-Daten feststehen.']);
+            }
+            if ($wait) {
+                return new Response(201, ['message' => 'Danke! Das Camp ist leider voll – du stehst auf der Warteliste. Wir melden uns, sobald ein Platz frei wird.']);
+            }
+            return new Response(201, ['message' => 'Danke! Deine Anmeldung ist angekommen. Wir melden uns mit der Bestätigung.']);
+        });
+    }
+
+    /** Bots get the same answer as people, and nothing is stored. */
+    private function fakeOk(): Response
+    {
+        return new Response(201, ['message' => 'Danke! Deine Anmeldung ist angekommen. Wir melden uns mit der Bestätigung.']);
+    }
+
+    private function limit(Request $req): void
+    {
+        (new RateLimit($this->app->db()))->hit('post:' . $this->ipHash($req), self::POST_LIMIT, 600);
+    }
+
+    /** IPs are never stored in clear; the salt lives in config.php. */
+    public function ipHash(Request $req): string
+    {
+        return hash('sha256', ($this->app->config['ip_salt'] ?? 'hm') . '|' . $req->ip);
+    }
+}

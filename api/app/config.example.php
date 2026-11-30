@@ -7,6 +7,8 @@ return [
         'user' => 'horseand_crmapp',
         'password' => 'CHANGE-ME',
     ],
+    // Random string (e.g. 32+ characters) – IP addresses are only stored as salted hashes.
+    'ip_salt' => 'CHANGE-ME',
     // camps.json as uploaded by the deploy (source: src/data/camps.json)
     'camps_json' => __DIR__ . '/data/camps.json',
     'log_file' => __DIR__ . '/var/api.log',

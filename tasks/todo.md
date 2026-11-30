@@ -9,7 +9,7 @@ Plan: [`tasks/plan.md`](plan.md) · Spec: [`spec/SPEC-backend-core.md`](../spec/
   - Verify: `php api/tests/run.php` (migrations apply on empty SQLite; sync twice = same rows; `/offers` hides past camps); `php -S 127.0.0.1:8081 api/dev-router.php` + `curl /api/offers`.
   - Files: `api/public/index.php`, `api/app/bootstrap.php`, `api/app/src/{Db,Http,Router,Offers}.php`, `api/app/migrations/001_init.sql`, `api/app/bin/{migrate,sync-offers}.php`, `api/tests/run.php`, `api/dev-router.php`, `api/app/config.example.php`, `.gitignore`
 
-- [ ] **T2 Camp sign-up**
+- [x] **T2 Camp sign-up** (30 Nov 2026)
   - Acceptance: `POST /bookings/camp` = demo behaviour: validation + German errors, contact upsert by email, children upsert (age → birth_year, age_at_booking), `interesse`, waitlist when seats exceeded, consents rows, `details` = unknown fields (length-checked), honeypot → 201 + nothing stored, rate limit 5/10 min/IP → 429.
   - Verify: API tests for each branch.
   - Files: `src/{Contacts,Bookings,RateLimit}.php`, `api/tests/api/camp.php`, `api/tests/unit/contacts.php`
