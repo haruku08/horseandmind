@@ -58,7 +58,7 @@ Plan: [`tasks/plan.md`](plan.md) · Spec: [`spec/SPEC-backend-core.md`](../spec/
   - Verify: workflow syntax check; `/_deploy` API tests; job stays skipped while `API_DEPLOY` is unset.
   - Files: `.github/workflows/deploy.yml`, `src/Deploy.php`, `api/tests/api/deploy.php`
 
-- [ ] **T10 Backup**
+- [x] **T10 Backup** (1 Dec 2026)
   - Acceptance: `jobs/backup.php` dumps all tables via PDO (no shell `mysqldump` dependency), gzip + openssl encrypt, writes to `/data/horseand/backups/` (path from config), deletes files > 30 days, logs; `bin/restore.php` decrypts into a given DB; mail on failure only.
   - Verify: backup + restore round-trip test on SQLite (and MySQL in T11).
   - Files: `jobs/backup.php`, `bin/restore.php`, `src/Backup.php`, `api/tests/unit/backup.php`

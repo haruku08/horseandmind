@@ -8,7 +8,7 @@ declare(strict_types=1);
  */
 final class Deploy
 {
-    public const REQUIRED_EXTENSIONS = ['pdo_mysql', 'openssl', 'mbstring', 'json'];
+    public const REQUIRED_EXTENSIONS = ['pdo_mysql', 'openssl', 'mbstring', 'json', 'zlib'];
     /** Before a schema change on a database with bookings, the last backup must be this fresh. */
     public const MAX_BACKUP_AGE = 26 * 3600;
 
