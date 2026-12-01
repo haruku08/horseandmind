@@ -47,6 +47,7 @@ function test_app(array $config = []): App
     $base = [
         'db' => ['dsn' => $dsn, 'user' => getenv('HM_TEST_USER') ?: null, 'password' => getenv('HM_TEST_PASSWORD') ?: null],
         'today' => '2027-03-01',
+        'secret_key' => base64_encode(str_repeat('k', 32)),
         'camps_json' => __DIR__ . '/fixtures/camps.json',
         'log_file' => getenv('HM_TEST_LOG') ?: '/dev/null',
     ];

@@ -29,7 +29,7 @@ Plan: [`tasks/plan.md`](plan.md) · Spec: [`spec/SPEC-backend-core.md`](../spec/
 
 ## Phase B – Admin API
 
-- [ ] **T5 Crypto, TOTP, users**
+- [x] **T5 Crypto, TOTP, users** (1 Dec 2026)
   - Acceptance: `Crypto` = openssl AES-256-GCM with key from config (tamper → exception); `Totp` passes the RFC 6238 test vectors, ±1 step; `Passwords` uses Argon2id if available else bcrypt 12; `bin/create-admin.php <email>` creates a user, prints password prompt, QR URI and 10 recovery codes once.
   - Verify: unit tests; run `create-admin.php` against local SQLite.
   - Files: `src/{Crypto,Totp,Passwords,Users}.php`, `bin/create-admin.php`, `api/tests/unit/{crypto,totp}.php`

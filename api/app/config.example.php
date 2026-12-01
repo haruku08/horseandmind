@@ -7,6 +7,9 @@ return [
         'user' => 'horseand_crmapp',
         'password' => 'CHANGE-ME',
     ],
+    // 32 random bytes, base64: php -r 'echo base64_encode(random_bytes(32)), PHP_EOL;'
+    // Encrypts the 2FA secrets and backups. Keep a copy in the password manager – without it backups can't be restored.
+    'secret_key' => 'CHANGE-ME',
     // Random string (e.g. 32+ characters) – IP addresses are only stored as salted hashes.
     'ip_salt' => 'CHANGE-ME',
     // camps.json as uploaded by the deploy (source: src/data/camps.json)
