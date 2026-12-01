@@ -63,7 +63,7 @@ Plan: [`tasks/plan.md`](plan.md) · Spec: [`spec/SPEC-backend-core.md`](../spec/
   - Verify: backup + restore round-trip test on SQLite (and MySQL in T11).
   - Files: `jobs/backup.php`, `bin/restore.php`, `src/Backup.php`, `api/tests/unit/backup.php`
 
-- [ ] **T11 MySQL run**
+- [x] **T11 MySQL run** (1 Dec 2026 – 61/61 on MySQL 8.0 in the container; race test: 12 parallel sign-ups for 3 seats → 3 placed + 9 waitlist, 12 parallel bookings of one slot → 1 booked + 11×409, after adding deadlock retries to `Db::transaction`. Known: 8 parallel identical submits = 8 bookings (the form disables its button after the first click; server-side dedupe deferred to crm-admin))
   - Acceptance: whole test suite green against a local MySQL 8 in the dev container; parallel camp sign-ups cannot exceed seats.
   - Verify: `HM_TEST_DSN=mysql:… php api/tests/run.php`.
   - Files: `api/tests/run.php` (DSN switch), fixes where needed

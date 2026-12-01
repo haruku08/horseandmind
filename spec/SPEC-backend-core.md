@@ -145,7 +145,7 @@ On the server: `/data/horseand/app/var/` holds logs; `/data/horseand/backups/` t
 
 The website job (`dist/` incl. `dist/api/index.php`) stays as it is. Order: API job first, then site.
 
-Owner setup (guided, once): create MySQL DB + user (only SELECT/INSERT/UPDATE/DELETE/CREATE/ALTER/INDEX/LOCK TABLES), create FTP account for `/data/horseand/app`, upload `config.php` via File Manager, add the backup cron, set the GitHub secrets.
+Owner setup (guided, once): create MySQL DB + user (only SELECT/INSERT/UPDATE/DELETE/CREATE/ALTER/INDEX/REFERENCES/LOCK TABLES – REFERENCES is needed for the foreign keys), create FTP account for `/data/horseand/app`, upload `config.php` via File Manager, add the backup cron, set the GitHub secrets.
 
 ## Code style
 

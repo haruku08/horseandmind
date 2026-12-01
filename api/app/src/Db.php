@@ -126,15 +126,34 @@ final class Db
         if ($this->pdo->inTransaction()) {
             return $fn();
         }
-        $this->pdo->beginTransaction();
-        try {
-            $out = $fn();
-            $this->pdo->commit();
-            return $out;
-        } catch (Throwable $e) {
-            $this->pdo->rollBack();
-            throw $e;
+        for ($attempt = 1; ; $attempt++) {
+            $this->pdo->beginTransaction();
+            try {
+                $out = $fn();
+                $this->pdo->commit();
+                return $out;
+            } catch (Throwable $e) {
+                $this->pdo->rollBack();
+                // MySQL may pick this transaction as a deadlock victim when many requests arrive at once: run it again.
+                if ($attempt < 4 && self::isRetryable($e)) {
+                    usleep(random_int(20_000, 80_000) * $attempt);
+                    continue;
+                }
+                throw $e;
+            }
         }
+    }
+
+    /** Deadlock, lock wait timeout, or a parallel insert of the same unique key. */
+    public static function isRetryable(Throwable $e): bool
+    {
+        if (!$e instanceof PDOException) {
+            return false;
+        }
+        $code = (int) ($e->errorInfo[1] ?? 0);
+        return in_array($code, [1213, 1205], true) || ($e->errorInfo[0] ?? '') === '40001'
+            || ($code === 1062 && str_contains($e->getMessage(), 'rate_limits'))
+            || ($code === 1062 && str_contains($e->getMessage(), 'contacts_email'));
     }
 
     /** UTC timestamp as stored in created_at/updated_at. */
