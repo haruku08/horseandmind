@@ -7,6 +7,9 @@ RewriteRule ^ https://%1%{REQUEST_URI} [L,R=301]
 RewriteCond %{HTTPS} off
 RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
 
+# Booking API (api/.htaccess routes it to index.php) – never touched by the redirects below
+RewriteRule ^api(/|$) - [L]
+
 # Old WordPress URLs → new pages (keeps Google rankings and old links working).
 # Complete list from the crawl of 13 Nov 2026 (all 54 pages of the old sitemap + older addresses from Google).
 # First match wins. NE keeps the # in targets intact.

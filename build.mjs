@@ -484,6 +484,9 @@ fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 copyDir(path.join(src, 'assets'), path.join(out, 'assets'));
 copyDir(path.join(src, 'static'), out);
+// Booking API entry point (api/public → dist/api). The PHP code itself lives outside the web root
+// on the server (/data/horseand/app, deployed separately). Not part of the demo (GitHub Pages).
+if (!MOCK) copyDir(path.join(root, 'api/public'), path.join(out, 'api'));
 
 const pagesDir = path.join(src, 'pages');
 const pages = walk(pagesDir).filter((f) => f.endsWith('.html')).map((file) => {

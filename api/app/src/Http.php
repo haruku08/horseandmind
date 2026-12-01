@@ -84,6 +84,7 @@ final class Response
         header('Content-Type: application/json; charset=utf-8');
         header('Cache-Control: no-store');
         header('X-Content-Type-Options: nosniff');
+        header('Referrer-Policy: no-referrer');
         foreach ($this->headers as $k => $v) {
             header("$k: $v", false);
         }

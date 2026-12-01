@@ -176,20 +176,31 @@
     }
   });
 
-  /* Demo: show live seat counts from the mock store on camp date cards */
-  if (API === 'mock' && window.HMMock) {
-    $all('.date[data-id]').forEach(function (el) {
-      var left = window.HMMock.seatsLeft(el.getAttribute('data-id'));
-      if (left === null) return;
-      var chip = $('.chip', el), link = $('a.btn', el);
-      if (left <= 0) {
-        chip.className = 'chip chip--full'; chip.textContent = 'Ausgebucht';
-        link.textContent = 'Auf die Warteliste'; link.classList.add('btn--outline');
-      } else {
-        chip.className = 'chip chip--' + (left <= 3 ? 'few' : 'open');
-        chip.textContent = left === 1 ? 'Noch 1 Platz frei' : 'Noch ' + left + ' Plätze frei';
-      }
-    });
+  /* Live seat counts on camp date cards: from the booking API, or from the demo store */
+  function showSeats(el, left, status) {
+    var chip = $('.chip', el), link = $('a.btn', el);
+    if (!chip || !link) return;
+    if (status === 'waitlist' || status === 'full' || (left !== null && left <= 0)) {
+      chip.className = 'chip chip--full'; chip.textContent = 'Ausgebucht';
+      link.textContent = 'Auf die Warteliste'; link.classList.add('btn--outline');
+    } else if (left !== null) {
+      chip.className = 'chip chip--' + (left <= 3 ? 'few' : 'open');
+      chip.textContent = left === 1 ? 'Noch 1 Platz frei' : 'Noch ' + left + ' Plätze frei';
+    }
+  }
+  var dateCards = $all('.date[data-id]');
+  if (dateCards.length && API === 'mock' && window.HMMock) {
+    dateCards.forEach(function (el) { showSeats(el, window.HMMock.seatsLeft(el.getAttribute('data-id')), null); });
+  } else if (dateCards.length && API) {
+    request('GET', '/offers').then(function (res) {
+      if (!res.ok || !res.body || !res.body.offers) return;
+      var byId = {};
+      res.body.offers.forEach(function (o) { byId[o.id] = o; });
+      dateCards.forEach(function (el) {
+        var o = byId[el.getAttribute('data-id')];
+        if (o) showSeats(el, typeof o.seatsLeft === 'number' ? o.seatsLeft : null, o.status);
+      });
+    }).catch(function () { /* keep the printed status */ });
   }
 
   /* Camp booking: date select */

@@ -48,7 +48,7 @@ Plan: [`tasks/plan.md`](plan.md) · Spec: [`spec/SPEC-backend-core.md`](../spec/
 
 ## Phase C – Server pieces
 
-- [ ] **T8 Build integration**
+- [x] **T8 Build integration** (1 Dec 2026 – checked on a local Apache 2.4 with the unaxus folder layout; `api/tests/smoke.sh` for the live check)
   - Acceptance: `site.js` reads seat chips from `GET /offers` when `apiBase` is a real API (today only the demo path exists); `build.mjs` copies `api/public/` → `dist/api/` when `apiBase` is not `"mock"`; `src/static/.htaccess` skips redirects for `/api/`; `api/public/.htaccess` routes to `index.php`, no directory listing; `index.php` finds `../../app/bootstrap.php`.
   - Verify: `node build.mjs` (mock → no `dist/api`; `API_BASE=/api` → `dist/api/index.php`); local Apache-free check of paths; existing build warnings unchanged.
   - Files: `build.mjs`, `src/static/.htaccess`, `api/public/.htaccess`
