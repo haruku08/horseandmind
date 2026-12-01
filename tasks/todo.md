@@ -34,7 +34,7 @@ Plan: [`tasks/plan.md`](plan.md) · Spec: [`spec/SPEC-backend-core.md`](../spec/
   - Verify: unit tests; run `create-admin.php` against local SQLite.
   - Files: `src/{Crypto,Totp,Passwords,Users}.php`, `bin/create-admin.php`, `api/tests/unit/{crypto,totp}.php`
 
-- [ ] **T6 Login + sessions**
+- [x] **T6 Login + sessions** (1 Dec 2026)
   - Acceptance: `/auth/login` → `needsTotp`; `/auth/totp` (code or recovery code, recovery code single-use) → `hm_admin` cookie (Secure, HttpOnly, SameSite=Strict, Path=/api), DB session (hashed id), 8 h idle / 30 d absolute; `/auth/me` returns user + CSRF token; `/auth/logout`; 5 failures → 15 min lock per user and per IP.
   - Verify: API tests for success, wrong password, wrong code, lock-out, expiry, recovery code reuse.
   - Files: `src/{Auth,Sessions}.php`, `api/tests/api/auth.php`

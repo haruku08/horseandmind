@@ -34,7 +34,18 @@ final class App
         $r->add('POST', '/bookings/camp', fn (Request $q) => $bookings->camp($q));
         $r->add('POST', '/bookings/appointment', fn (Request $q) => $bookings->appointment($q));
         $r->add('POST', '/contact', fn (Request $q) => $bookings->contact($q));
+
+        // Admin side: created per request, needs secret_key (public routes work without it)
+        $r->add('POST', '/auth/login', fn (Request $q) => $this->auth()->login($q));
+        $r->add('POST', '/auth/totp', fn (Request $q) => $this->auth()->totp($q));
+        $r->add('GET', '/auth/me', fn (Request $q) => $this->auth()->meEndpoint($q));
+        $r->add('POST', '/auth/logout', fn (Request $q) => $this->auth()->logout($q));
         return $this->router = $r;
+    }
+
+    public function auth(): Auth
+    {
+        return new Auth($this);
     }
 
     public function handle(Request $req): Response
