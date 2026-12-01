@@ -49,6 +49,7 @@ final class App
         $r->add('PUT', '/admin/availability', fn (Request $q) => $admin->setAvailability($q));
         $r->add('POST', '/admin/users/{id}/reset-2fa', fn (Request $q, array $p) => $admin->reset2fa($q, $p['id']));
         $r->add('POST', '/admin/password', fn (Request $q) => $admin->changePassword($q));
+        $r->add('POST', '/_deploy', fn (Request $q) => (new Deploy($this))->run($q));
         return $this->router = $r;
     }
 

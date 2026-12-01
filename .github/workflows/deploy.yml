@@ -1,7 +1,10 @@
 name: Build & deploy
 
 # Runs on every push to main (and by hand from the Actions tab).
-# Builds the site and uploads dist/ to the hosting via FTP.
+# 1. deploy-api (only when the repository variable API_DEPLOY is 'true'): tests the PHP booking API and
+#    uploads api/app/ to /data/horseand/app (outside the web root) with its own FTP account.
+# 2. deploy: builds the site and uploads dist/ (incl. dist/api/index.php) via FTP; then lets the API
+#    run its migrations (POST /api/_deploy) and smoke-tests the live site.
 on:
   push:
     branches: [main]
@@ -12,10 +15,55 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  deploy-api:
+    # Skipped (not failed) until the repository variable API_DEPLOY is 'true' and the secrets
+    # FTP_APP_USERNAME, FTP_APP_PASSWORD, DEPLOY_TOKEN exist – see docs/backend-setup.md.
+    if: ${{ vars.API_DEPLOY == 'true' && (vars.SITE_ENV == 'staging' || vars.SITE_ENV == 'production') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Test the API (PHP 8.3 on the runner, same major version as unaxus)
+        run: |
+          php --version
+          php api/tests/run.php
+          node --test 'api/tests/contract/*.test.mjs'
+
+      # Upload only code + camps.json. config.php (secrets), var/ (logs) and backups never leave the server.
+      - name: Prepare upload
+        run: |
+          mkdir -p upload-app/data
+          cp -r api/app/. upload-app/
+          cp src/data/camps.json upload-app/data/camps.json
+          rm -f upload-app/config.php upload-app/config.local.php
+          rm -rf upload-app/var
+
+      - name: Upload API code via FTP
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_APP_USERNAME }}
+          password: ${{ secrets.FTP_APP_PASSWORD }}
+          server-dir: ./
+          local-dir: ./upload-app/
+          protocol: ftps
+          exclude: |
+            **/.git*
+            **/.git*/**
+            config.php
+            config.local.php
+            var/**
+
   deploy:
     # Skipped (not failed) until the repository variable SITE_ENV is set to staging or production
     # together with the FTP secrets – see docs/go-live-plan.md.
-    if: ${{ vars.SITE_ENV == 'staging' || vars.SITE_ENV == 'production' }}
+    # Runs after deploy-api (or when that one is skipped), never after a failed API test/upload.
+    needs: deploy-api
+    if: ${{ !cancelled() && needs.deploy-api.result != 'failure' && (vars.SITE_ENV == 'staging' || vars.SITE_ENV == 'production') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -50,6 +98,18 @@ jobs:
           protocol: ftps
           # Only uploads files that changed since the last deploy.
           # Never deletes anything else on the server (e.g. the old WordPress) unless you set dangerous-clean-slate.
+
+      # Let the API run its migrations + camps sync now that code and index.php are both on the server.
+      # Fails the run (red) if the API is unhealthy; the site itself is already uploaded.
+      - name: Finish API deploy (migrations, camps) + smoke test
+        if: ${{ vars.API_DEPLOY == 'true' }}
+        env:
+          SITE_URL: ${{ vars.SITE_URL || 'https://horseandmind.ch' }}
+          DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
+        run: |
+          curl -fsS -X POST -H "X-Deploy-Token: $DEPLOY_TOKEN" "$SITE_URL/api/_deploy" | tee deploy-report.json
+          node -e 'const r = require("./deploy-report.json"); if (!r.ok) { console.error("API checks failed:", r.checks); process.exit(1); }'
+          bash api/tests/smoke.sh "$SITE_URL"
 
       # IndexNow: tells Bing (which feeds ChatGPT search and Copilot), Yandex, Seznam and Naver right away
       # which pages exist, so changes (e.g. new camp dates) are picked up in hours instead of weeks.

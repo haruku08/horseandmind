@@ -53,7 +53,7 @@ Plan: [`tasks/plan.md`](plan.md) · Spec: [`spec/SPEC-backend-core.md`](../spec/
   - Verify: `node build.mjs` (mock → no `dist/api`; `API_BASE=/api` → `dist/api/index.php`); local Apache-free check of paths; existing build warnings unchanged.
   - Files: `build.mjs`, `src/static/.htaccess`, `api/public/.htaccess`
 
-- [ ] **T9 Deploy job**
+- [x] **T9 Deploy job** (1 Dec 2026 – runs once `API_DEPLOY=true`; `/_deploy` is called after the site upload so `index.php` exists, then `smoke.sh`)
   - Acceptance: `deploy.yml` job `deploy-api` (only if `vars.API_DEPLOY == 'true'`): runs PHP tests, uploads `api/app/` via FTPS (excludes `config.php`, `var/`), then calls `POST /api/_deploy` with `X-Deploy-Token` → migrations + offer sync + JSON report (PHP version, openssl, pdo_mysql, Argon2id). Website job runs after it. Unknown callers of `/_deploy` → 404.
   - Verify: workflow syntax check; `/_deploy` API tests; job stays skipped while `API_DEPLOY` is unset.
   - Files: `.github/workflows/deploy.yml`, `src/Deploy.php`, `api/tests/api/deploy.php`

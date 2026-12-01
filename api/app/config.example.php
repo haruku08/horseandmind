@@ -12,6 +12,10 @@ return [
     'secret_key' => 'CHANGE-ME',
     // Random string (e.g. 32+ characters) – IP addresses are only stored as salted hashes.
     'ip_salt' => 'CHANGE-ME',
+    // Same value as the GitHub secret DEPLOY_TOKEN (48+ random characters): lets the deploy run migrations.
+    'deploy_token' => 'CHANGE-ME',
+    // Encrypted nightly backups (jobs/backup.php), outside the web root
+    'backup_dir' => dirname(__DIR__) . '/backups',
     // camps.json as uploaded by the deploy (source: src/data/camps.json)
     'camps_json' => __DIR__ . '/data/camps.json',
     'log_file' => __DIR__ . '/var/api.log',
