@@ -39,7 +39,7 @@ Plan: [`tasks/plan.md`](plan.md) · Spec: [`spec/SPEC-backend-core.md`](../spec/
   - Verify: API tests for success, wrong password, wrong code, lock-out, expiry, recovery code reuse.
   - Files: `src/{Auth,Sessions}.php`, `api/tests/api/auth.php`
 
-- [ ] **T7 Admin endpoints + audit**
+- [x] **T7 Admin endpoints + audit** (1 Dec 2026)
   - Acceptance: `GET /admin/data` snapshot in the shape `admin.js` reads today (ids with prefixes); `PATCH /admin/bookings/{id}`, `POST …/notes`, `PATCH /admin/offers/{id}`, `GET/PUT /admin/availability`, `POST /admin/users/{id}/reset-2fa` (own password + code); CSRF required on writes (403); every write in `audit_log`; `bin/reset-2fa.php <email>`.
   - Verify: API tests per route incl. 401 without session, 403 without CSRF; snapshot compared with `HMMock.crm.data()` field names.
   - Files: `src/{Admin,Audit}.php`, `bin/reset-2fa.php`, `api/tests/api/admin.php`

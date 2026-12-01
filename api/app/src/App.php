@@ -40,6 +40,15 @@ final class App
         $r->add('POST', '/auth/totp', fn (Request $q) => $this->auth()->totp($q));
         $r->add('GET', '/auth/me', fn (Request $q) => $this->auth()->meEndpoint($q));
         $r->add('POST', '/auth/logout', fn (Request $q) => $this->auth()->logout($q));
+        $admin = new Admin($this);
+        $r->add('GET', '/admin/data', fn (Request $q) => $admin->data($q));
+        $r->add('PATCH', '/admin/bookings/{id}', fn (Request $q, array $p) => $admin->updateBooking($q, $p['id']));
+        $r->add('POST', '/admin/bookings/{id}/notes', fn (Request $q, array $p) => $admin->addNote($q, $p['id']));
+        $r->add('PATCH', '/admin/offers/{id}', fn (Request $q, array $p) => $admin->updateOffer($q, $p['id']));
+        $r->add('GET', '/admin/availability', fn (Request $q) => $admin->availability($q));
+        $r->add('PUT', '/admin/availability', fn (Request $q) => $admin->setAvailability($q));
+        $r->add('POST', '/admin/users/{id}/reset-2fa', fn (Request $q, array $p) => $admin->reset2fa($q, $p['id']));
+        $r->add('POST', '/admin/password', fn (Request $q) => $admin->changePassword($q));
         return $this->router = $r;
     }
 
