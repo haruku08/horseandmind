@@ -11,7 +11,7 @@ How the booking backend (PHP API + MySQL, see [`spec/SPEC-backend-core.md`](../s
 | Host | unaxus.ch, cPanel (theme Jupiter), server `cloud70.unaxus.net`, cPanel user `horseand` | – |
 | Home folder | `/data/horseand` | – |
 | Website (static, built by `build.mjs`) | `/data/horseand/public_html` | live since 29 Nov 2026 |
-| API entry point | `public_html/api/index.php` + `.htaccess` (from `api/public/`, copied by the build) | deployed 5 Dec 2026 |
+| API entry point | `public_html/api/index.php` + `.htaccess` (from `api/public/`, copied by the build) | live 5 Dec 2026 (forms not switched yet) |
 | API code | `/data/horseand/app` (from `api/app/`, outside the web root) | deployed 5 Dec 2026 |
 | Config with secrets | `/data/horseand/app/config.php` (permissions 600) | created 5 Dec 2026 |
 | Logs | `/data/horseand/app/var/api.log` | folder created 5 Dec 2026 |
@@ -147,11 +147,15 @@ Branch `claude/clever-shannon-xcbr4x` fast-forward merged into `main` (commit `2
 
 - deploy-api: tests green, code uploaded ✔
 - Website upload ✔ – site answers 200, forms unchanged (still Zoho, `apiBase ""`)
-- **«Finish API deploy» failed**; `/api/offers` answers with the generic error message → under investigation (see `app/var/api.log`).
+- «Finish API deploy» failed at first: `app/var/api.log` showed `SQLSTATE[HY000] [1045] Access denied for user 'horseand_crmapp'@'localhost'` – the password in `config.php` didn't match. Fix: new DB user password (Manage My Databases → Current Users → Change Password, generator **without symbols**, 32 characters), pasted into `config.php`. Note: `/api/offers` can only work after `/_deploy` has created the tables.
+- Failed job re-run → **all green** (12:06 UTC): migrations applied, camps synced, smoke test passed.
+- Live check: `/api/offers` → `{"offers":[]}` (all 2026 camps are past), `/api/slots` → 200 with empty days (no opening hours set yet – set in the CRM later), `/api/auth/me` → 401, `/api/_deploy` without token → 404, unknown paths → 404.
+
+**Troubleshooting:** the API's generic «Etwas ist schiefgelaufen» always has the real cause in `/data/horseand/app/var/api.log` (File Manager → View). This session can see whether a GitHub run passed, but not its logs.
 
 ## Open steps
 
-- [ ] Fix the first-deploy error, re-run the workflow, `/api/offers` returns `{"offers": …}`
+- [x] Fix the first-deploy error, re-run the workflow, `/api/offers` returns `{"offers": …}` (5 Dec 2026)
 - [ ] Cron job for the nightly backup (cPanel → Cron Jobs), after the first successful deploy:
   ```
   17 3 * * * /usr/local/bin/php /data/horseand/app/jobs/backup.php > /dev/null
