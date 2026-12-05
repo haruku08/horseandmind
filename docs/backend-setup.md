@@ -48,7 +48,7 @@ Old WordPress databases (`horseand_wp23`, `wp369`, `wp56`) stay until `wp-old/` 
 ## 2. Account security (5 Dec 2026)
 
 - **2FA on my.unaxus.ch** (customer area) – turned on. This is the login actually used; cPanel is opened from there by single sign-on.
-- **cPanel 2FA** – to do (cPanel → Two-Factor Authentication; reload the page first so the key is fresh; store the key in the password manager). Opening cPanel from my.unaxus.ch («In cPanel anmelden») does **not** ask for the cPanel code – that way in is protected by the my.unaxus.ch 2FA; cPanel 2FA protects the direct login (`…:2083`, user `horseand` + password). The `horseand` password is not needed day to day; recommended: set a new generated one once (my.unaxus.ch → hosting package → «Passwort ändern») and store it – the deploy FTP accounts, the DB user, cron and mailboxes have their own passwords and are not affected. cPanel has no recovery codes: the key is stored in the password manager; otherwise unaxus support can switch it off.
+- **cPanel 2FA** – turned on 5 Dec 2026 (cPanel → Two-Factor Authentication; page reloaded first so the key was fresh; key in the password manager). Opening cPanel from my.unaxus.ch («In cPanel anmelden») does **not** ask for the cPanel code – that way in is protected by the my.unaxus.ch 2FA; cPanel 2FA protects the direct login (`…:2083`, user `horseand` + password). The `horseand` password is not needed day to day; recommended: set a new generated one once (my.unaxus.ch → hosting package → «Passwort ändern») and store it – the deploy FTP accounts, the DB user, cron and mailboxes have their own passwords and are not affected. cPanel has no recovery codes: the key is stored in the password manager; otherwise unaxus support can switch it off.
 - **cPanel contact email** (Account Preferences → Contact Information) is a mailbox on another provider – intended, so warnings and password resets still arrive if the horseandmind.ch mail has a problem.
 - Don't share cPanel URLs or screenshots of the address bar outside this work: they contain a `cpsess…` session token.
 
@@ -188,7 +188,8 @@ Safety: without `setup_code` (or with one shorter than 32 characters) the endpoi
 
 - [x] Fix the first-deploy error, re-run the workflow, `/api/offers` returns `{"offers": …}` (5 Dec 2026)
 - [ ] Admin accounts for Manuela and Kim – via the one-time setup page (section 11)
-- [ ] cPanel 2FA + new generated `horseand` password
+- [x] cPanel 2FA (5 Dec 2026)
+- [ ] New generated `horseand` password (my.unaxus.ch → «Passwort ändern»), if not done yet
 - [ ] Live verification of the spec's success criteria 2–9, incl. one restore test (`bin/restore.php <file> --check`)
 
 ## 2FA fallback chain (admin login)
