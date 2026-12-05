@@ -73,7 +73,7 @@ Plan: [`tasks/plan.md`](plan.md) · Spec: [`spec/SPEC-backend-core.md`](../spec/
 ## Phase D – On unaxus
 
 - [ ] **T12 Owner setup + live verification** (guided step by step, like the cPanel checks)
-  - Owner: cPanel 2FA on; create DB `horseand_crm` + user with limited rights; FTP account for `/data/horseand/app`; upload `config.php` (I prepare it without secrets, owner fills passwords); GitHub secrets `FTP_APP_USERNAME`, `FTP_APP_PASSWORD`, `DEPLOY_TOKEN` + variable `API_DEPLOY=true`; backup cron 03:17; `create-admin.php` for Manuela and Kim (Terminal or one-time cron).
+  - Owner: cPanel 2FA on; create DB `horseand_crm` + user with limited rights; FTP account for `/data/horseand/app`; upload `config.php` (I prepare it without secrets, owner fills passwords); GitHub secrets `FTP_APP_USERNAME`, `FTP_APP_PASSWORD`, `DEPLOY_TOKEN` + variable `API_DEPLOY=true`; backup cron 03:17; `create-admin.php` for Manuela and Kim (Terminal or one-time cron). 5 Dec 2026: no shell at unaxus → one-time setup page `/api/setup.html` (`Setup.php`, tests `api/tests/api/setup.php`), see `docs/backend-setup.md` §11.
   - Verify: spec success criteria 2–9 on the live host, incl. one restore test and the old-URL redirect smoke test; then `docs/backend-setup.md` records what was done.
   - Files: `docs/backend-setup.md`, `api/app/config.example.php`
 

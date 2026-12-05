@@ -19,4 +19,7 @@ return [
     // camps.json as uploaded by the deploy (source: src/data/camps.json)
     'camps_json' => __DIR__ . '/data/camps.json',
     'log_file' => __DIR__ . '/var/api.log',
+    // ONLY while setting up admin accounts without shell access: opens /api/setup.html.
+    // 32+ random characters (openssl rand -hex 24). Delete this line when all admins are set up.
+    // 'setup_code' => 'CHANGE-ME',
 ];

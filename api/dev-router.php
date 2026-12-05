@@ -23,6 +23,12 @@ if (!str_starts_with($path, '/api/')) {
     echo 'Only /api/* is served here.';
     return;
 }
+// Setup page files (on the server Apache serves them as static files)
+if (preg_match('#^/api/(setup\.html|setup\.js|qrcode\.js)$#', $path, $m)) {
+    header('Content-Type: ' . (str_ends_with($m[1], '.html') ? 'text/html' : 'text/javascript') . '; charset=utf-8');
+    readfile(__DIR__ . '/public/' . $m[1]);
+    return;
+}
 // The built site may run on another port during development.
 header('Access-Control-Allow-Origin: ' . ($_SERVER['HTTP_ORIGIN'] ?? '*'));
 header('Access-Control-Allow-Headers: Content-Type, X-CSRF-Token');

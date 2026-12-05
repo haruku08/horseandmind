@@ -171,14 +171,23 @@ cPanel → **Cron Jobs**:
 
 Gotcha: a cron job is only saved after clicking «Add New Cron Job» with all six fields filled – check «Current Cron Jobs».
 
+## 11. Admin accounts without shell: one-time setup page (5 Dec 2026)
+
+unaxus has no shell on this plan, so `bin/create-admin.php` can't be run. Instead: `/api/setup.html` (files in `api/public/`, logic in `api/app/src/Setup.php`) does the same over HTTPS:
+
+1. Turn it on: create a code on the Mac (`openssl rand -hex 24`) and add one line to `config.php`:
+   ```php
+       'setup_code' => '…',
+   ```
+2. Each person opens `https://horseandmind.ch/api/setup.html` and enters the setup code, name, email, password (min. 12 characters) → the page shows a QR code + key for the authenticator app and the 10 recovery codes (shown once – save them) → test with a 6-digit code from the app.
+3. Turn it off: delete the `setup_code` line from `config.php`.
+
+Safety: without `setup_code` (or with one shorter than 32 characters) the endpoints answer 404 like an unknown route; a wrong code also gives 404; max. 20 attempts per hour per IP; at most 2 accounts (`setup_max_admins`), then it refuses new ones; an account whose 2FA was never confirmed can fetch a new key with its own password, a confirmed one can't; every account creation is in the audit log. Nothing is stored in the browser.
+
 ## Open steps
 
 - [x] Fix the first-deploy error, re-run the workflow, `/api/offers` returns `{"offers": …}` (5 Dec 2026)
-- [ ] Admin accounts for Manuela and Kim – via shell once unaxus enables it:
-  ```bash
-  /usr/local/bin/php /data/horseand/app/bin/create-admin.php <email> "<Name>"
-  ```
-  Each admin scans the 2FA key with their authenticator app and stores the 10 recovery codes. Without shell: one-time setup page (to be built).
+- [ ] Admin accounts for Manuela and Kim – via the one-time setup page (section 11)
 - [ ] cPanel 2FA, once unaxus confirms how it works with the my.unaxus.ch login
 - [ ] Live verification of the spec's success criteria 2–9, incl. one restore test (`bin/restore.php <file> --check`)
 
