@@ -15,7 +15,7 @@ How the booking backend (PHP API + MySQL, see [`spec/SPEC-backend-core.md`](../s
 | API code | `/data/horseand/app` (from `api/app/`, outside the web root) | deployed 5 Dec 2026 |
 | Config with secrets | `/data/horseand/app/config.php` (permissions 600) | created 5 Dec 2026 |
 | Logs | `/data/horseand/app/var/api.log` | folder created 5 Dec 2026 |
-| Backups | `/data/horseand/backups` (permissions 700) | folder created, cron still to do |
+| Backups | `/data/horseand/backups` (permissions 700) | nightly cron 03:17 since 5 Dec 2026 |
 | Database | MySQL 8.4 `horseand_crm`, user `horseand_crmapp` | created 5 Dec 2026 |
 
 ```
@@ -153,14 +153,27 @@ Branch `claude/clever-shannon-xcbr4x` fast-forward merged into `main` (commit `2
 
 **Troubleshooting:** the API's generic «Etwas ist schiefgelaufen» always has the real cause in `/data/horseand/app/var/api.log` (File Manager → View). This session can see whether a GitHub run passed, but not its logs.
 
+## 10. Nightly backup (5 Dec 2026)
+
+cPanel → **Cron Jobs**:
+
+1. «Cron Email» set to a real mailbox (was the default `horseand`, which nobody reads) – cron mails only when a job prints something, and the backup job prints only errors.
+2. Test first with a temporary every-minute job that writes its output to a file:
+   ```
+   * * * * *  /usr/local/bin/php /data/horseand/app/jobs/backup.php > /data/horseand/app/var/cron-test.log 2>&1
+   ```
+   First result: `cannot write /data/horseand/backups/…` – the folder had **600**; a folder needs Execute → set to **700**. Next run: `hm-backup-20261205-121401.json.gz.enc` ✔ (the job decrypts every new file once before trusting it).
+3. Test job deleted, real job:
+   ```
+   17 3 * * *  /usr/local/bin/php /data/horseand/app/jobs/backup.php > /dev/null
+   ```
+   Backups older than 30 days are deleted automatically, the newest 7 are always kept. Keep the `secret_key` in the password manager – without it the files can't be decrypted.
+
+Gotcha: a cron job is only saved after clicking «Add New Cron Job» with all six fields filled – check «Current Cron Jobs».
+
 ## Open steps
 
 - [x] Fix the first-deploy error, re-run the workflow, `/api/offers` returns `{"offers": …}` (5 Dec 2026)
-- [ ] Cron job for the nightly backup (cPanel → Cron Jobs), after the first successful deploy:
-  ```
-  17 3 * * * /usr/local/bin/php /data/horseand/app/jobs/backup.php > /dev/null
-  ```
-  (errors still reach the cron mail; success is silent)
 - [ ] Admin accounts for Manuela and Kim – via shell once unaxus enables it:
   ```bash
   /usr/local/bin/php /data/horseand/app/bin/create-admin.php <email> "<Name>"
