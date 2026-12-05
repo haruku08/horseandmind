@@ -48,7 +48,7 @@ Old WordPress databases (`horseand_wp23`, `wp369`, `wp56`) stay until `wp-old/` 
 ## 2. Account security (5 Dec 2026)
 
 - **2FA on my.unaxus.ch** (customer area) – turned on. This is the login actually used; cPanel is opened from there by single sign-on.
-- **cPanel 2FA** – turned on 5 Dec 2026 (cPanel → Two-Factor Authentication; page reloaded first so the key was fresh). cPanel also asks for its code when opened from my.unaxus.ch, so both levels are protected. cPanel has no recovery codes: the key is stored in the password manager; otherwise unaxus support can switch it off.
+- **cPanel 2FA** – turned on 5 Dec 2026 (cPanel → Two-Factor Authentication; page reloaded first so the key was fresh). Opening cPanel from my.unaxus.ch («In cPanel anmelden») does **not** ask for the cPanel code – that way in is protected by the my.unaxus.ch 2FA; cPanel 2FA protects the direct login (`…:2083`, user `horseand` + password). The `horseand` password is not needed day to day; recommended: set a new generated one once (my.unaxus.ch → hosting package → «Passwort ändern») and store it – the deploy FTP accounts, the DB user, cron and mailboxes have their own passwords and are not affected. cPanel has no recovery codes: the key is stored in the password manager; otherwise unaxus support can switch it off.
 - **cPanel contact email** (Account Preferences → Contact Information) is a mailbox on another provider – intended, so warnings and password resets still arrive if the horseandmind.ch mail has a problem.
 - Don't share cPanel URLs or screenshots of the address bar outside this work: they contain a `cpsess…` session token.
 
