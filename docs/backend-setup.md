@@ -48,7 +48,8 @@ Old WordPress databases (`horseand_wp23`, `wp369`, `wp56`) stay until `wp-old/` 
 ## 2. Account security (5 Dec 2026)
 
 - **2FA on my.unaxus.ch** (customer area) – turned on. This is the login actually used; cPanel is opened from there by single sign-on.
-- **cPanel 2FA** – not turned on yet: unclear whether it also applies to the single sign-on from my.unaxus.ch, so it was left off to avoid a lock-out. Question sent to unaxus support (see 4). Meanwhile: the direct cPanel password should be long and random (my.unaxus.ch → hosting package → change password), stored in the password manager.
+- **cPanel 2FA** – turned on 5 Dec 2026 (cPanel → Two-Factor Authentication; page reloaded first so the key was fresh). cPanel also asks for its code when opened from my.unaxus.ch, so both levels are protected. cPanel has no recovery codes: the key is stored in the password manager; otherwise unaxus support can switch it off.
+- **cPanel contact email** (Account Preferences → Contact Information) is a mailbox on another provider – intended, so warnings and password resets still arrive if the horseandmind.ch mail has a problem.
 - Don't share cPanel URLs or screenshots of the address bar outside this work: they contain a `cpsess…` session token.
 
 ## 3. Shell access (5 Dec 2026)
@@ -71,7 +72,6 @@ Needed once, to create the admin accounts with `bin/create-admin.php` (hidden pa
 >
 > Könnt ihr für das cPanel-Konto horseand (horseandmind.ch, cloud70) den Shell-Zugang aktivieren? Ein «Jailed Shell» reicht. Der SSH-Schlüssel ist bereits hinterlegt und autorisiert; beim Login erscheint aktuell «Shell access is not enabled on your account». Ich möchte einmalig PHP-Skripte auf der Kommandozeile ausführen (/usr/local/bin/php).
 >
-> Zusatzfrage: Gilt die cPanel-Zwei-Faktor-Authentifizierung auch beim Login über my.unaxus.ch, oder nur beim direkten Login?
 
 ## 5. Database (5 Dec 2026)
 
@@ -188,7 +188,7 @@ Safety: without `setup_code` (or with one shorter than 32 characters) the endpoi
 
 - [x] Fix the first-deploy error, re-run the workflow, `/api/offers` returns `{"offers": …}` (5 Dec 2026)
 - [ ] Admin accounts for Manuela and Kim – via the one-time setup page (section 11)
-- [ ] cPanel 2FA, once unaxus confirms how it works with the my.unaxus.ch login
+- [x] cPanel 2FA (5 Dec 2026)
 - [ ] Live verification of the spec's success criteria 2–9, incl. one restore test (`bin/restore.php <file> --check`)
 
 ## 2FA fallback chain (admin login)
