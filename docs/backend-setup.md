@@ -1,0 +1,179 @@
+# Backend setup on unaxus – what was done
+
+How the booking backend (PHP API + MySQL, see [`spec/SPEC-backend-core.md`](../spec/SPEC-backend-core.md)) was set up on the unaxus hosting, step by step, Nov–Dec 2026. Written so the next person (or a future session) can check, repeat or undo each step.
+
+> **No secrets in this file.** The repo is public. Passwords, keys and the admins' email addresses live only in the password manager, in `config.php` on the server and in GitHub secrets.
+
+## Overview
+
+| What | Where | Status |
+|---|---|---|
+| Host | unaxus.ch, cPanel (theme Jupiter), server `cloud70.unaxus.net`, cPanel user `horseand` | – |
+| Home folder | `/data/horseand` | – |
+| Website (static, built by `build.mjs`) | `/data/horseand/public_html` | live since 29 Nov 2026 |
+| API entry point | `public_html/api/index.php` + `.htaccess` (from `api/public/`, copied by the build) | deployed 5 Dec 2026 |
+| API code | `/data/horseand/app` (from `api/app/`, outside the web root) | deployed 5 Dec 2026 |
+| Config with secrets | `/data/horseand/app/config.php` (permissions 600) | created 5 Dec 2026 |
+| Logs | `/data/horseand/app/var/api.log` | folder created 5 Dec 2026 |
+| Backups | `/data/horseand/backups` (permissions 700) | folder created, cron still to do |
+| Database | MySQL 8.4 `horseand_crm`, user `horseand_crmapp` | created 5 Dec 2026 |
+
+```
+/data/horseand
+├── public_html/        website (FTP account deploy@)
+│   └── api/            index.php + .htaccess → loads ../../app/bootstrap.php
+├── app/                API code (FTP account deploy-app@)
+│   ├── config.php      secrets – only on the server, never uploaded by the deploy
+│   ├── data/camps.json uploaded by the deploy
+│   └── var/api.log     error log
+└── backups/            encrypted nightly backups (not reachable by any FTP deploy account)
+```
+
+## 1. Host checks (30 Nov 2026)
+
+What the server offers, checked in cPanel / phpMyAdmin:
+
+| Check | Result | Consequence |
+|---|---|---|
+| PHP version of the website | 8.3 (MultiPHP Manager; phpMyAdmin itself runs 8.4) | code targets PHP ≥ 8.1, CI tests on 8.3 |
+| Database | MySQL 8.4.13 Community (not MariaDB), utf8mb4, names prefixed `horseand_` | – |
+| PHP extension `nd_pdo_mysql` | on | PDO is used for MySQL |
+| PHP extension `sodium` | **cannot be enabled** (conflicts with pdo_mysql in the MultiPHP INI editor) | encryption uses openssl AES-256-GCM instead |
+| `nd_mysqli` | got unticked while trying sodium | only matters for a WordPress rollback from `wp-old/` |
+| Cron jobs | available, PHP CLI at `/usr/local/bin/php`, cron mail goes to the cPanel user | nightly backup via cron |
+| Email deliverability | DKIM, SPF, PTR valid; **DMARC added** `v=DMARC1; p=none;` (record `_dmarc.horseandmind.ch`, via «Vorgeschlagenen Eintrag installieren») – all four valid | transactional mail can go through the unaxus mail server |
+
+Old WordPress databases (`horseand_wp23`, `wp369`, `wp56`) stay until `wp-old/` is deleted (3 months after go-live).
+
+## 2. Account security (5 Dec 2026)
+
+- **2FA on my.unaxus.ch** (customer area) – turned on. This is the login actually used; cPanel is opened from there by single sign-on.
+- **cPanel 2FA** – not turned on yet: unclear whether it also applies to the single sign-on from my.unaxus.ch, so it was left off to avoid a lock-out. Question sent to unaxus support (see 4). Meanwhile: the direct cPanel password should be long and random (my.unaxus.ch → hosting package → change password), stored in the password manager.
+- Don't share cPanel URLs or screenshots of the address bar outside this work: they contain a `cpsess…` session token.
+
+## 3. Shell access (5 Dec 2026)
+
+Needed once, to create the admin accounts with `bin/create-admin.php` (hidden password prompt, prints the 2FA key and recovery codes).
+
+- cPanel has no «Terminal» tool on this plan; «SSH Access → Manage SSH Keys» exists.
+- SSH key created **on the Mac**, not with cPanel's «Generate a New Key» (the private half must never be on the server):
+  ```bash
+  ssh-keygen -t ed25519 -C "horseand-unaxus"
+  cat ~/.ssh/id_ed25519.pub
+  ```
+  cPanel → Manage SSH Keys → **Import Key**: name `kim-mac`, only the *public key* field filled → Import → Manage → **Authorize**.
+- Test `ssh horseand@cloud70.unaxus.net`: the key is accepted, but the server answers **«Shell access is not enabled on your account»**. (The «post-quantum key exchange» warning from newer macOS OpenSSH is harmless.)
+- **Open:** ticket to unaxus asking for jailed shell access for `horseand`. If they refuse: one-time setup page instead (see Open steps).
+
+## 4. Support ticket text (to send / sent)
+
+> Betreff: Shell-Zugang für Konto horseand aktivieren
+>
+> Könnt ihr für das cPanel-Konto horseand (horseandmind.ch, cloud70) den Shell-Zugang aktivieren? Ein «Jailed Shell» reicht. Der SSH-Schlüssel ist bereits hinterlegt und autorisiert; beim Login erscheint aktuell «Shell access is not enabled on your account». Ich möchte einmalig PHP-Skripte auf der Kommandozeile ausführen (/usr/local/bin/php).
+>
+> Zusatzfrage: Gilt die cPanel-Zwei-Faktor-Authentifizierung auch beim Login über my.unaxus.ch, oder nur beim direkten Login?
+
+## 5. Database (5 Dec 2026)
+
+cPanel → **Manage My Databases** (not the Database Wizard – it suggests «All Privileges»):
+
+1. Create database `crm` → `horseand_crm`.
+2. Add user `crmapp` → `horseand_crmapp`, password from the Password Generator, stored in the password manager («horseandmind DB crmapp»).
+3. Add user to database with **exactly these 9 privileges**: SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES, LOCK TABLES. Not ALL PRIVILEGES; no DROP, TRIGGER, ROUTINE, EVENT, VIEW (the code needs none of them – checked).
+
+## 6. FTP account for the API code (5 Dec 2026)
+
+cPanel → **FTP Accounts** → Add FTP Account:
+
+- Log in `deploy-app` → `deploy-app@horseandmind.ch`
+- Password from the generator, stored in the password manager («horseandmind FTP deploy-app»)
+- **Directory `app`** (cPanel prefills `public_html/…` – replaced) → path `/data/horseand/app`
+- Quota unlimited
+
+Existing: `deploy@horseandmind.ch` → `/data/horseand/public_html` (website). The staging account `deploy-staging@` is already deleted.
+
+## 7. `config.php` (5 Dec 2026)
+
+Created in the cPanel File Manager in `/data/horseand/app` (plus the empty folder `app/var`), from [`api/app/config.example.php`](../api/app/config.example.php):
+
+```php
+<?php
+return [
+    'db' => [
+        'dsn' => 'mysql:host=localhost;dbname=horseand_crm;charset=utf8mb4',
+        'user' => 'horseand_crmapp',
+        'password' => '…',          // from step 5
+    ],
+    'secret_key' => '…',            // openssl rand -base64 32
+    'ip_salt' => '…',               // openssl rand -hex 24
+    'deploy_token' => '…',          // openssl rand -hex 32 – same value as GitHub secret DEPLOY_TOKEN
+    'backup_dir' => dirname(__DIR__) . '/backups',
+    'camps_json' => __DIR__ . '/data/camps.json',
+    'log_file' => __DIR__ . '/var/api.log',
+];
+```
+
+What the values are for (all stored in the password manager):
+
+| Key | Purpose | If lost |
+|---|---|---|
+| `secret_key` | encrypts the admins' 2FA secrets and the backups | **backups can't be restored**, admins must set up 2FA again – never change it |
+| `ip_salt` | IP addresses for the spam limit are only stored as salted hashes (data protection) | harmless: the rate-limit counter starts from zero |
+| `deploy_token` | lets the GitHub deploy call `POST /api/_deploy` (migrations, camp sync) | make a new one, update `config.php` and the GitHub secret |
+
+Permissions: `config.php` **600** (user read + write only), `backups/` **700**. PHP runs as the cPanel user, so it can still read them.
+
+## 8. GitHub (5 Dec 2026)
+
+Repo → Settings → Secrets and variables → Actions:
+
+| Kind | Name | Value |
+|---|---|---|
+| Secret | `FTP_APP_USERNAME` | `deploy-app@horseandmind.ch` |
+| Secret | `FTP_APP_PASSWORD` | from step 6 |
+| Secret | `DEPLOY_TOKEN` | same as `deploy_token` in `config.php` |
+| Variable | `API_DEPLOY` | `true` |
+
+Already there from the website deploy: `FTP_SERVER`, `FTP_USERNAME`, `FTP_PASSWORD`, `FTP_DIR`, variable `SITE_ENV=production`.
+
+How the deploy works (`.github/workflows/deploy.yml`, on every push to `main`):
+
+1. **deploy-api** – runs `php api/tests/run.php` and the contract tests; on failure nothing is uploaded. Then uploads `api/app/` + `src/data/camps.json` to `/data/horseand/app` (never `config.php`, `var/`).
+2. **deploy** – builds the site (incl. `dist/api/`), uploads it, then calls `POST /api/_deploy` with `X-Deploy-Token` (server checks, migrations, camps sync; refuses schema changes on a database with bookings if the newest backup is older than 26 h) and runs `api/tests/smoke.sh https://horseandmind.ch`.
+
+## 9. First deploy (5 Dec 2026)
+
+Branch `claude/clever-shannon-xcbr4x` fast-forward merged into `main` (commit `2fed384`).
+
+- deploy-api: tests green, code uploaded ✔
+- Website upload ✔ – site answers 200, forms unchanged (still Zoho, `apiBase ""`)
+- **«Finish API deploy» failed**; `/api/offers` answers with the generic error message → under investigation (see `app/var/api.log`).
+
+## Open steps
+
+- [ ] Fix the first-deploy error, re-run the workflow, `/api/offers` returns `{"offers": …}`
+- [ ] Cron job for the nightly backup (cPanel → Cron Jobs), after the first successful deploy:
+  ```
+  17 3 * * * /usr/local/bin/php /data/horseand/app/jobs/backup.php > /dev/null
+  ```
+  (errors still reach the cron mail; success is silent)
+- [ ] Admin accounts for Manuela and Kim – via shell once unaxus enables it:
+  ```bash
+  /usr/local/bin/php /data/horseand/app/bin/create-admin.php <email> "<Name>"
+  ```
+  Each admin scans the 2FA key with their authenticator app and stores the 10 recovery codes. Without shell: one-time setup page (to be built).
+- [ ] cPanel 2FA, once unaxus confirms how it works with the my.unaxus.ch login
+- [ ] Live verification of the spec's success criteria 2–9, incl. one restore test (`bin/restore.php <file> --check`)
+
+## 2FA fallback chain (admin login)
+
+1. Recovery code (10 per admin, single-use).
+2. The other admin resets your 2FA in the CRM (needs their own password + code).
+3. `bin/reset-2fa.php <email>` on the server (shell).
+4. unaxus support (database access).
+
+## Rollback
+
+- API only: delete `public_html/api/` – the website is unaffected; forms don't use the API yet.
+- Database: `bin/restore.php <backup-file> --check` first, then `--yes`.
+- Turn off API deploys: set the variable `API_DEPLOY` to anything but `true`.
