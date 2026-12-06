@@ -381,6 +381,31 @@ textarea { resize: vertical; width: 100%; }
 .stable-sum .bar { max-width: none; margin-top: 0; height: 8px; }
 .stable-sum form { margin-top: var(--s2); }
 
+/* Abschlüsse */
+.deal-sums { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--s2); }
+.deal-sum { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: var(--s3); min-height: 64px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); cursor: pointer; text-align: left; font: inherit; color: var(--ink); box-shadow: var(--shadow); }
+.deal-sum span { font-size: 12px; color: var(--muted); font-weight: 600; }
+.deal-sum strong { font-size: 17px; font-variant-numeric: tabular-nums; }
+.deal-sum[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.deal-sum:hover { background: var(--hover); }
+.deal-filters { display: flex; align-items: center; gap: var(--s3); flex-wrap: wrap; }
+.deal-filters .search { flex: 1 1 220px; }
+.deal-filters select { max-width: 220px; }
+.deal-date, .deal-amt { font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.deal-amt { font-weight: 600; }
+@media (max-width: 899px) {
+  .row.deal { flex-wrap: wrap; row-gap: 2px; }
+  .row.deal .row-main { flex-basis: 100%; }
+  .row.deal .deal-date { order: 3; }
+  .row.deal .deal-amt { order: 2; margin-right: auto; }
+  .row.deal .row-side { order: 4; }
+}
+@media (min-width: 900px) {
+  .list--table.deals .list-head, .list--table.deals .row { grid-template-columns: minmax(140px, 1fr) minmax(0, 1.6fr) 140px 130px 120px; }
+  .list--table.deals .row-main { display: contents; }
+}
+.deal-total { text-align: right; }
+
 /* Zoho import */
 .card--off { opacity: .6; }
 .upload-line { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); flex-wrap: wrap; }

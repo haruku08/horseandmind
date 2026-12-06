@@ -706,8 +706,8 @@
   }
 
   function viewMore() {
-    var links = [['#termine', 'clock', 'Kalender', 'Termine und Verfügbarkeit'], ['#camps', 'tent', 'Camps', 'Daten, Plätze, Teilnehmerlisten'], ['#stall', 'horse', 'Stall', 'Unsere Pferde und Pensionäre'], ['#team', 'user', 'Team', 'Helferinnen, Rollen, Einsätze']];
-    if (LIVE) links.push(['#konto', 'user', 'Konto', 'Passwort, Zwei-Faktor, Abmelden']);
+    var links = [['#abschluesse', 'download', 'Abschlüsse', 'Alle Buchungen mit Betrag – Summen nach Status'], ['#termine', 'clock', 'Kalender', 'Termine und Verfügbarkeit'], ['#camps', 'tent', 'Camps', 'Daten, Plätze, Teilnehmerlisten'], ['#stall', 'horse', 'Stall', 'Unsere Pferde und Pensionäre'], ['#team', 'user', 'Team', 'Helferinnen, Rollen, Einsätze']];
+    if (LIVE) links.push(['#konto', 'user', 'Konto & Zugänge', 'Passwort, Zwei-Faktor, Personen einladen'], ['#import', 'download', 'Zoho-Import', 'Kontakte und Abschlüsse aus Zoho übernehmen']);
     links.push(['/', 'home', 'Website', 'horseandmind.ch']);
     return header('Mehr') + '<div class="list">' + links.map(function (l) {
       return '<a class="row" href="' + l[0] + '"><span class="row-icon">' + icon(l[1]) + '</span><span class="row-main"><strong>' + l[2] + '</strong><span>' + l[3] + '</span></span>' + icon('next') + '</a>';
@@ -920,7 +920,7 @@
   }
 
   function viewImport() {
-    var html = header('Zoho-Import', { back: ['#konto', 'Konto & Zugänge'], sub: 'Kontakte und Abschlüsse aus Zoho einmalig ins CRM übernehmen.' });
+    var html = header('Zoho-Import', { sub: 'Kontakte und Abschlüsse aus Zoho einmalig ins CRM übernehmen.' });
     if (!LIVE) return html + empty('Nur im echten CRM', 'Der Import läuft auf horseandmind.ch – in der Demo gibt es nichts zu importieren.');
     if (!importState.status && !importState.loading && !importState.error) loadImportStatus();
     html += '<section class="card"><h2>So geht’s</h2><ol class="steps-list">' +
@@ -946,11 +946,67 @@
     return html;
   }
 
+
+  /* ---------- Abschlüsse: all deals with totals (like Zoho «Abschlüsse») ---------- */
+  function productOf(b) {
+    if (b.kind === 'camp' || b.kind === 'group') { var o = b.campId ? M.camp(b.campId) : null; if (o) return o.title + (o.label ? ' ' + o.label : ''); }
+    if (b.kind === 'appointment') return M.serviceLabel(b.service);
+    if (b.kind === 'pension') { var h = horseOf(b.horseId); return 'Pension' + (h ? ' ' + h.name : ''); }
+    if (b.kind === 'interest') return 'Camp-Interesse';
+    return (b.details && b.details.product) || KIND_LABEL[b.kind] || b.kind;
+  }
+  function dealDate(b) {
+    if ((b.kind === 'camp' || b.kind === 'group') && b.campId) { var o = M.camp(b.campId); if (o && o.start) return o.start; }
+    if (b.kind === 'appointment' && b.start) return b.start.slice(0, 10);
+    if (b.kind === 'pension' && b.from) return b.from;
+    return b.createdAt.slice(0, 10);
+  }
+  var dealFilter = { status: '', product: '', year: '', q: '' };
+  function viewDeals() {
+    var all = M.data().bookings.filter(function (b) { return b.kind !== 'contact'; });
+    var years = {}, products = {};
+    all.forEach(function (b) { years[dealDate(b).slice(0, 4)] = 1; products[productOf(b)] = 1; });
+    var q = dealFilter.q.trim().toLowerCase();
+    var base = all.filter(function (b) {
+      if (dealFilter.product && productOf(b) !== dealFilter.product) return false;
+      if (dealFilter.year && dealDate(b).slice(0, 4) !== dealFilter.year) return false;
+      if (q && (fullName(M.contact(b.contactId)) + ' ' + productOf(b)).toLowerCase().indexOf(q) === -1) return false;
+      return true;
+    });
+    var list = base.filter(function (b) { return !dealFilter.status || b.status === dealFilter.status; })
+      .sort(function (a, b) { return dealDate(b).localeCompare(dealDate(a)); });
+    var sum = function (rows) { return rows.filter(function (b) { return b.kind !== 'pension' && b.status !== 'abgesagt' && b.amount > 0; }).reduce(function (n, b) { return n + b.amount; }, 0); };
+    var html = header('Abschlüsse', { sub: 'Alle Buchungen mit Betrag und Status – wie die Abschlüsse in Zoho.',
+      action: '<button type="button" class="btn btn--ghost btn--sm" data-action="deals-csv">' + icon('download') + 'CSV</button>' });
+    // totals per status (respecting product / year / search)
+    html += '<div class="deal-sums" role="group" aria-label="Summen nach Status">' + [''].concat(PIPELINE).concat(['abgesagt']).map(function (st) {
+      var rows = base.filter(function (b) { return !st || b.status === st; });
+      return '<button type="button" class="deal-sum" data-deal-status="' + st + '" aria-pressed="' + (dealFilter.status === st) + '"><span>' + (st ? STATUS_LABEL[st] : 'Alle') + ' · ' + rows.length + '</span>' +
+        '<strong>' + esc(st === 'abgesagt' ? '–' : chf(sum(rows)) || 'CHF 0') + '</strong></button>';
+    }).join('') + '</div>';
+    html += '<div class="deal-filters"><div class="search">' + icon('search') + '<label class="sr" for="deal-q">Suchen</label><input id="deal-q" type="search" placeholder="Name oder Produkt" value="' + esc(dealFilter.q) + '" autocomplete="off"></div>' +
+      '<label class="inline-select"><span>Produkt</span><select data-deal-filter="product"><option value="">Alle</option>' +
+      Object.keys(products).sort(function (a, b) { return a.localeCompare(b, 'de'); }).map(function (p) { return '<option' + (dealFilter.product === p ? ' selected' : '') + '>' + esc(p) + '</option>'; }).join('') + '</select></label>' +
+      '<label class="inline-select"><span>Jahr</span><select data-deal-filter="year"><option value="">Alle</option>' +
+      Object.keys(years).sort().reverse().map(function (y) { return '<option' + (dealFilter.year === y ? ' selected' : '') + '>' + y + '</option>'; }).join('') + '</select></label></div>';
+    if (!list.length) return html + (all.length ? '<p class="a-empty-line">Keine Abschlüsse in dieser Auswahl.</p>' : empty('Noch keine Abschlüsse', 'Buchungen aus den Formularen, von Hand erfasste Buchungen und der Zoho-Import erscheinen hier.', ['#import', 'Zoho-Import']));
+    html += '<div class="list list--table deals"><div class="list-head" aria-hidden="true"><span>Name</span><span>Produkt</span><span>Datum</span><span>Betrag</span><span>Status</span></div>' +
+      list.map(function (b) {
+        var amt = b.amount > 0 ? chf(b.amount) + (b.kind === 'pension' ? '/Mt.' : '') : '–';
+        return '<a class="row deal" href="#anfrage/' + esc(b.id) + '"><span class="row-main"><strong>' + esc(fullName(M.contact(b.contactId))) + '</strong><span>' + esc(productOf(b)) + (b.waitlist ? ' · Warteliste' : '') + '</span></span>' +
+          '<span class="deal-date a-muted">' + esc(fmtDay(dealDate(b))) + ' ' + dealDate(b).slice(0, 4) + '</span>' +
+          '<span class="deal-amt">' + esc(amt) + (b.paidAt ? ' <span class="a-muted">bezahlt</span>' : '') + '</span><span class="row-side">' + pill(b.status) + '</span></a>';
+      }).join('') + '</div>' +
+      '<p class="deal-total"><strong>' + list.length + (list.length === 1 ? ' Abschluss' : ' Abschlüsse') + ' · ' + esc(chf(sum(list)) || 'CHF 0') + '</strong>' +
+      ' <span class="a-muted">(ohne Pensionen und Abgesagte)</span></p>';
+    return html;
+  }
+
   /* ---------- router ---------- */
   var TAB_OF = { heute: 'heute', anfragen: 'anfragen', anfrage: 'anfragen', neu: 'anfragen', aufgaben: 'aufgaben', aufgabe: 'aufgaben', 'aufgabe-neu': 'aufgaben',
-    termine: 'termine', verfuegbarkeit: 'termine', camps: 'camps', camp: 'camps', kontakte: 'kontakte', kontakt: 'kontakte', 'kontakt-bearbeiten': 'kontakte', 'kontakt-loeschen': 'kontakte', konto: 'konto', mehr: 'mehr', team: 'team', person: 'team', 'person-neu': 'team', stall: 'stall', pferd: 'stall', 'pferd-neu': 'stall', import: 'konto' };
+    termine: 'termine', verfuegbarkeit: 'termine', camps: 'camps', camp: 'camps', kontakte: 'kontakte', kontakt: 'kontakte', 'kontakt-bearbeiten': 'kontakte', 'kontakt-loeschen': 'kontakte', konto: 'konto', mehr: 'mehr', team: 'team', person: 'team', 'person-neu': 'team', stall: 'stall', pferd: 'stall', 'pferd-neu': 'stall', import: 'import', abschluesse: 'abschluesse' };
   // On phones these live behind «Mehr»
-  var UNDER_MORE = { termine: 1, camps: 1, konto: 1, mehr: 1, team: 1, stall: 1 };
+  var UNDER_MORE = { termine: 1, camps: 1, konto: 1, mehr: 1, team: 1, stall: 1, import: 1, abschluesse: 1 };
   var current = '';
   function render(keepFocus) {
     var hash = location.hash.replace(/^#/, '') || 'heute';
@@ -961,7 +1017,7 @@
       camps: viewCamps, camp: viewCamp, kontakte: viewContacts, kontakt: viewContact,
       'kontakt-bearbeiten': viewContactEdit, 'kontakt-loeschen': viewContactDelete, neu: viewNewBooking, konto: viewAccount,
       heute: viewToday, aufgaben: viewTasks, aufgabe: viewTaskForm, 'aufgabe-neu': viewTaskForm, mehr: viewMore,
-      team: viewTeam, person: viewMember, 'person-neu': viewMemberNew, stall: viewStable, pferd: viewHorse, 'pferd-neu': viewHorseNew, import: viewImport
+      team: viewTeam, person: viewMember, 'person-neu': viewMemberNew, stall: viewStable, pferd: viewHorse, 'pferd-neu': viewHorseNew, import: viewImport, abschluesse: viewDeals
     };
     app.innerHTML = (views[route] || viewToday)(id);
     var tab = TAB_OF[route] || 'heute';
@@ -1025,6 +1081,8 @@
   function bookingId() { return decodeURIComponent((location.hash.split('/')[1] || '')); }
 
   app.addEventListener('click', function (e) {
+    var ds = e.target.closest('[data-deal-status]');
+    if (ds) { dealFilter.status = ds.getAttribute('data-deal-status'); render(true); return; }
     var tf = e.target.closest('[data-task-filter]');
     if (tf) { taskFilter = tf.getAttribute('data-task-filter'); render(true); return; }
     var t = e.target.closest('[data-action], [data-filter], [data-filter-link]');
@@ -1096,6 +1154,14 @@
       render(true);
     }
     if (a === 'block-del') { draft.blocked = draft.blocked.filter(function (d) { return d !== t.getAttribute('data-date'); }); render(true); }
+    if (a === 'deals-csv') {
+      var drows = [['Name', 'E-Mail', 'Produkt', 'Art', 'Datum', 'Betrag CHF', 'Bezahlt am', 'Status', 'Warteliste', 'Quelle']];
+      M.data().bookings.filter(function (b) { return b.kind !== 'contact'; }).forEach(function (b) {
+        var c = M.contact(b.contactId) || {};
+        drows.push([fullName(c), c.email || '', productOf(b), KIND_LABEL[b.kind] || b.kind, dealDate(b), b.amount == null ? '' : b.amount, b.paidAt ? b.paidAt.slice(0, 10) : '', STATUS_LABEL[b.status], b.waitlist ? 'ja' : 'nein', b.source || '']);
+      });
+      downloadCSV('abschluesse-' + M.today() + '.csv', drows);
+    }
     if (a === 'contacts-csv') {
       var rows = [['Anrede', 'Vorname', 'Nachname', 'E-Mail', 'Mobile', 'Strasse', 'PLZ', 'Ort', 'Kinder', 'Anfragen', 'Kontakt seit']];
       M.data().contacts.forEach(function (c) {
@@ -1120,6 +1186,8 @@
   });
 
   app.addEventListener('change', function (e) {
+    var dfk = e.target.getAttribute && e.target.getAttribute('data-deal-filter');
+    if (dfk) { dealFilter[dfk] = e.target.value; render(true); return; }
     var mt = e.target.getAttribute && e.target.getAttribute('data-map-type');
     if (mt && importState.status) {
       var fileInfo = importState.status[mt], cc = fileInfo && fileInfo.columns.filter(function (c) { return c.name === e.target.value; })[0];
@@ -1138,7 +1206,13 @@
     if (e.target.name === 'hkind' && e.target.closest('[data-form="horse-new"]')) { newHorseKind = e.target.value; render(true); }
   });
 
+  var dealSearchTimer;
   app.addEventListener('input', function (e) {
+    if (e.target.id === 'deal-q') {
+      dealFilter.q = e.target.value; clearTimeout(dealSearchTimer);
+      dealSearchTimer = setTimeout(function () { render(true); var i = app.querySelector('#deal-q'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 250);
+      return;
+    }
     if (e.target.id === 'q') {
       contactQuery = e.target.value;
       var all = M.data().contacts.slice();
