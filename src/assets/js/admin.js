@@ -896,29 +896,51 @@
       r.check.map(function (x) { return '<li><span><strong>' + esc(x.who) + '</strong><span class="a-muted">' + esc(x.what) + '</span></span></li>'; }).join('') + '</ul></section>';
     return html;
   }
+  /** One upload step: file picker, then the mapping table (field → column, with examples). */
+  function importStep(n, type, label, f, fields, enabled) {
+    var html = '<section class="card' + (enabled ? '' : ' card--off') + '"><div class="card-head"><h2>' + n + '. ' + label + '</h2>' +
+      (f ? (f.mappingSaved ? '<span class="pill pill--bezahlt">zugeordnet</span>' : '<span class="pill pill--kontaktiert">zuordnen</span>') : '') + '</div>';
+    if (!enabled) return html + '<p class="a-muted">Erst möglich, wenn die Kontakte hochgeladen sind.</p></section>';
+    html += '<div class="upload-line"><span class="a-muted">' + (f ? esc(f.name) + ' · ' + f.rows + ' Zeilen · ' + esc(fmtAgo(f.uploadedAt)) : 'Zoho-Export «' + label + '» als CSV') + '</span>' +
+      '<label class="btn btn--ghost btn--sm">' + icon('download') + '<span>' + (f ? 'Andere Datei' : 'Datei wählen') + '</span>' +
+      '<input type="file" accept=".csv,text/csv" class="sr" data-upload="' + type + '" aria-label="' + label + '-Datei (CSV) wählen"></label></div>';
+    if (!f) return html + '</section>';
+    var cols = f.columns;
+    html += '<form class="mapping" data-form="mapping" data-type="' + type + '" novalidate><p class="a-muted">Welche Spalte der Datei gehört in welches Feld? ' + (f.mappingSaved ? 'Gespeichert – du kannst sie jederzeit anpassen.' : 'Vorschlag – bitte prüfen und speichern.') + '</p>' +
+      '<div class="map-table" role="table" aria-label="Zuordnung ' + label + '"><div class="map-row map-head" role="row"><span role="columnheader">Feld im CRM</span><span role="columnheader">Spalte in der Datei</span><span role="columnheader">Beispiele</span></div>' +
+      fields.map(function (fd, i) {
+        var chosen = f.mapping[fd.field] || '', col = cols.filter(function (c) { return c.name === chosen; })[0];
+        return '<div class="map-row" role="row"><label role="cell" for="map-' + type + '-' + i + '">' + esc(fd.label) + (fd.required ? ' <span class="req" aria-hidden="true">*</span>' : '') + '</label>' +
+          '<span role="cell"><select id="map-' + type + '-' + i + '" name="' + esc(fd.field) + '" data-map-type="' + type + '"><option value="">– nicht übernehmen –</option>' +
+          cols.map(function (c) { return '<option value="' + esc(c.name) + '"' + (c.name === chosen ? ' selected' : '') + '>' + esc(c.name) + ' (' + c.filled + ')</option>'; }).join('') + '</select></span>' +
+          '<span role="cell" class="map-ex a-muted" data-ex>' + esc(col ? col.examples.join(' · ') || '(leer)' : '') + '</span></div>';
+      }).join('') + '</div>' + formError() +
+      '<div class="form-end"><button class="btn btn--sm" type="submit">Zuordnung speichern</button></div></form>';
+    return html + '</section>';
+  }
+
   function viewImport() {
     var html = header('Zoho-Import', { back: ['#konto', 'Konto & Zugänge'], sub: 'Kontakte und Abschlüsse aus Zoho einmalig ins CRM übernehmen.' });
     if (!LIVE) return html + empty('Nur im echten CRM', 'Der Import läuft auf horseandmind.ch – in der Demo gibt es nichts zu importieren.');
     if (!importState.status && !importState.loading && !importState.error) loadImportStatus();
     html += '<section class="card"><h2>So geht’s</h2><ol class="steps-list">' +
       '<li>In Zoho <strong>Kontakte</strong> und <strong>Abschlüsse</strong> als CSV exportieren (Einstellungen → Datenadministration → Export).</li>' +
-      '<li>Hier unten beide Dateien auswählen – sie werden direkt auf den Server geladen (geschützter Ordner ausserhalb der Website).</li>' +
+      '<li>Zuerst die <strong>Kontakte</strong> hochladen und die Spalten zuordnen, dann die <strong>Abschlüsse</strong>. Die Dateien liegen in einem geschützten Ordner ausserhalb der Website.</li>' +
       '<li><strong>Probelauf</strong> starten und den Bericht prüfen. Dabei wird nichts gespeichert.</li>' +
       '<li><strong>Import starten</strong>. Danach werden die Dateien automatisch gelöscht. Ein zweiter Import legt nichts doppelt an.</li></ol></section>';
     var st = importState.status;
     if (importState.error) html += '<p class="form-error">' + esc(importState.error) + '</p>';
     if (!st) return html + '<div class="skeleton" role="status"><span class="sr">Wird geladen …</span><span class="sk sk--list"></span></div>';
-    var file = function (f, label, type) {
-      return '<li><span><strong>' + label + '</strong><span class="a-muted">' + (f ? esc(f.name) + ' · ' + Math.round(f.size / 1024) + ' KB · ' + esc(fmtAgo(f.uploadedAt)) : 'noch nicht hochgeladen') + '</span></span>' +
-        '<span class="upload">' + (f ? '<span class="pill pill--bezahlt">bereit</span>' : '<span class="pill pill--kontaktiert">fehlt</span>') +
-        '<label class="btn btn--ghost btn--sm">' + icon('download') + (f ? 'Ersetzen' : 'Datei wählen') +
-        '<input type="file" accept=".csv,text/csv" class="sr" data-upload="' + type + '" aria-label="' + label + '-Datei (CSV) wählen"></label></span></li>';
-    };
-    html += '<section class="card"><div class="card-head"><h2>Dateien</h2><button type="button" class="btn btn--ghost btn--sm" data-action="import-refresh">' + icon('reset') + 'Neu prüfen</button></div><ul class="people">' +
-      file(st.contacts, 'Kontakte', 'contacts') + file(st.deals, 'Abschlüsse', 'deals') + '</ul>' +
-      (st.imported.contacts ? '<p class="a-muted">Bisher importiert: ' + st.imported.contacts + ' Kontakte, ' + st.imported.bookings + ' Buchungen.</p>' : '') +
-      '<div class="form-end"><button type="button" class="btn" data-action="import-dry"' + (st.contacts ? '' : ' disabled') + '>Probelauf</button>' +
-      (importState.report && importState.report.dryRun ? '<button type="button" class="btn btn--danger" data-action="import-run">Import starten</button>' : '') +
+    html += importStep(1, 'contacts', 'Kontakte', st.contacts, st.fields.contacts, true);
+    var contactsReady = st.contacts && st.contacts.mappingSaved;
+    html += importStep(2, 'deals', 'Abschlüsse', st.deals, st.fields.deals, !!st.contacts);
+    var dealsOk = !st.deals || st.deals.mappingSaved;
+    var canRun = contactsReady && dealsOk;
+    html += '<section class="card"><h2>3. Probelauf und Import</h2>' +
+      (st.imported.contacts ? '<p class="a-muted">Bisher importiert: ' + st.imported.contacts + ' Kontakte, ' + st.imported.bookings + ' Buchungen. Ein weiterer Import legt nichts doppelt an.</p>' : '') +
+      (canRun ? '' : '<p class="a-muted">' + (!st.contacts ? 'Zuerst die Kontakte hochladen.' : !contactsReady ? 'Zuerst die Zuordnung der Kontakte speichern.' : 'Zuerst die Zuordnung der Abschlüsse speichern.') + '</p>') +
+      '<div class="form-end"><button type="button" class="btn" data-action="import-dry"' + (canRun ? '' : ' disabled') + '>Probelauf</button>' +
+      (importState.report && importState.report.dryRun && canRun ? '<button type="button" class="btn btn--danger" data-action="import-run">Import starten</button>' : '') +
       (st.contacts || st.deals ? '<button type="button" class="btn-text btn-text--danger" data-action="import-files-delete">Dateien entfernen</button>' : '') + '</div></section>';
     if (importState.report) html += reportHtml(importState.report);
     return html;
@@ -1098,9 +1120,16 @@
   });
 
   app.addEventListener('change', function (e) {
+    var mt = e.target.getAttribute && e.target.getAttribute('data-map-type');
+    if (mt && importState.status) {
+      var fileInfo = importState.status[mt], cc = fileInfo && fileInfo.columns.filter(function (c) { return c.name === e.target.value; })[0];
+      var exCell = e.target.closest('.map-row').querySelector('[data-ex]');
+      if (exCell) exCell.textContent = cc ? (cc.examples.join(' · ') || '(leer)') : '';
+      return;
+    }
     var up = e.target.getAttribute && e.target.getAttribute('data-upload');
     if (up && e.target.files && e.target.files[0]) {
-      var lab = e.target.closest('label'); if (lab) lab.firstChild && (lab.lastChild.previousSibling.textContent = 'Lädt …');
+      var lab = e.target.closest('label'), span = lab && lab.querySelector('span'); if (span) span.textContent = 'Lädt …';
       save(M.importUpload(up, e.target.files[0]), null, 'Datei hochgeladen').then(function (st) { importState.status = st; importState.report = null; render(true); }, function () { render(true); });
       return;
     }
@@ -1134,6 +1163,10 @@
     if (f === 'note') {
       if (!v.text.trim()) return;
       save(M.addNote(bookingId(), v.text), form, 'Notiz gespeichert').then(function () { render(true); }, function () {});
+    }
+    if (f === 'mapping') {
+      var mp = {}; Array.prototype.forEach.call(form.querySelectorAll('select[name]'), function (sel) { mp[sel.name] = sel.value; });
+      save(M.importMapping(form.getAttribute('data-type'), mp), form, 'Zuordnung gespeichert').then(function (st) { importState.status = st; importState.report = null; render(true); }, function () {});
     }
     if (f === 'places') save(M.setStablePlaces(v.places), form, 'Plätze gespeichert').then(function () { render(true); }, function () {});
     if (f === 'horse-new') {

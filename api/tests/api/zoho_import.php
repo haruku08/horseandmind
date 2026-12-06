@@ -20,7 +20,19 @@ function zoho_ready(bool $backup = true): array
     $cfg = array_replace_recursive($app->config, ['import_dir' => $import, 'backup_dir' => $backups]);
     $app2 = new App($cfg);
     (fn () => $this->db = $app->db())->call($app2);
+    zoho_map($app2, $cookies, $csrf);
     return [$app2, $cookies, $csrf, $import, $backups];
+}
+
+/** Save the proposed mapping for the files that are there (what «Zuordnung speichern» does). */
+function zoho_map(App $app, array $cookies, string $csrf): void
+{
+    $st = admin_call($app, $cookies, 'GET', '/admin/import/zoho')->body;
+    foreach (['contacts', 'deals'] as $type) {
+        if ($st[$type]) {
+            same(200, admin_call($app, $cookies, 'PUT', '/admin/import/zoho/mapping', ['type' => $type, 'mapping' => $st[$type]['mapping']], $csrf)->status, "map $type");
+        }
+    }
 }
 
 test('product texts → kind, title, dates, waitlist', function () {
@@ -122,10 +134,11 @@ test('real import needs a recent backup; missing file and wrong columns give cle
     same(409, $r->status);
     check(str_contains($r->body['error'], 'Backup'));
     same(200, admin_call($app, $cookies, 'POST', '/admin/import/zoho', ['mode' => 'dry'], $csrf)->status, 'a dry run is always fine');
+    // a different contacts file: the saved mapping no longer fits → map again before the dry run
     file_put_contents("$import/Kontakte_2026_12_06.csv", "Name;Mail\nA;b@example.ch\n");
-    $bad = admin_call($app, $cookies, 'POST', '/admin/import/zoho', ['mode' => 'dry'], $csrf);
-    same(400, $bad->status);
-    check(str_contains($bad->body['error'], 'fehlen Spalten'), $bad->body['error']);
+    $st = admin_call($app, $cookies, 'GET', '/admin/import/zoho')->body['contacts'];
+    same([false, ['Name', 'Mail']], [$st['mappingSaved'], array_column($st['columns'], 'name')]);
+    same(409, admin_call($app, $cookies, 'POST', '/admin/import/zoho', ['mode' => 'dry'], $csrf)->status);
     array_map('unlink', glob("$import/*.csv"));
     same(409, admin_call($app, $cookies, 'POST', '/admin/import/zoho', ['mode' => 'dry'], $csrf)->status, 'no contacts file');
 });
@@ -138,8 +151,8 @@ test('upload the CSV files directly in the CRM (only real Zoho exports, replaces
     $contacts = (string) file_get_contents(dirname(__DIR__) . '/fixtures/zoho/Kontakte_2026_12_06.csv');
     $deals = (string) file_get_contents(dirname(__DIR__) . '/fixtures/zoho/Abschluesse_2026_12_06.csv');
     same(403, $up('contacts', $contacts, 'falsch')->status, 'CSRF');
-    same(400, $up('contacts', "Name,Mail\nA,b@example.ch\n")->status, 'not a Zoho export');
-    same(400, $up('contacts', $deals)->status, 'deals file in the contacts slot');
+    same(409, $up('deals', $deals)->status, 'contacts first, then deals');
+    same(400, $up('contacts', "nur eine Zeile ohne Trennzeichen")->status, 'not a CSV');
     same(400, $up('bilder', $contacts)->status);
     same(400, $up('contacts', '')->status);
     $r = $up('contacts', $contacts);
@@ -150,7 +163,39 @@ test('upload the CSV files directly in the CRM (only real Zoho exports, replaces
     file_put_contents("$import/Kontakte_alt.csv", $contacts);
     same(200, $up('contacts', $contacts)->status);
     same(['Abschluesse_upload.csv', 'Kontakte_upload.csv'], array_map('basename', glob("$import/*.csv")), 'older contacts file replaced');
+    zoho_map($app, $cookies, $csrf);
     same(6, admin_call($app, $cookies, 'POST', '/admin/import/zoho', ['mode' => 'dry'], $csrf)->body['contacts']['new']);
     same(200, admin_call($app, $cookies, 'DELETE', '/admin/import/zoho/files', [], $csrf)->status);
     same([], glob("$import/*.csv"));
+});
+
+test('mapping: columns with examples and a proposal; own column names work; required fields enforced', function () {
+    [$app, $cookies, $csrf, $import] = zoho_ready();
+    $st = admin_call($app, $cookies, 'GET', '/admin/import/zoho')->body;
+    same(true, $st['contacts']['mappingSaved']);
+    same(['Fax', 'Twitter'], [$st['contacts']['mapping']['Fax'], $st['contacts']['mapping']['Twitter']], 'Manuela\'s fields proposed');
+    $fax = array_values(array_filter($st['contacts']['columns'], fn ($c) => $c['name'] === 'Fax'))[0];
+    same(3, $fax['filled']);
+    same(2, count($fax['examples']));
+    check(in_array(['field' => 'Fax', 'label' => 'Produkt / Camp (bei euch im Feld «Fax»)', 'required' => false], $st['fields']['contacts'], true));
+    // a file with other column names (e.g. an older export): map by hand
+    $rows = ZohoImport::csv("$import/Kontakte_2026_12_06.csv");
+    $fh = fopen("$import/Kontakte_2026_12_06.csv", 'w');
+    fputcsv($fh, ['ID', 'Mail', 'Vor', 'Nach', 'Produkt'], ',', '"', '');
+    foreach ($rows as $r) {
+        fputcsv($fh, [$r['Eintrag-ID'], $r['E-Mail'], $r['Vorname'], $r['Nachname'], $r['Fax']], ',', '"', '');
+    }
+    fclose($fh);
+    array_map('unlink', glob("$import/Abschl*.csv"));
+    $st = admin_call($app, $cookies, 'GET', '/admin/import/zoho')->body['contacts'];
+    same(false, $st['mappingSaved']);
+    same('', $st['mapping']['E-Mail'], 'no proposal for unknown names');
+    $map = ['Eintrag-ID' => 'ID', 'E-Mail' => 'Mail', 'Vorname' => 'Vor', 'Nachname' => 'Nach', 'Fax' => 'Produkt'];
+    same(400, admin_call($app, $cookies, 'PUT', '/admin/import/zoho/mapping', ['type' => 'contacts', 'mapping' => ['E-Mail' => 'Mail']], $csrf)->status, 'required fields');
+    same(400, admin_call($app, $cookies, 'PUT', '/admin/import/zoho/mapping', ['type' => 'contacts', 'mapping' => ['Gibts' => 'x'] + $map + ['Twitter' => 'Gibt es nicht']], $csrf)->status, 'unknown column');
+    same(200, admin_call($app, $cookies, 'PUT', '/admin/import/zoho/mapping', ['type' => 'contacts', 'mapping' => $map], $csrf)->status);
+    $r = admin_call($app, $cookies, 'POST', '/admin/import/zoho', ['mode' => 'dry'], $csrf)->body;
+    same(['new' => 6, 'merged' => 1, 'alreadyImported' => 0, 'skipped' => 1], $r['contacts']);
+    same(2, $r['bookings']['fromProductField'], 'products came through the mapped «Produkt» column');
+    same(0, $r['children'], 'children column not mapped → none');
 });

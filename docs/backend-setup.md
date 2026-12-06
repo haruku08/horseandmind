@@ -214,7 +214,7 @@ CRM → Konto & Zugänge → «Person einladen» (name + e-mail). The person get
 ## 14. Zoho import (built 6 Dec 2026)
 
 1. In Zoho: export **Kontakte** and **Abschlüsse** as CSV (Setup → Datenadministration → Export).
-2. CRM → Konto & Zugänge → «Zum Import» → «Datei wählen» for Kontakte and Abschlüsse: uploaded directly to `app/var/import/` (outside the web root, files 0600). Only real Zoho exports are accepted (column check). (Uploading via the cPanel File Manager into that folder still works.)
+2. CRM → Konto & Zugänge → «Zum Import»: **first Kontakte, then Abschlüsse** – after each upload map the columns to the CRM fields (proposal pre-filled: Fax → Produkt / Camp, Twitter → Kind) and «Zuordnung speichern». Files: uploaded directly to `app/var/import/` (outside the web root, files 0600). Only real Zoho exports are accepted (column check). (Uploading via the cPanel File Manager into that folder still works.)
 3. CRM → Konto & Zugänge → «Zum Import» → **Probelauf**: report (contacts new/merged/skipped, children, notes, opt-outs, bookings by kind and status, offers linked/created, «Bitte prüfen» list). Nothing is stored.
 4. **Import starten** – needs a backup younger than 26 h (nightly 03:17); the CSV files are deleted afterwards. Running it again only adds what is new.
 

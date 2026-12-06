@@ -19,7 +19,87 @@ final class ZohoImport
     /** offer cache: key → offer row id */
     private array $offerIds = [];
 
+    /**
+     * CRM fields the import understands, keyed by the Zoho column name we expect (the default mapping).
+     * label = what the mapping screen shows; required = must be mapped before a dry run.
+     */
+    public const FIELDS = [
+        'contacts' => [
+            'Eintrag-ID' => ['Zoho-ID des Kontakts', true], 'E-Mail' => ['E-Mail', true], 'Vorname' => ['Vorname', true], 'Nachname' => ['Nachname', true],
+            'Anrede' => ['Anrede', false], 'Mobil' => ['Mobile', false], 'Telefon privat' => ['Telefon (falls kein Mobile)', false],
+            'Postadresse Straße' => ['Strasse', false], 'Postadresse PLZ' => ['PLZ', false], 'Postadresse Stadt' => ['Ort', false],
+            'Lead-Quelle' => ['Quelle (woher)', false], 'Fax' => ['Produkt / Camp (bei euch im Feld «Fax»)', false],
+            'Twitter' => ['Kind / Kinder (bei euch im Feld «Twitter»)', false], 'Beschreibung' => ['Mitteilung / Notiz', false],
+            'E-Mail-Kündigungsoption' => ['Keine E-Mails mehr (Opt-out)', false], 'Abgemeldet-Zeit' => ['Abgemeldet am', false],
+            'Zeitpunkt der Erstellung' => ['Erstellt am', false], 'Zeitpunkt der Änderung' => ['Zuletzt geändert am', false],
+        ],
+        'deals' => [
+            'Eintrag-ID' => ['Zoho-ID des Abschlusses', true], 'Kontakt-Name.id' => ['Zoho-ID des Kontakts', true], 'Stufe' => ['Stufe (Lead, Closed Won …)', true],
+            'Kampagne-Quelle' => ['Produkt / Camp (Kampagne)', false], 'Typ' => ['Typ (Kids Mini Camp, Reitpädagogik …)', false],
+            'Abschluss-Name' => ['Name des Abschlusses', false], 'Betrag' => ['Betrag CHF', false], 'Beschreibung' => ['Beschreibung', false],
+            'Zeitpunkt der Erstellung' => ['Erstellt am', false],
+        ],
+    ];
+
     public function __construct(private App $app, private string $dir) {}
+
+    /** Saved mapping (field → column of the file) or null when not saved yet. */
+    public function savedMapping(string $type): ?array
+    {
+        $v = $this->app->db()->value('SELECT mapping FROM import_mappings WHERE type = ?', ['zoho_' . $type]);
+        return $v === null ? null : (json_decode((string) $v, true) ?: []);
+    }
+
+    /** Proposal: a column with the expected Zoho name, else nothing. */
+    public static function proposal(string $type, array $columns): array
+    {
+        $out = [];
+        foreach (self::FIELDS[$type] as $field => $_) {
+            $out[$field] = in_array($field, $columns, true) ? $field : '';
+        }
+        return $out;
+    }
+
+    public function saveMapping(string $type, array $mapping, array $columns): void
+    {
+        $clean = [];
+        foreach (self::FIELDS[$type] as $field => [$label, $required]) {
+            $col = (string) ($mapping[$field] ?? '');
+            if ($col !== '' && !in_array($col, $columns, true)) {
+                throw new HttpError(400, "Die Spalte «{$col}» gibt es in der Datei nicht.");
+            }
+            if ($required && $col === '') {
+                throw new HttpError(400, "Bitte ordne «{$label}» eine Spalte zu.");
+            }
+            $clean[$field] = $col;
+        }
+        $db = $this->app->db();
+        $name = 'zoho_' . $type;
+        $json = json_encode($clean, JSON_UNESCAPED_UNICODE);
+        if ($db->value('SELECT type FROM import_mappings WHERE type = ?', [$name]) !== null) {
+            $db->run('UPDATE import_mappings SET mapping = ?, updated_at = ? WHERE type = ?', [$json, Db::now(), $name]);
+        } else {
+            $db->run('INSERT INTO import_mappings (type, mapping, updated_at) VALUES (?, ?, ?)', [$name, $json, Db::now()]);
+        }
+    }
+
+    /** Rows rewritten to the expected Zoho column names using the mapping (so the import logic stays the same). */
+    private static function applyMapping(array $rows, array $mapping, string $label = ''): array
+    {
+        $columns = $rows ? array_keys($rows[0]) : [];
+        foreach ($mapping as $col) {
+            if ($col !== '' && !in_array($col, $columns, true)) {
+                throw new HttpError(409, "Die Zuordnung für «{$label}» passt nicht mehr zur Datei (Spalte «{$col}» fehlt) – bitte neu zuordnen.");
+            }
+        }
+        return array_map(function ($r) use ($mapping) {
+            $out = [];
+            foreach ($mapping as $field => $col) {
+                $out[$field] = $col === '' ? '' : (string) ($r[$col] ?? '');
+            }
+            return $out;
+        }, $rows);
+    }
 
     public function dir(): string
     {
@@ -47,11 +127,18 @@ final class ZohoImport
         if (!$files['contacts']) {
             throw new HttpError(409, 'Die Datei mit den Zoho-Kontakten fehlt (Kontakte….csv im Import-Ordner).');
         }
-        $contacts = self::csv($files['contacts']);
-        $deals = $files['deals'] ? self::csv($files['deals']) : [];
-        self::requireColumns($contacts, ['Eintrag-ID', 'Vorname', 'Nachname', 'E-Mail'], 'Kontakte');
-        if ($deals) {
-            self::requireColumns($deals, ['Eintrag-ID', 'Stufe', 'Kontakt-Name.id'], 'Abschlüsse');
+        $mc = $this->savedMapping('contacts');
+        if ($mc === null) {
+            throw new HttpError(409, 'Bitte zuerst die Spalten der Kontakte zuordnen und speichern.');
+        }
+        $contacts = self::applyMapping(self::csv($files['contacts']), $mc, 'Kontakte');
+        $deals = [];
+        if ($files['deals']) {
+            $md = $this->savedMapping('deals');
+            if ($md === null) {
+                throw new HttpError(409, 'Bitte zuerst die Spalten der Abschlüsse zuordnen und speichern.');
+            }
+            $deals = self::applyMapping(self::csv($files['deals']), $md, 'Abschlüsse');
         }
         $this->report = [
             'dryRun' => $dry, 'files' => array_map(fn ($f) => $f ? basename($f) : null, $files),
@@ -371,14 +458,6 @@ final class ZohoImport
         fclose($fh);
         return $rows;
     }
-
-    private static function requireColumns(array $rows, array $cols, string $label): void
-    {
-        $missing = $rows ? array_diff($cols, array_keys($rows[0])) : $cols;
-        if ($missing) {
-            throw new HttpError(400, "In der Datei «{$label}» fehlen Spalten: " . implode(', ', $missing) . '. Bitte den Export aus Zoho ohne Änderungen hochladen.');
-        }
-    }
 }
 
 /** GET/POST /admin/import/zoho – status, dry run, run. */
@@ -408,14 +487,17 @@ final class ZohoImportEndpoint
         if (trim($req->raw) === '') {
             throw new HttpError(400, 'Die Datei ist leer.');
         }
-        // Must look like the Zoho export: check the header line before storing anything.
-        $first = strtok(preg_replace('/^\xEF\xBB\xBF/', '', $req->raw) ?? '', "\n");
-        foreach ($spec[1] as $col) {
-            if (!str_contains((string) $first, $col)) {
-                throw new HttpError(400, 'Das ist nicht der Zoho-Export «' . $spec[3] . '» (Spalte «' . $col . '» fehlt). Bitte die Datei unverändert aus Zoho hochladen.');
-            }
+        $imp = $this->importer();
+        if ($type === 'deals' && !$imp->files()['contacts']) {
+            throw new HttpError(409, 'Bitte zuerst die Kontakte hochladen, dann die Abschlüsse.');
         }
-        $dir = $this->importer()->dir();
+        // A CSV with a header line and at least one row (the columns are mapped in the next step).
+        $lines = preg_split('/\r\n|\n|\r/', trim(preg_replace('/^\xEF\xBB\xBF/', '', $req->raw) ?? '')) ?: [];
+        $first = (string) ($lines[0] ?? '');
+        if (count($lines) < 2 || max(substr_count($first, ','), substr_count($first, ';')) < 1) {
+            throw new HttpError(400, 'Das sieht nicht nach einer CSV-Datei aus (Kopfzeile + Zeilen). Bitte den Export aus Zoho als CSV hochladen.');
+        }
+        $dir = $imp->dir();
         foreach ($spec[2] as $pattern) {
             foreach (glob($dir . '/' . $pattern) ?: [] as $old) {
                 @unlink($old);
@@ -427,6 +509,24 @@ final class ZohoImportEndpoint
         }
         @chmod($target, 0600);
         (new Audit($this->app->db()))->log(null, 'zoho.upload', 'import', $type, null, ['bytes' => strlen($req->raw)]);
+        return $this->status($req);
+    }
+
+    /** PUT /admin/import/zoho/mapping {type, mapping: {field: column}} */
+    public function mapping(Request $req): array
+    {
+        $this->app->auth()->require($req, true);
+        $type = (string) ($req->body['type'] ?? '');
+        if (!isset(ZohoImport::FIELDS[$type])) {
+            throw new HttpError(400, 'Unbekannte Datei.');
+        }
+        $imp = $this->importer();
+        $file = $imp->files()[$type] ?? null;
+        if (!$file) {
+            throw new HttpError(409, 'Bitte die Datei zuerst hochladen.');
+        }
+        $rows = ZohoImport::csv($file);
+        $imp->saveMapping($type, is_array($req->body['mapping'] ?? null) ? $req->body['mapping'] : [], $rows ? array_keys($rows[0]) : []);
         return $this->status($req);
     }
 
@@ -443,10 +543,27 @@ final class ZohoImportEndpoint
         $this->app->auth()->require($req, false);
         $files = $this->importer()->files();
         $tz = new DateTimeZone('Europe/Zurich');
-        $info = fn (?string $f) => $f ? ['name' => basename($f), 'size' => filesize($f), 'uploadedAt' => (new DateTimeImmutable('@' . filemtime($f)))->setTimezone($tz)->format('Y-m-d\TH:i')] : null;
+        $imp = $this->importer();
+        $info = function (?string $f, string $type) use ($tz, $imp) {
+            if (!$f) {
+                return null;
+            }
+            $rows = ZohoImport::csv($f);
+            $columns = $rows ? array_keys($rows[0]) : [];
+            $cols = array_map(function ($c) use ($rows) {
+                $vals = array_values(array_filter(array_map(fn ($r) => trim((string) $r[$c]), $rows), fn ($v) => $v !== ''));
+                return ['name' => $c, 'filled' => count($vals), 'examples' => array_map(fn ($v) => mb_substr($v, 0, 40), array_slice(array_values(array_unique($vals)), 0, 2))];
+            }, $columns);
+            $saved = $imp->savedMapping($type);
+            // a saved mapping only counts while its columns still exist in the file
+            $valid = $saved !== null && !array_filter($saved, fn ($c) => $c !== '' && !in_array($c, $columns, true));
+            return ['name' => basename($f), 'size' => filesize($f), 'rows' => count($rows), 'uploadedAt' => (new DateTimeImmutable('@' . filemtime($f)))->setTimezone($tz)->format('Y-m-d\TH:i'),
+                'columns' => $cols, 'mapping' => $valid ? $saved + ZohoImport::proposal($type, $columns) : ZohoImport::proposal($type, $columns), 'mappingSaved' => $valid];
+        };
         return [
             'folder' => 'app/var/import',
-            'contacts' => $info($files['contacts']), 'deals' => $info($files['deals']),
+            'contacts' => $info($files['contacts'], 'contacts'), 'deals' => $info($files['deals'], 'deals'),
+            'fields' => array_map(fn ($t) => array_map(fn ($f, $v) => ['field' => $f, 'label' => $v[0], 'required' => $v[1]], array_keys($t), $t), ZohoImport::FIELDS),
             'imported' => ['contacts' => (int) $this->app->db()->value('SELECT COUNT(*) FROM contacts WHERE zoho_id IS NOT NULL'),
                 'bookings' => (int) $this->app->db()->value("SELECT COUNT(*) FROM bookings WHERE source = 'zoho'")],
         ];

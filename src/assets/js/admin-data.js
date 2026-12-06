@@ -151,6 +151,7 @@
         .then(function (res) { return res.json().catch(function () { return {}; }).then(function (d) { if (res.ok) return d; throw fail(d.error || 'Hochladen fehlgeschlagen (' + res.status + ').'); }); });
     },
     importDeleteFiles: function () { return api('DELETE', '/admin/import/zoho/files', {}); },
+    importMapping: function (type, mapping) { return api('PUT', '/admin/import/zoho/mapping', { type: type, mapping: mapping }); },
     importRun: function (mode) { return mode === 'run' ? write('POST', '/admin/import/zoho', { mode: 'run' }) : api('POST', '/admin/import/zoho', { mode: 'dry' }); },
     createMember: function (f) { return write('POST', '/admin/team', f); },
     updateMember: function (id, f) { return write('PATCH', '/admin/team/' + encodeURIComponent(id), f); },
