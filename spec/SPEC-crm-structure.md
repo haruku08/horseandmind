@@ -1,6 +1,6 @@
 # Spec: CRM structure v2 (Heute, Buchungen, Aufgaben, Stall, Team)
 
-Status: **draft for review** (6 Dec 2026). Follows [`crm-admin`](SPEC-crm-admin.md) (live since 6 Dec 2026). Input: UI review of 6 Dec 2026 (frontend-ui-engineering), the owner's Zoho contact screen (screenshot 6 Dec 2026, not stored), Zoho field usage in [`docs/old-site.md`](../docs/old-site.md).
+Status: **draft – owner decisions recorded 6 Dec 2026**, waiting for the go to build. Follows [`crm-admin`](SPEC-crm-admin.md) (live since 6 Dec 2026). Input: UI review of 6 Dec 2026 (frontend-ui-engineering), the owner's Zoho contact screen (screenshot 6 Dec 2026, not stored), Zoho field usage in [`docs/old-site.md`](../docs/old-site.md).
 
 ## Objective
 
@@ -40,12 +40,12 @@ Exports «Kontakte» (359 rows, 50 columns) and «Abschlüsse» (333 rows, 31 co
 
 | Area | Job of the screen | Primary action |
 |---|---|---|
-| **Heute** (start) | what needs me today: overdue + due to-dos, new requests, today's appointments and camp days, stable reminders (vet, farrier), unpaid bookings | tick off a to-do |
+| **Heute** (start) | what needs me today: overdue + due to-dos, new requests, today's appointments and camp days, unpaid bookings | tick off a to-do |
 | **Buchungen** (today «Anfragen») | everything booked or requested – camp, group, 1:1 appointment, boarding, message – filterable by type and status | + Buchung |
 | **Aufgaben** | all to-dos: overdue / today / this week / later / done; per person (Manuela, Kim, …) | + Aufgabe |
 | **Kalender** (today «Termine») | appointments, camp days, groups, stable dates in one agenda; opening hours | — |
 | **Angebote** (today «Camps») | camp dates, weekly groups, 1:1 services, boarding places – seats/places, waitlist, participant list, CSV | — |
-| **Stall** | boarding horses: horse, owner, box, since, monthly fee, care notes, next vet/farrier date | + Pensionär |
+| **Stall** | own horses + boarding horses: horse, owner, box, since, monthly fee, notes | + Pensionär |
 | **Kontakte** | people (parents, clients, horse owners) with children and horses | + Kontakt |
 | **Team** | team members, role, contact, what they're assigned to; who has a CRM login | + Person |
 | **Einstellungen** | own account, 2FA, mail recipients | — |
@@ -60,8 +60,7 @@ Navigation: **phone** bottom bar = Heute · Buchungen · Aufgaben · Kontakte ·
 | `team_members` | id, name, role (`leitung`, `camp`, `stall`, `admin`, free text), email, phone, active, user_id? (CRM login, optional) | a CRM user is a team member with a login; helpers without login are possible |
 | `assignments` | team_member_id, offer_id? / horse_id?, role | who leads/helps at which camp/group, who cares for which horse |
 | `horses` | id, name, owner_contact_id?, kind (`eigen` = our horse, `pension` = boarder), born_year, breed, notes (feeding, character, health), active | Starlett + Zappa as own horses; boarders with owner |
-| `boarding` (Pensionsvertrag) | horse_id, box, start, end?, monthly_chf, services (JSON: Weide, Futter, Bewegung …), notes | could also be a booking kind `pension` – see open questions |
-| `horse_events` | horse_id, type (`tierarzt`, `hufschmied`, `impfung`, `entwurmung`, other), date, next_due, notes | next_due creates a reminder in Heute |
+| boarding = **booking** kind `pension` | contact (owner), horse_id, box, start, end?, monthly amount, notes | owner decision 6 Dec 2026: boarding is a booking (shows in Buchungen, on the owner's contact and later in bexio) |
 | `bookings` | + `amount_chf`, `paid_at`, `assignee_id` | the «deal» amount; price defaults from the offer |
 | `contacts` | + `salutation` (Herr/Frau/Familie), `assignee_id` | as used in Zoho |
 
@@ -88,13 +87,13 @@ Status pipeline stays (Neu → Kontaktiert → Gebucht → Bezahlt → Abgeschlo
 2. **Navigation + Heute + Aufgaben** (to-dos with due dates on contacts/bookings/camps; assignee) – the biggest win from Zoho's «Aktivitäten».
 3. **Buchungen v2**: amount + paid, salutation, timeline per contact.
 4. **Team** (members, roles, assignments; logins stay as today).
-5. **Stall** (horses, boarders, horse events with reminders).
+5. **Stall** (own horses + boarders as bookings of kind `pension`, basics only).
 6. Zoho import (`zoho-import`) maps into all of this.
 
-## Open questions (owner)
+## Decisions (owner, 6 Dec 2026)
 
-1. **Boarders:** only horse + owner + box + monthly price, or also feeding/care plan, vet/farrier dates with reminders, contracts (PDF upload), monthly invoices (bexio)?
-2. **Boarding = a booking?** Proposal: yes – kind `pension` with a monthly amount, so it shows in Buchungen, the contact's timeline and later bexio. OK?
-3. **Team:** only people with a CRM login, or also helpers without login (camp helpers, stable help) with roles and assignments? Should helpers see anything (e.g. their own camp list)?
-4. **To-dos:** reminders only in the CRM («Heute»), or also an e-mail each morning with today's to-dos?
-5. **Zoho columns:** header row of the contacts and deals export (no personal data) – to make sure nothing is lost in the mapping.
+1. **Boarders: basics only** – horse, owner, box, since/until, monthly price, notes. No care plan, no vet/farrier reminders, no contracts, no bexio invoices for now.
+2. **Boarding = a booking** (kind `pension`, monthly amount) – visible in Buchungen and on the owner's contact.
+3. **Team includes helpers without a CRM login** (camp helpers, stable help) with roles and assignments. They don't log in and see nothing themselves (V1).
+4. **No morning e-mail** – to-dos live in the CRM («Heute», «Aufgaben») only.
+5. Zoho «Fax» = the product → «Angebot» on each booking.
