@@ -560,15 +560,14 @@ body.is-login .login { margin: 0 auto; width: 100%; }
 }
 
 /* ---------- contact detail: key figures, two columns, fields edit in place ---------- */
-.kpis { display: flex; flex-wrap: wrap; gap: var(--s2); margin: 0; }
-.kpi { flex: 1 1 120px; max-width: 220px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: var(--s2) var(--s3); }
+.kpis { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--s2); margin: 0; max-width: 1280px; }
+.kpi { min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: var(--s2) var(--s3); }
 .kpi dt { font-size: 12px; color: var(--muted); }
 .kpi dd { margin: 0; font-weight: 700; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .kpi--warn { background: var(--warning-soft); border-color: transparent; }
 .kpi--warn dd { color: var(--warning-ink); }
 @media (max-width: 599px) {
-  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); }
-  .kpi { max-width: none; }
+  .kpis { grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); }
   .kpi dt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .kpi dd { font-size: 15px; }
 }
