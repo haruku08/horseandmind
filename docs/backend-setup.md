@@ -182,7 +182,7 @@ unaxus has no shell on this plan, so `bin/create-admin.php` can't be run. Instea
 2. Each person opens `https://horseandmind.ch/api/setup.html` and enters the setup code, name, email, password (min. 12 characters) → the page shows a QR code + key for the authenticator app and the 10 recovery codes (shown once – save them) → test with a 6-digit code from the app.
 3. Turn it off: delete the `setup_code` line from `config.php`.
 
-Done so far: Kim's account (6 Dec 2026, deployed with commit `28e2233`). Manuela's follows later; `setup_code` is removed from `config.php` in between.
+Done so far: Kim's account (6 Dec 2026, deployed with commit `28e2233`). Manuela's follows later; in between the `setup_code` line in `config.php` is commented out with `//` (page answers «abgeschaltet», checked 6 Dec 2026) – remove the `//` for her setup, then comment it out or delete it again.
 
 Safety: without `setup_code` (or with one shorter than 32 characters) the endpoints answer 404 like an unknown route; a wrong code also gives 404; max. 20 attempts per hour per IP; at most 2 accounts (`setup_max_admins`), then it refuses new ones; an account whose 2FA was never confirmed can fetch a new key with its own password, a confirmed one can't; every account creation is in the audit log. Nothing is stored in the browser.
 
@@ -190,7 +190,7 @@ Safety: without `setup_code` (or with one shorter than 32 characters) the endpoi
 
 - [x] Fix the first-deploy error, re-run the workflow, `/api/offers` returns `{"offers": …}` (5 Dec 2026)
 - [x] Admin account Kim – via the setup page, 2FA confirmed (6 Dec 2026)
-- [ ] Admin account Manuela – later, with her phone: add `setup_code` to `config.php` again, she uses /api/setup.html, then delete the line
+- [ ] Admin account Manuela – later, with her phone: remove the `//` before `setup_code` in `config.php`, she uses /api/setup.html, then delete the line
 - [x] cPanel 2FA (5 Dec 2026)
 - [ ] New generated `horseand` password (my.unaxus.ch → «Passwort ändern»), if not done yet
 - [ ] Live verification of the spec's success criteria 2–9, incl. one restore test (`bin/restore.php <file> --check`)
