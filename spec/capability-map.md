@@ -6,7 +6,7 @@ Product overview and data model: [`docs/crm-spec.md`](../docs/crm-spec.md). This
 | Module id | Responsibility | Depends on |
 |---|---|---|
 | `backend-core` | MySQL schema, PHP API for the existing booking contract, admin login + 2FA, deploy of the API outside the web root, nightly backups | — |
-| `notifications` | Staff alerts (email + SMS, later WhatsApp) on every new lead/booking; client confirmations (email + SMS) with date; sent through unaxus SMTP + one SMS provider | backend-core |
+| `notifications` | V1 (owner, 6 Dec 2026): **email only** – client confirmations from Manuela's address + staff alerts to Manuela + info@, via the unaxus server's own mail (PHP `mail()`, no mailbox password), outbox with retries. SMS/WhatsApp later. Spec: [`SPEC-notifications.md`](SPEC-notifications.md) | backend-core |
 | `crm-admin` | `/admin/` on real data: contacts, children, bookings, statuses, notes, «+ Buchung» for phone/WhatsApp bookings, CSV export, delete on request | backend-core |
 | `zoho-import` | Zoho CSV import: field mapping, dedupe by email, children/camp from misused fields, dry-run report | crm-admin |
 | `appointments` | Google Calendar free/busy → slots, booking creates the event (staff invited), client gets email + SMS (replaces Calendly) | backend-core, notifications |
