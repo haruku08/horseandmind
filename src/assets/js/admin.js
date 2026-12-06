@@ -521,10 +521,17 @@
         '<button type="button" class="sort" data-action="contact-sort" data-key="' + c[0] + '">' + esc(c[1]) +
         '<svg class="i sort-i" viewBox="0 0 24 24" aria-hidden="true">' + (on ? (contactSort.dir === 'asc' ? '<path d="m6 15 6-6 6 6"/>' : '<path d="m6 9 6 6 6-6"/>') : '<path d="m8 9 4-4 4 4M8 15l4 4 4-4"/>') + '</svg></button></th>';
     }).join('');
+    visibleIds = list.map(function (r) { return r.c.id; });
+    var selHead = '<th scope="col" class="c-sel"><label class="sel-box"><input type="checkbox" data-sel-all aria-label="Alle ' + list.length + ' angezeigten Kontakte auswählen"></label></th>';
+    head = selHead + head;
     return count + '<div class="list ctable-wrap"><table class="ctable"><caption class="sr">Kontakte, sortiert nach ' +
       esc(CONTACT_COLS.filter(function (c) { return c[0] === contactSort.key; })[0][1]) + (contactSort.dir === 'asc' ? ' aufsteigend' : ' absteigend') + '</caption>' +
       '<thead><tr>' + head + '</tr></thead><tbody>' +
-      list.map(function (r) { return '<tr>' + cols.map(function (c) { return contactCell(c[0], r); }).join('') + '</tr>'; }).join('') + '</tbody></table></div>';
+      list.map(function (r) {
+        var on = !!contactSel[r.c.id];
+        return '<tr' + (on ? ' class="is-selected"' : '') + '><td class="c-sel"><label class="sel-box"><input type="checkbox" data-sel="' + esc(r.c.id) + '"' + (on ? ' checked' : '') + ' aria-label="' + esc(r.name) + ' auswählen"></label></td>' +
+          cols.map(function (c) { return contactCell(c[0], r); }).join('') + '</tr>';
+      }).join('') + '</tbody></table></div>';
   }
   var PHONE_SORTS = [['name:asc', 'Name A–Z'], ['name:desc', 'Name Z–A'], ['activity:desc', 'Letzte Aktivität'], ['since:desc', 'Neueste Kontakte'], ['bookings:desc', 'Meiste Anfragen'], ['address:asc', 'Adresse']];
   function viewContacts() {
@@ -537,7 +544,7 @@
       '<details class="col-menu"><summary class="btn btn--ghost btn--sm">' + icon('columns') + 'Spalten</summary>' +
       '<fieldset class="col-menu-panel"><legend>Spalten anzeigen und ordnen</legend><ol class="col-items" data-col-items>' + colMenuItems() + '</ol>' +
       '<button type="button" class="btn-text" data-action="contact-cols-reset">Standard</button></fieldset></details></div>';
-    html += '<div data-contact-list>' + contactTable() + '</div>';
+    html += '<div data-contact-list>' + contactTable() + '</div><div class="bulk-bar" data-bulk role="region" aria-label="Auswahl bearbeiten" hidden></div>';
     return html;
   }
   function colMenuItems() {
@@ -558,6 +565,164 @@
     var sel = app.querySelector('[data-contact-sort]');
     if (sel) sel.value = contactSort.key + ':' + contactSort.dir;
     if (focusKey) { var b = box.querySelector('[data-action="contact-sort"][data-key="' + focusKey + '"]'); if (b) b.focus(); }
+    syncSelection();
+  }
+
+  /* ---------- Kontakte: bulk edit (selection + action bar + dialog) ---------- */
+  var contactSel = {}, visibleIds = [], lastSel = null;
+  function selectedIds() { return Object.keys(contactSel).filter(function (id) { return contactSel[id] && M.contact(id); }); }
+  /** Checkboxes, header tri-state and the action bar follow contactSel (no table re-render, focus stays). */
+  function syncSelection() {
+    Object.keys(contactSel).forEach(function (id) { if (!M.contact(id)) delete contactSel[id]; });
+    app.querySelectorAll('[data-sel]').forEach(function (i) { var on = !!contactSel[i.getAttribute('data-sel')]; i.checked = on; i.closest('tr').classList.toggle('is-selected', on); });
+    var all = app.querySelector('[data-sel-all]'), n = visibleIds.filter(function (id) { return contactSel[id]; }).length;
+    if (all) { all.checked = n > 0 && n === visibleIds.length; all.indeterminate = n > 0 && n < visibleIds.length; }
+    var bar = app.querySelector('[data-bulk]');
+    if (!bar) return;
+    var ids = selectedIds(), hiddenSel = ids.length - n;
+    bar.hidden = !ids.length;
+    if (!ids.length) { bar.innerHTML = ''; return; }
+    bar.innerHTML = '<p class="bulk-count" aria-live="polite"><strong>' + ids.length + '</strong> ausgewählt' + (hiddenSel > 0 ? ' <span class="a-muted">(' + hiddenSel + ' ausserhalb der Suche)</span>' : '') + '</p>' +
+      '<div class="bulk-actions">' +
+      '<button type="button" class="btn btn--sm" data-bulk-act="mail">' + icon('mail') + 'E-Mail</button>' +
+      '<button type="button" class="btn btn--ghost btn--sm" data-bulk-act="task">' + icon('clock') + 'Aufgabe</button>' +
+      '<button type="button" class="btn btn--ghost btn--sm" data-bulk-act="edit">' + icon('edit') + 'Ändern</button>' +
+      '<button type="button" class="btn btn--ghost btn--sm" data-bulk-act="csv">' + icon('download') + 'CSV</button>' +
+      '<button type="button" class="btn btn--ghost btn--sm btn--danger" data-bulk-act="delete">' + icon('trash') + 'Löschen</button>' +
+      '<button type="button" class="icon-btn" data-bulk-act="clear" aria-label="Auswahl aufheben" title="Auswahl aufheben">' + icon('x') + '</button></div>';
+  }
+  function setSel(ids, on) { ids.forEach(function (id) { if (on) contactSel[id] = true; else delete contactSel[id]; }); syncSelection(); }
+
+  function contactsCSV(ids) {
+    var rows = [['Anrede', 'Vorname', 'Nachname', 'E-Mail', 'Mobile', 'Strasse', 'PLZ', 'Ort', 'Kinder', 'Anfragen', 'Kontakt seit', 'Letzte Aktivität', 'Aktivität']];
+    var latestAct = latestActivity();
+    (ids ? ids.map(M.contact).filter(Boolean) : M.data().contacts).forEach(function (c) {
+      var la = latestAct[c.id];
+      rows.push([c.salutation || '', c.firstName, c.lastName, c.email, c.phone, c.street, c.zip, c.city,
+        M.childrenOf(c.id).map(function (k) { return k.name + (k.age ? ' (' + k.age + ')' : ''); }).join(', '),
+        M.bookingsOf(c.id).length, c.createdAt.slice(0, 10), la ? la[0].slice(0, 16).replace('T', ' ') : '', la ? la[2] : '']);
+    });
+    downloadCSV('kontakte-' + (ids ? 'auswahl-' : '') + M.today() + '.csv', rows);
+  }
+  var bulkDlg = null;
+  function bulkDialog(html, onSubmit) {
+    if (!bulkDlg) {
+      bulkDlg = document.createElement('dialog');
+      bulkDlg.className = 'dlg';
+      document.body.appendChild(bulkDlg);
+      bulkDlg.addEventListener('click', function (e) {
+        if (e.target === bulkDlg || e.target.closest('[data-dlg-close]')) bulkDlg.close();
+        var dd = e.target.closest('[data-action="due-in"]');
+        if (dd) { var d = new Date(M.today() + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + +dd.getAttribute('data-days')); bulkDlg.querySelector('[name=due]').value = d.toISOString().slice(0, 10); }
+      });
+      bulkDlg.addEventListener('submit', function (e) { e.preventDefault(); if (bulkDlg._submit) bulkDlg._submit(e.target, values(e.target)); });
+      bulkDlg.addEventListener('close', function () { var bar = app.querySelector('[data-bulk] [data-bulk-act]'); if (bar) bar.focus(); });
+    }
+    bulkDlg.innerHTML = html;
+    bulkDlg._submit = onSubmit;
+    bulkDlg.showModal();
+    var first = bulkDlg.querySelector('input:not([type=hidden]), select, textarea');
+    if (first) first.focus();
+  }
+  function dlgShell(title, sub, body, submitLabel, danger) {
+    return '<form class="dlg-form form-grid" novalidate><header class="dlg-head field--wide"><h2>' + esc(title) + '</h2>' +
+      '<button type="button" class="icon-btn" data-dlg-close aria-label="Schliessen">' + icon('x') + '</button></header>' +
+      (sub ? '<p class="a-muted field--wide">' + sub + '</p>' : '') + body + formError() +
+      '<div class="form-end"><button class="btn' + (danger ? ' btn--danger-solid' : '') + '" type="submit">' + esc(submitLabel) + '</button>' +
+      '<button type="button" class="btn btn--ghost" data-dlg-close>Abbrechen</button></div></form>';
+  }
+  function namesLine(ids) {
+    var names = ids.map(function (id) { return fullName(M.contact(id)); });
+    return esc(names.slice(0, 6).join(', ') + (names.length > 6 ? ' und ' + (names.length - 6) + ' weitere' : ''));
+  }
+  /** Run one write per contact, then report; failures stay selected so they can be retried. */
+  function runBulk(form, ids, fn, doneText) {
+    var btn = form.querySelector('button[type=submit]'), box = form.querySelector('[data-error]');
+    btn.disabled = true; btn.textContent = 'Wird gespeichert …'; box.hidden = true;
+    M.bulk(ids.map(function (id) { return function () { return fn(id); }; })).then(function (res) {
+      var bad = [], ok = 0;
+      res.forEach(function (r, i) { if (r.ok) ok++; else bad.push(fullName(M.contact(ids[i])) + ': ' + r.error); });
+      contactSel = {};
+      ids.forEach(function (id, i) { if (!res[i].ok && M.contact(id)) contactSel[id] = true; });
+      render(true);
+      if (!bad.length) { bulkDlg.close(); say(doneText(ok)); return; }
+      btn.disabled = false; btn.textContent = 'Nochmals versuchen';
+      box.textContent = (ok ? doneText(ok) + '. ' : '') + 'Nicht geklappt bei ' + bad.length + ': ' + bad.slice(0, 5).join(' · ') + (bad.length > 5 ? ' …' : '');
+      box.hidden = false;
+      var still = ids.filter(function (id, i) { return !res[i].ok && M.contact(id); });
+      ids.length = 0; Array.prototype.push.apply(ids, still);
+    });
+  }
+  function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+
+  function bulkAction(act) {
+    var ids = selectedIds();
+    if (act === 'clear') { contactSel = {}; syncSelection(); var q = app.querySelector('#q'); if (q) q.focus(); return; }
+    if (!ids.length) return;
+    var people = ids.map(function (id) { return M.contact(id); });
+    if (act === 'mail') {
+      var mails = people.map(function (c) { return c.email; }).filter(Boolean);
+      bulkDialog(dlgShell('E-Mail an ' + plural(mails.length, 'Kontakt', 'Kontakte'), 'Die Adressen kommen ins Bcc – so sieht niemand die anderen Empfänger.',
+        '<div class="field field--wide"><label for="bulk-mails">Adressen</label><textarea id="bulk-mails" rows="4" readonly>' + esc(mails.join(', ')) + '</textarea></div>' +
+        '<p class="field--wide"><button type="button" class="btn btn--ghost btn--sm" data-copy-mails>Adressen kopieren</button> <span class="saved" data-copied hidden>Kopiert</span></p>',
+        'Im Mailprogramm öffnen'), function () {
+        location.href = 'mailto:' + encodeURIComponent(CFG.email || 'info@horseandmind.ch') + '?bcc=' + mails.map(encodeURIComponent).join(',');
+        bulkDlg.close();
+      });
+      bulkDlg.querySelector('[data-copy-mails]').addEventListener('click', function () {
+        var ta = bulkDlg.querySelector('#bulk-mails'), ok = bulkDlg.querySelector('[data-copied]');
+        (navigator.clipboard ? navigator.clipboard.writeText(ta.value) : Promise.reject()).catch(function () { ta.select(); document.execCommand('copy'); }).then(function () { ok.hidden = false; });
+      });
+      return;
+    }
+    if (act === 'csv') { contactsCSV(ids); return; }
+    if (act === 'task') {
+      var team = M.team().filter(function (m) { return m.active; }), who = myTeamId();
+      bulkDialog(dlgShell('Aufgabe für ' + plural(ids.length, 'Kontakt', 'Kontakte'), 'Je eine Aufgabe pro Kontakt: ' + namesLine(ids),
+        field('title', 'Was ist zu tun?', 'Nachfassen', { required: true, wide: true }) +
+        '<fieldset class="field field--wide"><legend>Art</legend><div class="seg" role="radiogroup">' +
+        ['anruf', 'email', 'aufgabe', 'treffen'].map(function (k) { return '<label><input type="radio" name="type" value="' + k + '"' + (k === 'anruf' ? ' checked' : '') + '><span>' + TYPE_LABEL[k] + '</span></label>'; }).join('') + '</div></fieldset>' +
+        field('due', 'Bis wann', M.today(), { type: 'date', required: true }) +
+        '<div class="field quick" role="group" aria-label="Datum schnell wählen">' + [['1', 'Morgen'], ['7', 'In einer Woche']].map(function (q) { return '<button type="button" class="chip-btn" data-action="due-in" data-days="' + q[0] + '">' + q[1] + '</button>'; }).join('') + '</div>' +
+        '<div class="field field--wide"><label for="f-bulk-who">Wer</label><select id="f-bulk-who" name="assigneeId"><option value="">Niemand bestimmt</option>' +
+        team.map(function (m) { return '<option value="' + esc(m.id) + '"' + (who === m.id ? ' selected' : '') + '>' + esc(m.name + (m.role ? ' · ' + m.role : '')) + '</option>'; }).join('') + '</select></div>' +
+        field('notes', 'Notiz', '', { textarea: true, wide: true }),
+        plural(ids.length, 'Aufgabe', 'Aufgaben') + ' erstellen'), function (form, v) {
+        var box = form.querySelector('[data-error]');
+        if (!v.title.trim() || !v.due) { box.textContent = 'Bitte Titel und Datum ausfüllen.'; box.hidden = false; return; }
+        runBulk(form, ids, function (id) { return M.createTask({ title: v.title.trim(), type: v.type || 'aufgabe', due: v.due, contactId: id, assigneeId: v.assigneeId || null, notes: v.notes || '' }); },
+          function (n) { return plural(n, 'Aufgabe', 'Aufgaben') + ' erstellt'; });
+      });
+      return;
+    }
+    if (act === 'edit') {
+      bulkDialog(dlgShell(plural(ids.length, 'Kontakt', 'Kontakte') + ' ändern', 'Nur ausgefüllte Felder werden übernommen – der Rest bleibt, wie er ist. Betrifft: ' + namesLine(ids),
+        '<div class="field field--wide"><label for="f-bulk-sal">Anrede</label><select id="f-bulk-sal" name="salutation"><option value="__keep">– nicht ändern –</option>' +
+        [['Frau', 'Frau'], ['Herr', 'Herr'], ['Familie', 'Familie'], ['', 'Keine Anrede']].map(function (o) { return '<option value="' + o[0] + '">' + o[1] + '</option>'; }).join('') + '</select></div>' +
+        field('street', 'Strasse', '', { wide: true }) + field('zip', 'PLZ', '', { inputmode: 'numeric' }) + field('city', 'Ort', ''),
+        'Übernehmen'), function (form, v) {
+        var f = {};
+        if (v.salutation !== '__keep') f.salutation = v.salutation;
+        ['street', 'zip', 'city'].forEach(function (k) { if (v[k].trim()) f[k] = v[k].trim(); });
+        var box = form.querySelector('[data-error]');
+        if (!Object.keys(f).length) { box.textContent = 'Nichts zu ändern – bitte mindestens ein Feld ausfüllen.'; box.hidden = false; return; }
+        runBulk(form, ids, function (id) { return M.updateContact(id, f); }, function (n) { return plural(n, 'Kontakt', 'Kontakte') + ' geändert'; });
+      });
+      return;
+    }
+    if (act === 'delete') {
+      var nb = ids.reduce(function (n, id) { return n + M.bookingsOf(id).length; }, 0);
+      var nk = ids.reduce(function (n, id) { return n + M.childrenOf(id).length; }, 0);
+      bulkDialog(dlgShell(plural(ids.length, 'Kontakt', 'Kontakte') + ' löschen',
+        namesLine(ids) + '<br>Mitgelöscht werden auch ' + plural(nb, 'Buchung', 'Buchungen') + ', ' + plural(nk, 'Kind', 'Kinder') + ' sowie alle Notizen und Aufgaben dazu. Das lässt sich nicht rückgängig machen.',
+        field('confirm', 'Zur Bestätigung die Anzahl eingeben: ' + ids.length, '', { inputmode: 'numeric', wide: true }),
+        'Endgültig löschen', true), function (form, v) {
+        var box = form.querySelector('[data-error]');
+        if (String(v.confirm).trim() !== String(ids.length)) { box.textContent = 'Bitte gib ' + ids.length + ' ein, um das Löschen zu bestätigen.'; box.hidden = false; return; }
+        // the API wants each contact's e-mail as confirmation – the typed count stands in for all of them
+        runBulk(form, ids, function (id) { var c = M.contact(id); return M.deleteContact(id, c ? c.email : ''); }, function (n) { return plural(n, 'Kontakt', 'Kontakte') + ' gelöscht'; });
+      });
+    }
   }
 
   /* ---------- contact detail: every field edits in place ---------- */
@@ -1442,6 +1607,7 @@
     app.innerHTML = (views[route] || viewToday)(id);
     if (route === 'rundmail' && mailing(id)) fillPreview(mailing(id));
     app.classList.toggle('is-wide', route === 'kontakte' || route === 'kontakt');
+    if (route === 'kontakte') syncSelection(); else if (route !== 'kontakt') contactSel = {};
     var tab = TAB_OF[route] || 'heute';
     document.querySelectorAll('.a-tabs a').forEach(function (a) {
       var t = a.getAttribute('data-tab');
@@ -1522,7 +1688,8 @@
     if (e.key !== 'Escape') return;
     if (e.target.closest && e.target.closest('[data-form="ie"]')) { e.preventDefault(); ieClose(false); return; }
     var d = app.querySelector('details.col-menu[open]');
-    if (d) { d.open = false; d.querySelector('summary').focus(); }
+    if (d) { d.open = false; d.querySelector('summary').focus(); return; }
+    if ((!bulkDlg || !bulkDlg.open) && selectedIds().length && app.querySelector('[data-bulk]')) bulkAction('clear');
   });
   // Re-render after data changes, but never under someone's fingers in a form.
   M.onChange(function () { if (ready && !app.querySelector('.ie.is-editing') && !/^#(verfuegbarkeit|kontakt-loeschen|neu|konto|aufgabe|person|pferd|import|rundmail\/)/.test(location.hash)) render(true); });
@@ -1617,6 +1784,20 @@
   function bookingId() { return decodeURIComponent((location.hash.split('/')[1] || '')); }
 
   app.addEventListener('click', function (e) {
+    var ba = e.target.closest('[data-bulk-act]');
+    if (ba) { bulkAction(ba.getAttribute('data-bulk-act')); return; }
+    var sel = e.target.closest('input[data-sel]');
+    if (sel) {
+      var sid = sel.getAttribute('data-sel'), i1 = visibleIds.indexOf(sid), i0 = visibleIds.indexOf(lastSel);
+      // Shift-click selects (or clears) the whole range since the last box
+      if (e.shiftKey && i0 !== -1 && i1 !== -1) setSel(visibleIds.slice(Math.min(i0, i1), Math.max(i0, i1) + 1), sel.checked);
+      else setSel([sid], sel.checked);
+      lastSel = sid; return;
+    }
+    if (e.target.closest('input[data-sel-all]')) {
+      setSel(visibleIds, e.target.checked);
+      return;
+    }
     var tf = e.target.closest('[data-task-filter]');
     if (tf) { taskFilter = tf.getAttribute('data-task-filter'); render(true); return; }
     var ieBtn = e.target.closest('[data-action="ie-open"], [data-action="ie-cancel"]');
@@ -1741,17 +1922,7 @@
       if (again && again.disabled) again = app.querySelector('[data-action="contact-col-move"][data-key="' + mk + '"]:not([disabled])');
       if (again) again.focus();
     }
-    if (a === 'contacts-csv') {
-      var rows = [['Anrede', 'Vorname', 'Nachname', 'E-Mail', 'Mobile', 'Strasse', 'PLZ', 'Ort', 'Kinder', 'Anfragen', 'Kontakt seit', 'Letzte Aktivität', 'Aktivität']];
-      var latestAct = latestActivity();
-      M.data().contacts.forEach(function (c) {
-        var la = latestAct[c.id];
-        rows.push([c.salutation || '', c.firstName, c.lastName, c.email, c.phone, c.street, c.zip, c.city,
-          M.childrenOf(c.id).map(function (k) { return k.name + (k.age ? ' (' + k.age + ')' : ''); }).join(', '),
-          M.bookingsOf(c.id).length, c.createdAt.slice(0, 10), la ? la[0].slice(0, 16).replace('T', ' ') : '', la ? la[2] : '']);
-      });
-      downloadCSV('kontakte-' + M.today() + '.csv', rows);
-    }
+    if (a === 'contacts-csv') contactsCSV(null);
     if (a === 'camp-csv') {
       var id = t.getAttribute('data-id'), camp = M.camp(id);
       var out = [['Kind', 'Alter', 'Hinweise', 'Elternteil', 'Mobile', 'E-Mail', 'Status', 'Warteliste', 'Betrag Buchung', 'Bezahlt']];
