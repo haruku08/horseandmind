@@ -182,6 +182,7 @@
   }
 
   var EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  function userError(message) { var e = new Error(message); e.userMessage = message; return e; }
   function invalid(f) {
     if (!f.firstName || !f.lastName) return 'Bitte gib deinen Vor- und Nachnamen an.';
     if (!EMAIL.test(String(f.email || ''))) return 'Bitte prüfe deine E-Mail-Adresse.';
@@ -292,6 +293,77 @@
     },
     availability: function () { return read().availability; },
     setAvailability: function (a) { change(function (db) { db.availability = a; }); },
+    // Same rules + messages as the real admin API (AdminRecords.php); errors are thrown with userMessage.
+    updateContact: function (id, fields) {
+      change(function (db) {
+        var c = db.contacts.filter(function (x) { return x.id === id; })[0];
+        if (!c) throw userError('Diesen Kontakt gibt es nicht.');
+        if (fields.email !== undefined) {
+          var email = String(fields.email).trim().toLowerCase();
+          if (!EMAIL.test(email)) throw userError('Bitte gib eine gültige E-Mail-Adresse ein.');
+          var other = db.contacts.filter(function (x) { return x.id !== id && x.email.toLowerCase() === email; })[0];
+          if (other) throw userError('Diese E-Mail gehört schon zu ' + (other.firstName + ' ' + other.lastName).trim() + '.');
+          fields.email = email;
+        }
+        ['firstName', 'lastName', 'email', 'phone', 'street', 'zip', 'city'].forEach(function (k) {
+          if (fields[k] !== undefined) c[k] = String(fields[k]).trim();
+        });
+      });
+    },
+    updateChild: function (id, fields) {
+      change(function (db) {
+        var k = db.children.filter(function (x) { return x.id === id; })[0];
+        if (!k) throw userError('Dieses Kind gibt es nicht.');
+        if (fields.name !== undefined) {
+          if (!String(fields.name).trim()) throw userError('Bitte gib den Namen des Kindes ein.');
+          k.name = String(fields.name).trim();
+        }
+        if (fields.age !== undefined) {
+          if (fields.age !== '' && (isNaN(+fields.age) || +fields.age < 0 || +fields.age > 25)) throw userError('Bitte gib ein Alter zwischen 0 und 25 ein.');
+          k.age = fields.age === '' ? null : +fields.age;
+        }
+        if (fields.notes !== undefined) k.notes = String(fields.notes).trim();
+      });
+    },
+    createBooking: function (f) {
+      return change(function (db) {
+        var c;
+        if (f.contactId) {
+          c = db.contacts.filter(function (x) { return x.id === f.contactId; })[0];
+          if (!c) throw userError('Diesen Kontakt gibt es nicht.');
+        } else {
+          var err = invalid(f);
+          if (err) throw userError(err);
+          c = upsertContact(db, f);
+        }
+        var kids = f.kind === 'appointment' ? [] : (f.children || []).filter(function (k) { return k.name; }).map(function (k) { return upsertChild(db, c.id, k); });
+        if (f.kind === 'camp' && !kids.length) throw userError('Bitte gib mindestens ein Kind an.');
+        if (f.kind === 'camp' && !camp(f.offer)) throw userError('Bitte wähle ein Camp aus der Liste.');
+        if (f.kind === 'appointment' && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(f.start || '')) throw userError('Bitte wähle Angebot, Datum und Zeit.');
+        var total = f.kind === 'camp' ? seatsTotal(db, f.offer) : null;
+        var wait = f.kind === 'camp' && total != null && seatsTaken(db, f.offer) + kids.length > total;
+        var b = {
+          id: uid('b'), kind: f.kind, status: f.kind === 'interest' ? 'neu' : 'gebucht', contactId: c.id,
+          campId: f.kind === 'camp' ? f.offer : null, childIds: kids.map(function (k) { return k.id; }), waitlist: wait,
+          service: f.kind === 'appointment' ? f.service : undefined, start: f.kind === 'appointment' ? f.start : undefined,
+          createdAt: nowStamp(), source: 'admin', message: f.message || '', details: {}
+        };
+        db.bookings.push(b);
+        return { id: b.id, contactId: c.id, waitlist: wait };
+      });
+    },
+    deleteContact: function (id, confirmEmail) {
+      change(function (db) {
+        var c = db.contacts.filter(function (x) { return x.id === id; })[0];
+        if (!c) throw userError('Diesen Kontakt gibt es nicht.');
+        if (String(confirmEmail || '').trim().toLowerCase() !== c.email.toLowerCase()) throw userError('Zur Bestätigung bitte die E-Mail-Adresse des Kontakts eingeben.');
+        var bookingIds = db.bookings.filter(function (b) { return b.contactId === id; }).map(function (b) { return b.id; });
+        db.notes = db.notes.filter(function (n) { return bookingIds.indexOf(n.bookingId) === -1 && n.contactId !== id; });
+        db.bookings = db.bookings.filter(function (b) { return b.contactId !== id; });
+        db.children = db.children.filter(function (k) { return k.contactId !== id; });
+        db.contacts = db.contacts.filter(function (x) { return x.id !== id; });
+      });
+    },
     reset: function () { try { localStorage.removeItem(KEY); } catch (e) { /* ignore */ } memory = null; return read(); },
     onChange: function (fn) { window.addEventListener('storage', function (e) { if (e.key === KEY) fn(); }); }
   };

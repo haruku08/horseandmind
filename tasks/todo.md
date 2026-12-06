@@ -94,8 +94,8 @@ Spec: [`spec/SPEC-notifications.md`](../spec/SPEC-notifications.md) – approved
 Spec: [`spec/SPEC-crm-admin.md`](../spec/SPEC-crm-admin.md) – approved 6 Dec 2026 (+ Buchung mail off, delete everything, Zoho switch after Manuela tried it).
 
 - [x] **C1 API additions** (6 Dec 2026): `AdminRecords` – PATCH contacts/children, POST /admin/bookings (+ Buchung, mail opt-in, customer mail only), DELETE contact (cascade incl. mails + old audit values), mail status in the snapshot + resend; double-submit protection on public routes (fingerprint of the whole form, 10 min; corrected re-submits stay new bookings). Tests `api/tests/api/admin_records.php`; 92/92 SQLite + MySQL; MySQL race: 8 identical parallel submits → 1 booking.
-- [ ] **C2 Data layer + login** in `admin.js`: `HMAdminData` (snapshot in memory, writes via API) / demo wraps `HMMock.crm`; login screen (password → code / recovery code, 2FA setup after reset), logout, session expiry, password change, reset other admin's 2FA.
-- [ ] **C3 New screens**: edit contact/child, + Buchung, delete contact (confirm with e-mail), mail status + «Erneut senden».
-- [ ] **C4 Live build**: `/admin/` in all builds (same-origin `/api`), `.htaccess` headers (CSP, frame deny, no-store), robots disallow.
-- [ ] **C5 Browser test** (Playwright phone + desktop) against `php -S` + built site; demo still works.
+- [x] **C2 Data layer + login** (6 Dec 2026) in `admin.js`: `HMAdminData` (snapshot in memory, writes via API) / demo wraps `HMMock.crm`; login screen (password → code / recovery code, 2FA setup after reset), logout, session expiry, password change, reset other admin's 2FA.
+- [x] **C3 New screens** (6 Dec 2026): edit contact/child, + Buchung, delete contact (confirm with e-mail), mail status + «Erneut senden».
+- [x] **C4 Live build** (6 Dec 2026; config as JSON block + `admin-config.js`, no inline script): `/admin/` in all builds (same-origin `/api`), `.htaccess` headers (CSP, frame deny, no-store), robots disallow.
+- [x] **C5 Browser test** (6 Dec 2026): demo (phone + desktop: + Buchung, edit, delete) and live against `php -S` + built site (login incl. wrong password/code, reload, status, note, mail status, + Buchung, camp seats, contact edit, reset other admin's 2FA, delete, logout, re-setup after reset) – no console errors, no PHP warnings.
 - [ ] **C6 Deploy + live check** with Kim; Manuela tries it → Zoho switch (separate go).

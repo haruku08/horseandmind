@@ -1,0 +1,146 @@
+/* Horse & Mind – CRM data layer (/admin/).
+   One interface for both worlds:
+   - demo (GitHub Pages, apiBase "mock"): wraps window.HMMock.crm (localStorage, example data)
+   - live (horseandmind.ch): the PHP API at the same origin (/api) – login with password + 2FA,
+     snapshot GET /api/admin/data kept in memory, every write goes to the server and reloads.
+   Reads are synchronous (from memory); writes return Promises. Errors carry a German message. */
+(function () {
+  'use strict';
+  var CFG = window.HM_CONFIG || {};
+  var TZ = CFG.timezone || 'Europe/Zurich';
+  var MOCK = window.HMMock && window.HMMock.crm;
+  var MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+  var DEFAULT_MINUTES = { erstgespraech: 30, coaching: 60, reitpaedagogik: 60 };
+
+  function today() {
+    try { return new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date()); }
+    catch (e) { return new Date().toISOString().slice(0, 10); }
+  }
+  function minutesOf(service) {
+    var s = (CFG.services || []).filter(function (x) { return x.id === service; })[0];
+    return (s && s.minutes) || DEFAULT_MINUTES[service] || 60;
+  }
+  function serviceLabel(id) {
+    var s = (CFG.services || []).filter(function (x) { return x.id === id; })[0];
+    return s ? s.label : id;
+  }
+  function formatRange(start, end) {
+    if (!start) return '';
+    end = end || start;
+    var a = start.split('-').map(Number), b = end.split('-').map(Number);
+    if (a[0] === b[0] && a[1] === b[1]) return a[2] + '.–' + b[2] + '. ' + MONTHS[b[1] - 1] + ' ' + b[0];
+    if (a[0] === b[0]) return a[2] + '. ' + MONTHS[a[1] - 1] + ' – ' + b[2] + '. ' + MONTHS[b[1] - 1] + ' ' + b[0];
+    return a[2] + '. ' + MONTHS[a[1] - 1] + ' ' + a[0] + ' – ' + b[2] + '. ' + MONTHS[b[1] - 1] + ' ' + b[0];
+  }
+  function fail(message) { var e = new Error(message); e.userMessage = message; return e; }
+
+  /* ---------- demo: the in-browser mock ---------- */
+  if (MOCK) {
+    var later = function (fn) { return function () { var args = arguments; return new Promise(function (resolve, reject) { try { resolve(fn.apply(null, args)); } catch (e) { reject(e.userMessage ? e : fail(e.message)); } }); }; };
+    window.HMAdminData = {
+      mode: 'demo',
+      init: function () { return Promise.resolve('ready'); },
+      me: function () { return { user: { id: 'u_demo', name: 'Demo', email: 'demo@example.ch' } }; },
+      users: function () { return []; },
+      today: today, minutesOf: minutesOf, serviceLabel: serviceLabel, camp: MOCK.camp,
+      upcomingCamps: function () { return CFG.camps || []; },
+      data: MOCK.data, contact: MOCK.contact, booking: MOCK.booking, childrenOf: MOCK.childrenOf, child: MOCK.child,
+      bookingsOf: MOCK.bookingsOf, notesOf: MOCK.notesOf, seatsTaken: MOCK.seatsTaken, seatsTotal: MOCK.seatsTotal,
+      availability: MOCK.availability,
+      mailsOf: function () { return []; },
+      setStatus: later(MOCK.setStatus), setWaitlist: later(MOCK.setWaitlist), addNote: later(MOCK.addNote),
+      setSeats: later(MOCK.setSeats), setAvailability: later(MOCK.setAvailability),
+      updateContact: later(MOCK.updateContact), updateChild: later(MOCK.updateChild),
+      createBooking: later(MOCK.createBooking), deleteContact: later(MOCK.deleteContact),
+      resendMail: function () { return Promise.reject(fail('Im Demo-Modus werden keine E-Mails gesendet.')); },
+      reset: MOCK.reset, onChange: MOCK.onChange
+    };
+    return;
+  }
+
+  /* ---------- live: the PHP API ---------- */
+  var BASE = (CFG.base || '') + '/api';
+  var snap = null, me = null, listeners = [], onLogout = null;
+
+  function api(method, path, body) {
+    var headers = { 'Accept': 'application/json' };
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    if (me && me.csrf && method !== 'GET') headers['X-CSRF-Token'] = me.csrf;
+    return fetch(BASE + path, { method: method, headers: headers, credentials: 'same-origin', cache: 'no-store', body: body === undefined ? undefined : JSON.stringify(body) })
+      .catch(function () { throw fail('Keine Verbindung zum Server – die Änderung wurde nicht gespeichert. Bitte versuch es nochmals.'); })
+      .then(function (res) {
+        return res.json().catch(function () { return {}; }).then(function (data) {
+          if (res.ok) return data;
+          if (res.status === 401 && path.indexOf('/auth/') !== 0) { me = null; snap = null; if (onLogout) onLogout(); }
+          throw fail(data.error || 'Etwas ist schiefgelaufen (' + res.status + ').');
+        });
+      });
+  }
+  function load() {
+    return api('GET', '/admin/data').then(function (d) { snap = d; listeners.forEach(function (fn) { fn(); }); return d; });
+  }
+  function write(method, path, body) { return api(method, path, body).then(function (r) { return load().then(function () { return r; }); }); }
+  function byId(list, id) { return (list || []).filter(function (x) { return x.id === id; })[0] || null; }
+  function offer(id) { return snap ? byId(snap.offers, id) : null; }
+
+  // Reload when the tab comes back (someone else may have changed something).
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && me) load().catch(function () {}); });
+
+  window.HMAdminData = {
+    mode: 'live',
+    /** 'ready' (logged in, data loaded) or 'login' */
+    init: function () {
+      return api('GET', '/auth/me').then(function (m) { me = m; return load().then(function () { return 'ready'; }); }, function () { return 'login'; });
+    },
+    onSessionEnd: function (fn) { onLogout = fn; },
+    login: function (email, password) { return api('POST', '/auth/login', { email: email, password: password }); },
+    totp: function (code) { return api('POST', '/auth/totp', { code: code }).then(function (m) { me = m; return load(); }); },
+    logout: function () { return api('POST', '/auth/logout', {}).catch(function () {}).then(function () { me = null; snap = null; }); },
+    me: function () { return me; },
+    users: function () { return (snap && snap.users) || []; },
+    changePassword: function (password, code, newPassword) { return api('POST', '/admin/password', { password: password, code: code, newPassword: newPassword }); },
+    reset2fa: function (userId, password, code) { return write('POST', '/admin/users/' + encodeURIComponent(userId) + '/reset-2fa', { password: password, code: code }); },
+
+    today: today, minutesOf: minutesOf, serviceLabel: serviceLabel,
+    /** Camp as the screens expect it: from the build config, else from the database (also past camps). */
+    camp: function (id) {
+      var c = (CFG.camps || []).filter(function (x) { return x.id === id; })[0];
+      if (c) return c;
+      var o = offer(id);
+      return o ? { id: o.id, title: o.title, start: o.start, end: o.end, time: o.time || '', price: o.price, seats: o.seats, label: formatRange(o.start, o.end) } : null;
+    },
+    upcomingCamps: function () {
+      var t = today();
+      return ((snap && snap.offers) || []).filter(function (o) { return o.type === 'camp' && o.end >= t; })
+        .map(function (o) { return window.HMAdminData.camp(o.id); });
+    },
+    data: function () { return snap || { contacts: [], children: [], bookings: [], notes: [], offers: [], mails: [], availability: { hours: {}, blocked: [] } }; },
+    contact: function (id) { return byId(snap && snap.contacts, id); },
+    booking: function (id) { return byId(snap && snap.bookings, id); },
+    child: function (id) { return byId(snap && snap.children, id); },
+    childrenOf: function (cid) { return ((snap && snap.children) || []).filter(function (k) { return k.contactId === cid; }); },
+    bookingsOf: function (cid) { return ((snap && snap.bookings) || []).filter(function (b) { return b.contactId === cid; }); },
+    notesOf: function (bid) { return ((snap && snap.notes) || []).filter(function (n) { return n.bookingId === bid; }); },
+    mailsOf: function (bid) { return ((snap && snap.mails) || []).filter(function (m) { return m.bookingId === bid; }); },
+    seatsTaken: function (id) { var o = offer(id); return o ? o.seatsTaken : 0; },
+    seatsTotal: function (id) { var o = offer(id); return o ? o.seats : null; },
+    availability: function () {
+      var a = (snap && snap.availability) || { hours: {}, blocked: [] };
+      return { hours: Array.isArray(a.hours) ? {} : a.hours, blocked: a.blocked || [] };
+    },
+
+    setStatus: function (id, status) { return write('PATCH', '/admin/bookings/' + encodeURIComponent(id), { status: status }); },
+    setWaitlist: function (id, wait) { return write('PATCH', '/admin/bookings/' + encodeURIComponent(id), { waitlist: !!wait }); },
+    addNote: function (id, text) { return write('POST', '/admin/bookings/' + encodeURIComponent(id) + '/notes', { text: text }); },
+    setSeats: function (campId, seats) { return write('PATCH', '/admin/offers/' + encodeURIComponent(campId), { seats: seats === '' ? null : seats }); },
+    setAvailability: function (a) { return write('PUT', '/admin/availability', { hours: a.hours, blocked: a.blocked }); },
+    updateContact: function (id, fields) { return write('PATCH', '/admin/contacts/' + encodeURIComponent(id), fields); },
+    updateChild: function (id, fields) { return write('PATCH', '/admin/children/' + encodeURIComponent(id), fields); },
+    createBooking: function (fields) { return write('POST', '/admin/bookings', fields); },
+    deleteContact: function (id, confirmEmail) { return write('DELETE', '/admin/contacts/' + encodeURIComponent(id), { confirm: confirmEmail }); },
+    resendMail: function (id) { return write('POST', '/admin/mails/' + encodeURIComponent(id) + '/resend', {}); },
+
+    reset: null,
+    onChange: function (fn) { listeners.push(fn); }
+  };
+})();

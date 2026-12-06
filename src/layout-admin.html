@@ -31,8 +31,10 @@
 <main id="main" class="a-main">
 {{content}}
 </main>
-<script>window.HM_CONFIG = {{config_json}};</script>
+<script type="application/json" id="hm-config">{{config_json}}</script>
+<script src="/assets/js/admin-config.js?v={{build_id}}" defer></script>
 {{mock_script}}
+<script src="/assets/js/admin-data.js?v={{build_id}}" defer></script>
 <script src="/assets/js/admin.js?v={{build_id}}" defer></script>
 </body>
 </html>
