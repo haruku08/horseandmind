@@ -902,19 +902,24 @@
     if (!importState.status && !importState.loading && !importState.error) loadImportStatus();
     html += '<section class="card"><h2>So geht’s</h2><ol class="steps-list">' +
       '<li>In Zoho <strong>Kontakte</strong> und <strong>Abschlüsse</strong> als CSV exportieren (Einstellungen → Datenadministration → Export).</li>' +
-      '<li>In cPanel → Dateimanager in den Ordner <code>app/var/import</code> hochladen (Dateinamen nicht ändern). Der Ordner liegt ausserhalb der Website.</li>' +
+      '<li>Hier unten beide Dateien auswählen – sie werden direkt auf den Server geladen (geschützter Ordner ausserhalb der Website).</li>' +
       '<li><strong>Probelauf</strong> starten und den Bericht prüfen. Dabei wird nichts gespeichert.</li>' +
       '<li><strong>Import starten</strong>. Danach werden die Dateien automatisch gelöscht. Ein zweiter Import legt nichts doppelt an.</li></ol></section>';
     var st = importState.status;
     if (importState.error) html += '<p class="form-error">' + esc(importState.error) + '</p>';
     if (!st) return html + '<div class="skeleton" role="status"><span class="sr">Wird geladen …</span><span class="sk sk--list"></span></div>';
-    var file = function (f, label) { return '<li><span><strong>' + label + '</strong><span class="a-muted">' + (f ? esc(f.name) + ' · ' + Math.round(f.size / 1024) + ' KB · ' + esc(fmtAgo(f.uploadedAt)) : 'noch nicht hochgeladen') + '</span></span>' +
-      (f ? '<span class="pill pill--bezahlt">bereit</span>' : '<span class="pill pill--kontaktiert">fehlt</span>') + '</li>'; };
+    var file = function (f, label, type) {
+      return '<li><span><strong>' + label + '</strong><span class="a-muted">' + (f ? esc(f.name) + ' · ' + Math.round(f.size / 1024) + ' KB · ' + esc(fmtAgo(f.uploadedAt)) : 'noch nicht hochgeladen') + '</span></span>' +
+        '<span class="upload">' + (f ? '<span class="pill pill--bezahlt">bereit</span>' : '<span class="pill pill--kontaktiert">fehlt</span>') +
+        '<label class="btn btn--ghost btn--sm">' + icon('download') + (f ? 'Ersetzen' : 'Datei wählen') +
+        '<input type="file" accept=".csv,text/csv" class="sr" data-upload="' + type + '" aria-label="' + label + '-Datei (CSV) wählen"></label></span></li>';
+    };
     html += '<section class="card"><div class="card-head"><h2>Dateien</h2><button type="button" class="btn btn--ghost btn--sm" data-action="import-refresh">' + icon('reset') + 'Neu prüfen</button></div><ul class="people">' +
-      file(st.contacts, 'Kontakte') + file(st.deals, 'Abschlüsse') + '</ul>' +
+      file(st.contacts, 'Kontakte', 'contacts') + file(st.deals, 'Abschlüsse', 'deals') + '</ul>' +
       (st.imported.contacts ? '<p class="a-muted">Bisher importiert: ' + st.imported.contacts + ' Kontakte, ' + st.imported.bookings + ' Buchungen.</p>' : '') +
       '<div class="form-end"><button type="button" class="btn" data-action="import-dry"' + (st.contacts ? '' : ' disabled') + '>Probelauf</button>' +
-      (importState.report && importState.report.dryRun ? '<button type="button" class="btn btn--danger" data-action="import-run">Import starten</button>' : '') + '</div></section>';
+      (importState.report && importState.report.dryRun ? '<button type="button" class="btn btn--danger" data-action="import-run">Import starten</button>' : '') +
+      (st.contacts || st.deals ? '<button type="button" class="btn-text btn-text--danger" data-action="import-files-delete">Dateien entfernen</button>' : '') + '</div></section>';
     if (importState.report) html += reportHtml(importState.report);
     return html;
   }
@@ -1007,6 +1012,9 @@
     var a = t.getAttribute('data-action');
     if (a === 'status') save(M.setStatus(bookingId(), t.getAttribute('data-status')), null, 'Status gespeichert').then(function () { render(true); }, function () {});
     if (a === 'waitlist') save(M.setWaitlist(bookingId(), t.getAttribute('data-value') === '1'), null, 'Gespeichert').then(function () { render(true); }, function () {});
+    if (a === 'import-files-delete' && confirm('Die hochgeladenen Dateien löschen (ohne Import)?')) {
+      save(M.importDeleteFiles(), null, 'Dateien entfernt').then(function (st) { importState.status = st; importState.report = null; render(true); }, function () {});
+    }
     if (a === 'import-refresh') { importState.status = null; importState.report = null; loadImportStatus(); render(true); }
     if (a === 'import-dry') {
       t.disabled = true; t.textContent = 'Probelauf läuft …';
@@ -1090,6 +1098,12 @@
   });
 
   app.addEventListener('change', function (e) {
+    var up = e.target.getAttribute && e.target.getAttribute('data-upload');
+    if (up && e.target.files && e.target.files[0]) {
+      var lab = e.target.closest('label'); if (lab) lab.firstChild && (lab.lastChild.previousSibling.textContent = 'Lädt …');
+      save(M.importUpload(up, e.target.files[0]), null, 'Datei hochgeladen').then(function (st) { importState.status = st; importState.report = null; render(true); }, function () { render(true); });
+      return;
+    }
     if (e.target.name === 'kind' && e.target.closest('[data-form="booking-new"]')) { newKind = e.target.value; render(true); }
     if (e.target.hasAttribute('data-task-person')) { taskPerson = e.target.value; render(true); }
     if (e.target.name === 'hkind' && e.target.closest('[data-form="horse-new"]')) { newHorseKind = e.target.value; render(true); }

@@ -142,6 +142,15 @@
     deleteHorse: function (id) { return write('DELETE', '/admin/horses/' + encodeURIComponent(id), {}); },
     setStablePlaces: function (n) { return write('PATCH', '/admin/stable', { places: n }); },
     importStatus: function () { return api('GET', '/admin/import/zoho'); },
+    /** Upload a Zoho CSV export as it is (text/csv body). */
+    importUpload: function (type, file) {
+      return fetch(BASE + '/admin/import/zoho/upload?type=' + encodeURIComponent(type), {
+        method: 'POST', credentials: 'same-origin', cache: 'no-store', body: file,
+        headers: { 'Content-Type': 'text/csv', 'Accept': 'application/json', 'X-CSRF-Token': (me && me.csrf) || '' }
+      }).catch(function () { throw fail('Keine Verbindung zum Server – die Datei wurde nicht hochgeladen.'); })
+        .then(function (res) { return res.json().catch(function () { return {}; }).then(function (d) { if (res.ok) return d; throw fail(d.error || 'Hochladen fehlgeschlagen (' + res.status + ').'); }); });
+    },
+    importDeleteFiles: function () { return api('DELETE', '/admin/import/zoho/files', {}); },
     importRun: function (mode) { return mode === 'run' ? write('POST', '/admin/import/zoho', { mode: 'run' }) : api('POST', '/admin/import/zoho', { mode: 'dry' }); },
     createMember: function (f) { return write('POST', '/admin/team', f); },
     updateMember: function (id, f) { return write('PATCH', '/admin/team/' + encodeURIComponent(id), f); },

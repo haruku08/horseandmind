@@ -21,6 +21,11 @@ final class ZohoImport
 
     public function __construct(private App $app, private string $dir) {}
 
+    public function dir(): string
+    {
+        return $this->dir;
+    }
+
     /** @return array{contacts:?string, deals:?string} */
     public function files(): array
     {
@@ -388,6 +393,49 @@ final class ZohoImportEndpoint
             @mkdir($dir, 0700, true);
         }
         return new ZohoImport($this->app, $dir);
+    }
+
+    /** POST /admin/import/zoho/upload?type=contacts|deals – body: the CSV file as exported from Zoho (text/csv). */
+    public function upload(Request $req): array
+    {
+        $this->app->auth()->require($req, true);
+        $type = (string) ($req->query['type'] ?? '');
+        $spec = ['contacts' => ['Kontakte_upload.csv', ['Eintrag-ID', 'E-Mail', 'Vorname'], ['Kontakte*.csv', 'kontakte*.csv', 'Contacts*.csv'], 'Kontakte'],
+                 'deals' => ['Abschluesse_upload.csv', ['Eintrag-ID', 'Stufe', 'Kontakt-Name.id'], ['Abschl*.csv', 'abschl*.csv', 'Deals*.csv'], 'Abschlüsse']][$type] ?? null;
+        if (!$spec) {
+            throw new HttpError(400, 'Unbekannte Datei.');
+        }
+        if (trim($req->raw) === '') {
+            throw new HttpError(400, 'Die Datei ist leer.');
+        }
+        // Must look like the Zoho export: check the header line before storing anything.
+        $first = strtok(preg_replace('/^\xEF\xBB\xBF/', '', $req->raw) ?? '', "\n");
+        foreach ($spec[1] as $col) {
+            if (!str_contains((string) $first, $col)) {
+                throw new HttpError(400, 'Das ist nicht der Zoho-Export «' . $spec[3] . '» (Spalte «' . $col . '» fehlt). Bitte die Datei unverändert aus Zoho hochladen.');
+            }
+        }
+        $dir = $this->importer()->dir();
+        foreach ($spec[2] as $pattern) {
+            foreach (glob($dir . '/' . $pattern) ?: [] as $old) {
+                @unlink($old);
+            }
+        }
+        $target = $dir . '/' . $spec[0];
+        if (file_put_contents($target, $req->raw) === false) {
+            throw new RuntimeException('cannot write import file');
+        }
+        @chmod($target, 0600);
+        (new Audit($this->app->db()))->log(null, 'zoho.upload', 'import', $type, null, ['bytes' => strlen($req->raw)]);
+        return $this->status($req);
+    }
+
+    /** DELETE /admin/import/zoho/files – remove uploaded files without importing. */
+    public function deleteFiles(Request $req): array
+    {
+        $this->app->auth()->require($req, true);
+        $this->importer()->deleteFiles();
+        return $this->status($req);
     }
 
     public function status(Request $req): array

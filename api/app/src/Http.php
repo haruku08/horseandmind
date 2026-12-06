@@ -26,7 +26,13 @@ final class Request
         public readonly array $headers = [],
         public readonly string $ip = '0.0.0.0',
         public readonly array $cookies = [],
+        /** Raw body for the few routes that accept a file (CSV upload); empty otherwise. */
+        public readonly string $raw = '',
     ) {}
+
+    /** Routes that take a CSV file as the body (everything else: JSON, max 64 KB). */
+    public const UPLOAD_ROUTES = ['/admin/import/zoho/upload'];
+    public const UPLOAD_MAX = 10 * 1024 * 1024;
 
     public static function fromGlobals(string $prefix = '/api'): self
     {
@@ -44,6 +50,15 @@ final class Request
             $headers['content-type'] = (string) $_SERVER['CONTENT_TYPE'];
         }
         $body = [];
+        $route = '/' . trim($path, '/');
+        if (in_array($route, self::UPLOAD_ROUTES, true) && str_starts_with(strtolower($headers['content-type'] ?? ''), 'text/csv')) {
+            $file = file_get_contents('php://input', false, null, 0, self::UPLOAD_MAX + 1) ?: '';
+            if (strlen($file) > self::UPLOAD_MAX) {
+                throw new HttpError(413, 'Die Datei ist zu gross (max. 10 MB).');
+            }
+            return new self(strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET'), $route, array_map('strval', $_GET), [], $headers,
+                (string) ($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0'), array_map('strval', $_COOKIE), $file);
+        }
         $raw = file_get_contents('php://input', false, null, 0, 65536) ?: '';
         if ($raw !== '') {
             $decoded = json_decode($raw, true);

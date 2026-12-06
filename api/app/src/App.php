@@ -61,6 +61,8 @@ final class App
         $zoho = new ZohoImportEndpoint($this);
         $r->add('GET', '/admin/import/zoho', fn (Request $q) => $zoho->status($q));
         $r->add('POST', '/admin/import/zoho', fn (Request $q) => $zoho->run($q));
+        $r->add('POST', '/admin/import/zoho/upload', fn (Request $q) => $zoho->upload($q));
+        $r->add('DELETE', '/admin/import/zoho/files', fn (Request $q) => $zoho->deleteFiles($q));
         $stable = new Stable($this);
         $r->add('POST', '/admin/horses', fn (Request $q) => $stable->create($q));
         $r->add('PATCH', '/admin/horses/{id}', fn (Request $q, array $p) => $stable->update($q, $p['id']));

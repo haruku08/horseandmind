@@ -129,3 +129,28 @@ test('real import needs a recent backup; missing file and wrong columns give cle
     array_map('unlink', glob("$import/*.csv"));
     same(409, admin_call($app, $cookies, 'POST', '/admin/import/zoho', ['mode' => 'dry'], $csrf)->status, 'no contacts file');
 });
+
+test('upload the CSV files directly in the CRM (only real Zoho exports, replaces older uploads)', function () {
+    [$app, $cookies, $csrf, $import] = zoho_ready();
+    array_map('unlink', glob("$import/*.csv"));
+    $up = fn (string $type, string $csv, ?string $token = null) => $app->handle(new Request('POST', '/admin/import/zoho/upload', ['type' => $type], [],
+        ['x-csrf-token' => $token ?? $csrf, 'content-type' => 'text/csv'], '203.0.113.7', $cookies, $csv));
+    $contacts = (string) file_get_contents(dirname(__DIR__) . '/fixtures/zoho/Kontakte_2026_12_06.csv');
+    $deals = (string) file_get_contents(dirname(__DIR__) . '/fixtures/zoho/Abschluesse_2026_12_06.csv');
+    same(403, $up('contacts', $contacts, 'falsch')->status, 'CSRF');
+    same(400, $up('contacts', "Name,Mail\nA,b@example.ch\n")->status, 'not a Zoho export');
+    same(400, $up('contacts', $deals)->status, 'deals file in the contacts slot');
+    same(400, $up('bilder', $contacts)->status);
+    same(400, $up('contacts', '')->status);
+    $r = $up('contacts', $contacts);
+    same(200, $r->status, json_encode($r->body));
+    same('Kontakte_upload.csv', $r->body['contacts']['name']);
+    same('0600', substr(sprintf('%o', fileperms("$import/Kontakte_upload.csv")), -4));
+    same(200, $up('deals', $deals)->status);
+    file_put_contents("$import/Kontakte_alt.csv", $contacts);
+    same(200, $up('contacts', $contacts)->status);
+    same(['Abschluesse_upload.csv', 'Kontakte_upload.csv'], array_map('basename', glob("$import/*.csv")), 'older contacts file replaced');
+    same(6, admin_call($app, $cookies, 'POST', '/admin/import/zoho', ['mode' => 'dry'], $csrf)->body['contacts']['new']);
+    same(200, admin_call($app, $cookies, 'DELETE', '/admin/import/zoho/files', [], $csrf)->status);
+    same([], glob("$import/*.csv"));
+});
