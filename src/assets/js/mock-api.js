@@ -65,6 +65,20 @@
       db.amountsV = 1;
     }
     if (!db.team) db.team = demoTeam();
+    if (!db.horses) {
+      var owner = db.contacts.filter(function (c) { return c.lastName === 'Keller'; })[0];
+      db.horses = [
+        { id: 'h_demo1', name: 'Starlett', kind: 'eigen', ownerId: null, bornYear: null, breed: '', notes: '', active: true },
+        { id: 'h_demo2', name: 'Zappa', kind: 'eigen', ownerId: null, bornYear: null, breed: '', notes: '', active: true },
+        { id: 'h_demo3', name: 'Icara', kind: 'eigen', ownerId: null, bornYear: null, breed: '', notes: '', active: true }
+      ];
+      if (owner) {
+        db.horses.push({ id: 'h_demo4', name: 'Fiona', kind: 'pension', ownerId: owner.id, bornYear: 2014, breed: 'Haflinger', notes: 'Beispiel', active: true });
+        db.bookings.push({ id: 'b_demo_p', kind: 'pension', status: 'gebucht', contactId: owner.id, horseId: 'h_demo4', box: 'Box 4', from: addDays(today(), -120), to: null,
+          amount: 650, paidAt: null, childIds: [], createdAt: stamp(120), source: 'admin', message: '', details: {} });
+      }
+      db.stablePlaces = 9;
+    }
     if (!db.assignments) db.assignments = (CFG.camps || [])[0] ? [{ id: 'as_demo1', memberId: 'tm_demo2', offerId: CFG.camps[0].id, role: 'Begleitung' }] : [];
     if (!db.tasks) db.tasks = demoTasks(db);
     return db;
@@ -402,6 +416,60 @@
       });
     },
     assignments: function () { return read().assignments; },
+    horses: function () { return read().horses; },
+    stable: function () {
+      var db = read(), own = db.horses.filter(function (h) { return h.active && h.kind === 'eigen'; }).length, b = db.horses.filter(function (h) { return h.active && h.kind === 'pension'; }).length;
+      return { total: db.stablePlaces, own: own, boarders: b, free: Math.max(0, db.stablePlaces - own - b) };
+    },
+    setStablePlaces: function (n) { if (isNaN(+n) || +n < 0) throw userError('Bitte gib die Anzahl Plätze ein (0–200).'); change(function (db) { db.stablePlaces = +n; }); },
+    createHorse: function (f) {
+      return change(function (db) {
+        if (!String(f.name || '').trim()) throw userError('Bitte gib den Namen des Pferdes ein.');
+        var used = db.horses.filter(function (h) { return h.active; }).length;
+        if (db.stablePlaces && used >= db.stablePlaces && !f.force) throw userError('Alle ' + db.stablePlaces + ' Plätze sind belegt. Trotzdem erfassen?');
+        var ownerId = null;
+        if (f.kind === 'pension') {
+          if (!f.from) throw userError('Bitte gib an, seit wann das Pferd bei uns ist.');
+          if (f.contactId) ownerId = f.contactId;
+          else { var err = invalid(f); if (err) throw userError('Bitte gib Vor- und Nachname und die E-Mail der Besitzerin / des Besitzers an.'); var oc = upsertContact(db, f); if (f.salutation) oc.salutation = f.salutation; ownerId = oc.id; }
+        }
+        var h = { id: uid('h'), name: String(f.name).trim(), kind: f.kind || 'pension', ownerId: ownerId, bornYear: f.bornYear ? +f.bornYear : null, breed: f.breed || '', notes: f.notes || '', active: true };
+        db.horses.push(h);
+        var bid = null;
+        if (ownerId) {
+          bid = uid('b');
+          db.bookings.push({ id: bid, kind: 'pension', status: 'gebucht', contactId: ownerId, horseId: h.id, box: f.box || null, from: f.from, to: null,
+            amount: f.monthly ? +String(f.monthly).replace(',', '.') : null, paidAt: null, childIds: [], createdAt: nowStamp(), source: 'admin', message: '', details: {} });
+        }
+        return { id: h.id, bookingId: bid };
+      });
+    },
+    updateHorse: function (id, f) {
+      change(function (db) {
+        var h = db.horses.filter(function (x) { return x.id === id; })[0];
+        if (!h) throw userError('Dieses Pferd gibt es nicht.');
+        ['name', 'breed', 'notes'].forEach(function (k) { if (f[k] !== undefined) h[k] = String(f[k]).trim(); });
+        if (f.bornYear !== undefined) h.bornYear = f.bornYear ? +f.bornYear : null;
+        if (f.active !== undefined) h.active = !!f.active;
+        var b = db.bookings.filter(function (x) { return x.horseId === id && x.kind === 'pension'; }).pop();
+        if (b) {
+          if (f.box !== undefined) b.box = f.box || null;
+          if (f.from !== undefined) b.from = f.from;
+          if (f.monthly !== undefined) b.amount = f.monthly === '' ? null : +String(f.monthly).replace(',', '.');
+          if (f.to !== undefined) {
+            if (f.to && b.from && f.to < b.from) throw userError('«Bis» liegt vor «seit».');
+            b.to = f.to || null;
+            if (f.to && f.to <= today()) { b.status = 'abgeschlossen'; h.active = false; }
+          }
+        }
+      });
+    },
+    deleteHorse: function (id) {
+      change(function (db) {
+        if (db.bookings.some(function (b) { return b.horseId === id; }) || db.tasks.some(function (t) { return t.horseId === id; })) throw userError('Dieses Pferd hat eine Pension oder Aufgaben – stattdessen als ehemalig markieren.');
+        db.horses = db.horses.filter(function (h) { return h.id !== id; });
+      });
+    },
     createMember: function (f) {
       return change(function (db) {
         if (!String(f.name || '').trim()) throw userError('Bitte gib den Namen ein.');
@@ -446,7 +514,7 @@
         if (!/^\d{4}-\d{2}-\d{2}$/.test(f.due || '')) throw userError('Bitte gib ein Datum an, bis wann es erledigt sein soll.');
         var b = f.bookingId ? db.bookings.filter(function (x) { return x.id === f.bookingId; })[0] : null;
         var t = { id: uid('t'), title: String(f.title).trim(), type: f.type || 'aufgabe', due: f.due, time: f.time || null, doneAt: null,
-          contactId: f.contactId || (b ? b.contactId : null), bookingId: f.bookingId || null, offerId: f.offerId || null,
+          contactId: f.contactId || (b ? b.contactId : null), bookingId: f.bookingId || null, offerId: f.offerId || null, horseId: f.horseId || null,
           assigneeId: f.assigneeId || null, notes: f.notes || '', createdAt: nowStamp() };
         db.tasks.push(t);
         return { id: t.id };
@@ -457,7 +525,7 @@
         var t = db.tasks.filter(function (x) { return x.id === id; })[0];
         if (!t) throw userError('Diese Aufgabe gibt es nicht.');
         if (f.title !== undefined) { if (!String(f.title).trim()) throw userError('Was ist zu tun? Bitte gib einen Titel ein.'); t.title = String(f.title).trim(); }
-        ['type', 'due', 'notes', 'contactId', 'bookingId', 'offerId', 'assigneeId'].forEach(function (k) { if (f[k] !== undefined) t[k] = f[k] || (k === 'notes' ? '' : null); });
+        ['type', 'due', 'notes', 'contactId', 'bookingId', 'offerId', 'horseId', 'assigneeId'].forEach(function (k) { if (f[k] !== undefined) t[k] = f[k] || (k === 'notes' ? '' : null); });
         if (f.time !== undefined) t.time = f.time || null;
         if (f.done !== undefined) t.doneAt = f.done ? (t.doneAt || nowStamp()) : null;
       });
@@ -474,6 +542,7 @@
         db.children = db.children.filter(function (k) { return k.contactId !== id; });
         db.contacts = db.contacts.filter(function (x) { return x.id !== id; });
         db.tasks = db.tasks.filter(function (t) { return t.contactId !== id && bookingIds.indexOf(t.bookingId) === -1; });
+        (db.horses || []).forEach(function (h) { if (h.ownerId === id) { h.ownerId = null; h.active = false; } });
       });
     },
     reset: function () { try { localStorage.removeItem(KEY); } catch (e) { /* ignore */ } memory = null; return read(); },

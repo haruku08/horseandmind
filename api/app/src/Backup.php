@@ -9,7 +9,7 @@ declare(strict_types=1);
 final class Backup
 {
     /** Restore order respects foreign keys. Sessions and rate limits are not worth keeping. */
-    public const TABLES = ['contacts', 'offers', 'users', 'children', 'bookings', 'booking_children', 'notes', 'consents', 'availability', 'blocked_days', 'audit_log', 'mail_outbox', 'team_members', 'tasks', 'invitations', 'assignments'];
+    public const TABLES = ['contacts', 'horses', 'offers', 'users', 'children', 'bookings', 'booking_children', 'notes', 'consents', 'availability', 'blocked_days', 'audit_log', 'mail_outbox', 'team_members', 'tasks', 'invitations', 'assignments', 'settings'];
     public const KEEP_DAYS = 30;
     public const KEEP_MIN = 7;
 
@@ -86,12 +86,14 @@ final class Backup
         try {
             return $this->db->transaction(function () use ($data) {
                 $counts = [];
-                foreach (array_reverse(self::TABLES) as $t) {
+                // Only tables the backup contains: an older backup must not wipe tables added since (e.g. settings).
+                $in = array_values(array_filter(self::TABLES, fn ($t) => array_key_exists($t, $data['tables'])));
+                foreach (array_reverse($in) as $t) {
                     $this->db->run("DELETE FROM $t");
                 }
                 $this->db->run('DELETE FROM sessions');
-                foreach (self::TABLES as $t) {
-                    $rows = $data['tables'][$t] ?? [];
+                foreach ($in as $t) {
+                    $rows = $data['tables'][$t];
                     foreach ($rows as $row) {
                         $this->db->insert($t, $row, false);
                     }

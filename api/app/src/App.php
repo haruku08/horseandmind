@@ -58,6 +58,11 @@ final class App
         $r->add('POST', '/admin/invitations', fn (Request $q) => $inv->invite($q));
         $r->add('POST', '/admin/invitations/{id}/resend', fn (Request $q, array $p) => $inv->resend($q, $p['id']));
         $r->add('DELETE', '/admin/invitations/{id}', fn (Request $q, array $p) => $inv->revoke($q, $p['id']));
+        $stable = new Stable($this);
+        $r->add('POST', '/admin/horses', fn (Request $q) => $stable->create($q));
+        $r->add('PATCH', '/admin/horses/{id}', fn (Request $q, array $p) => $stable->update($q, $p['id']));
+        $r->add('DELETE', '/admin/horses/{id}', fn (Request $q, array $p) => $stable->delete($q, $p['id']));
+        $r->add('PATCH', '/admin/stable', fn (Request $q) => $stable->settings($q));
         $team = new Team($this);
         $r->add('POST', '/admin/team', fn (Request $q) => $team->create($q));
         $r->add('PATCH', '/admin/team/{id}', fn (Request $q, array $p) => $team->update($q, $p['id']));

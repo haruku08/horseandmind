@@ -48,6 +48,7 @@ final class Admin
                 'service' => $b['service'], 'start' => $b['start'], 'createdAt' => $this->local($b['created_at']),
                 'source' => $b['source'], 'message' => (string) $b['message'], 'details' => json_decode((string) $b['details'], true) ?: (object) [],
                 'amount' => Money::chf($b['amount_rp'] === null ? null : (int) $b['amount_rp']), 'paidAt' => $b['paid_at'] === null ? null : $this->local($b['paid_at']),
+                'horseId' => $b['horse_id'] === null ? null : 'h_' . $b['horse_id'], 'box' => $b['box'], 'from' => $b['period_from'], 'to' => $b['period_to'],
             ], $db->all('SELECT * FROM bookings ORDER BY id')),
             'notes' => array_map(fn ($n) => [
                 'id' => 'n_' . $n['id'], 'bookingId' => $n['booking_id'] === null ? null : 'b_' . $n['booking_id'],
@@ -71,7 +72,7 @@ final class Admin
                 'id' => 't_' . $t['id'], 'title' => $t['title'], 'type' => $t['type'], 'due' => $t['due_date'], 'time' => $t['due_time'],
                 'doneAt' => $t['done_at'] === null ? null : $this->local($t['done_at']),
                 'contactId' => $t['contact_id'] === null ? null : 'c_' . $t['contact_id'], 'bookingId' => $t['booking_id'] === null ? null : 'b_' . $t['booking_id'],
-                'offerId' => $t['offer_id'] === null ? null : ($slugById[$t['offer_id']] ?? null), 'assigneeId' => $t['assignee_id'] === null ? null : 'tm_' . $t['assignee_id'],
+                'offerId' => $t['offer_id'] === null ? null : ($slugById[$t['offer_id']] ?? null), 'horseId' => $t['horse_id'] === null ? null : 'h_' . $t['horse_id'], 'assigneeId' => $t['assignee_id'] === null ? null : 'tm_' . $t['assignee_id'],
                 'notes' => (string) $t['notes'], 'createdAt' => $this->local($t['created_at']),
             ], $db->all('SELECT * FROM tasks ORDER BY due_date, due_time, id')),
             'team' => array_map(fn ($m) => [
@@ -79,6 +80,8 @@ final class Admin
                 'active' => (bool) $m['active'], 'userId' => $m['user_id'] === null ? null : 'u_' . $m['user_id'], 'notes' => (string) $m['notes'],
             ], $db->all('SELECT * FROM team_members ORDER BY active DESC, name')),
             'assignments' => Team::assignments($db, $slugById),
+            'horses' => Stable::snapshot($db),
+            'stable' => Stable::places($db),
             'invitations' => Invitations::pending($db, fn ($t) => $this->local($t)),
             'users' => array_map(fn ($u) => [
                 'id' => 'u_' . $u['id'], 'name' => $u['name'], 'email' => $u['email'], 'has2fa' => $u['totp_secret'] !== null,

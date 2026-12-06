@@ -211,6 +211,8 @@ final class AdminRecords
             $n['bookings'] = $db->run('DELETE FROM bookings WHERE contact_id = ?', [$cid])->rowCount();
             $n['children'] = $db->run('DELETE FROM children WHERE contact_id = ?', [$cid])->rowCount();
             $db->run('DELETE FROM consents WHERE contact_id = ?', [$cid]);
+            // Boarding horses of this owner stay (they are in the stable), without the owner and inactive.
+            $db->run('UPDATE horses SET owner_contact_id = NULL, active = 0, updated_at = ? WHERE owner_contact_id = ?', [Db::now(), $cid]);
             // Older audit entries may quote this person's values (address, children's notes) – drop them.
             $refs = array_merge(['c_' . $cid], array_map(fn ($i) => 'b_' . $i, $bookingIds), array_map(fn ($i) => 'k_' . $i, $childIds));
             $db->run("DELETE FROM audit_log WHERE entity IN ('contact', 'booking', 'child') AND entity_id IN (" . $in($refs) . ')', $refs);

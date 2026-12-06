@@ -108,7 +108,7 @@ final class Tasks
             $out['notes'] = $notes === '' ? null : $notes;
         }
         // Links: prefixed ids like the snapshot ("c_3", "b_7", offer slug, "tm_2"); empty = no link.
-        $links = ['contactId' => ['contact_id', 'c', 'contacts'], 'bookingId' => ['booking_id', 'b', 'bookings'], 'assigneeId' => ['assignee_id', 'tm', 'team_members']];
+        $links = ['contactId' => ['contact_id', 'c', 'contacts'], 'bookingId' => ['booking_id', 'b', 'bookings'], 'assigneeId' => ['assignee_id', 'tm', 'team_members'], 'horseId' => ['horse_id', 'h', 'horses']];
         foreach ($links as $key => [$col, $prefix, $table]) {
             if (!array_key_exists($key, $body)) {
                 continue;

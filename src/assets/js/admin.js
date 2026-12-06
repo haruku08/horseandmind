@@ -30,6 +30,7 @@
     user: '<circle cx="12" cy="8" r="4"/><path d="M4 21v-1a7 7 0 0 1 14 0v1"/>',
     logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
     check: '<path d="M20 6 9 17l-5-5"/>',
+    horse: '<path d="M3 21V10l9-6 9 6v11"/><path d="M9 21v-7h6v7"/>',
     tent: '<path d="M3.5 21 14 3M20.5 21 10 3M15.5 21 12 15l-3.5 6M2 21h20"/>',
     home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/>'
   };
@@ -65,11 +66,13 @@
   function fullName(c) { return c ? (c.firstName + ' ' + c.lastName).trim() : 'Unbekannt'; }
   var CHF = (function () { try { return new Intl.NumberFormat('de-CH', { minimumFractionDigits: 0, maximumFractionDigits: 2 }); } catch (e) { return null; } })();
   function chf(n) { if (n == null) return ''; var s = CHF ? CHF.format(n) : String(n); if (n % 1 && !/[.,]\d\d$/.test(s)) s += '0'; return 'CHF ' + s; }
-  function isOpenPayment(b) { return b.amount > 0 && !b.paidAt && b.status === 'gebucht'; }
+  // Boarding is billed monthly (later bexio) – not a one-off open payment.
+  function isOpenPayment(b) { return b.kind !== 'pension' && b.amount > 0 && !b.paidAt && b.status === 'gebucht'; }
+  function horseOf(id) { return (M.horses ? M.horses() : []).filter(function (h) { return h.id === id; })[0] || null; }
 
   var STATUS_LABEL = { neu: 'Neu', kontaktiert: 'Kontaktiert', gebucht: 'Gebucht', bezahlt: 'Bezahlt', abgeschlossen: 'Abgeschlossen', abgesagt: 'Abgesagt' };
   var PIPELINE = ['neu', 'kontaktiert', 'gebucht', 'bezahlt', 'abgeschlossen'];
-  var KIND_LABEL = { camp: 'Camp', interest: 'Camp-Interesse', appointment: 'Termin', contact: 'Nachricht' };
+  var KIND_LABEL = { camp: 'Camp', interest: 'Camp-Interesse', appointment: 'Termin', contact: 'Nachricht', pension: 'Pension' };
   var INTEREST_LABEL = { coaching: 'Coaching für Erwachsene', kids: 'Begleitung für Kinder', camp: 'Kids Camp', reitpaedagogik: 'Reitpädagogik', wingwave: 'Wingwave', epigenetik: 'Epigenetik', anderes: 'Etwas anderes' };
   function pill(status) { return '<span class="pill pill--' + status + '">' + STATUS_LABEL[status] + '</span>'; }
 
@@ -81,6 +84,7 @@
       return (c ? c.label : 'Camp') + ' · ' + kidsText + (b.waitlist ? ' · Warteliste' : '');
     }
     if (b.kind === 'interest') return 'Interesse am nächsten Camp · ' + kidsText;
+    if (b.kind === 'pension') { var h = horseOf(b.horseId); return 'Pension ' + (h ? h.name : '') + (b.box ? ' · ' + b.box : '') + (b.amount ? ' · ' + chf(b.amount) + '/Monat' : '') + (b.to ? ' · bis ' + fmtDay(b.to) : ''); }
     if (b.kind === 'appointment') return M.serviceLabel(b.service) + ' · ' + fmtDay(b.start.slice(0, 10)) + ', ' + b.start.slice(11);
     var interest = b.details && INTEREST_LABEL[b.details.interest];
     return interest ? 'Nachricht · ' + interest : 'Nachricht';
@@ -88,7 +92,7 @@
 
   function row(b, opts) {
     var c = M.contact(b.contactId);
-    var money = b.amount > 0 ? ' · ' + chf(b.amount) + (b.paidAt ? ' bezahlt' : '') : '';
+    var money = b.amount > 0 && b.kind !== 'pension' ? ' · ' + chf(b.amount) + (b.paidAt ? ' bezahlt' : '') : '';
     return '<a class="row' + (b.status === 'neu' ? ' row--new' : '') + '" href="#anfrage/' + esc(b.id) + '">' +
       '<span class="row-main"><strong>' + esc(opts && opts.title ? opts.title : fullName(c)) + '</strong><span>' + esc(summary(b) + money) + '</span></span>' +
       '<span class="row-side"><span class="a-muted">' + fmtAgo(b.createdAt) + '</span>' + pill(b.status) + '</span></a>';
@@ -126,7 +130,7 @@
   /* ---------- views ---------- */
   var inboxFilter = null;
   var FILTERS = [
-    ['offen', 'Offen', function (b) { return b.status !== 'abgeschlossen' && b.status !== 'abgesagt'; }],
+    ['offen', 'Offen', function (b) { return b.status !== 'abgeschlossen' && b.status !== 'abgesagt' && b.kind !== 'pension'; }],
     ['neu', 'Neu', function (b) { return b.status === 'neu'; }],
     ['kontaktiert', 'Kontaktiert', function (b) { return b.status === 'kontaktiert'; }],
     ['gebucht', 'Gebucht', function (b) { return b.status === 'gebucht'; }],
@@ -169,7 +173,9 @@
       '</section>';
 
     // Amount + paid (Zoho «Betrag»)
-    html += '<section class="card"><h2>Betrag</h2><form class="pay" data-form="amount" novalidate>' +
+    if (b.kind === 'pension') html += '<section class="card"><h2>Monatspreis</h2><p>' + (b.amount ? esc(chf(b.amount)) + ' pro Monat' : 'Nicht erfasst') +
+      ' · <a href="#pferd/' + esc(b.horseId) + '">beim Pferd ändern</a></p></section>';
+    else html += '<section class="card"><h2>Betrag</h2><form class="pay" data-form="amount" novalidate>' +
       '<label class="sr" for="f-amount">Betrag in CHF</label><span class="pay-cur" aria-hidden="true">CHF</span>' +
       '<input id="f-amount" name="amount" inputmode="decimal" autocomplete="off" placeholder="–" value="' + esc(b.amount == null ? '' : b.amount) + '">' +
       '<button class="btn btn--ghost btn--sm" type="submit">Speichern</button></form>' +
@@ -204,6 +210,13 @@
           ? 'Warteliste <button type="button" class="btn-text" data-action="waitlist" data-value="0">Platz geben</button>'
           : 'Bestätigt <button type="button" class="btn-text" data-action="waitlist" data-value="1">Auf Warteliste</button>']);
       }
+    }
+    if (b.kind === 'pension') {
+      var ph = horseOf(b.horseId);
+      dl.push(['Pferd', ph ? '<a href="#pferd/' + esc(ph.id) + '">' + esc(ph.name) + '</a>' : '–']);
+      if (b.box) dl.push(['Box', esc(b.box)]);
+      dl.push(['Seit', b.from ? esc(fmtDay(b.from)) + ' ' + b.from.slice(0, 4) : '–']);
+      if (b.to) dl.push(['Bis', esc(fmtDay(b.to)) + ' ' + b.to.slice(0, 4)]);
     }
     if (b.kind === 'appointment') {
       var dur = M.minutesOf(b.service);
@@ -367,10 +380,12 @@
     var c = M.contact(id);
     if (!c) return header('Nicht gefunden', { back: ['#kontakte', 'Kontakte'] });
     var all = M.bookingsOf(c.id);
-    var sum = all.filter(function (b) { return b.status !== 'abgesagt' && b.amount > 0; }).reduce(function (n, b) { return n + b.amount; }, 0);
+    var sum = all.filter(function (b) { return b.status !== 'abgesagt' && b.kind !== 'pension' && b.amount > 0; }).reduce(function (n, b) { return n + b.amount; }, 0);
+    var pensionMonthly = all.filter(function (b) { return b.kind === 'pension' && b.status === 'gebucht' && b.amount > 0; }).reduce(function (n, b) { return n + b.amount; }, 0);
     var open = all.filter(isOpenPayment).reduce(function (n, b) { return n + b.amount; }, 0);
     var facts = [(c.salutation ? c.salutation + ' · ' : '') + 'Kontakt seit ' + fmtAgo(c.createdAt), all.length + (all.length === 1 ? ' Buchung' : ' Buchungen')];
     if (sum) facts.push(chf(sum) + (open ? ', davon offen ' + chf(open) : ''));
+    if (pensionMonthly) facts.push('Pension ' + chf(pensionMonthly) + '/Monat');
     var html = header(fullName(c), { back: ['#kontakte', 'Kontakte'], sub: esc(facts.join(' · ')) + (c.example ? ' · Beispiel' : ''),
       action: '<a class="btn btn--ghost btn--sm" href="#kontakt-bearbeiten/' + esc(c.id) + '">' + icon('edit') + 'Bearbeiten</a>' });
     html += '<div class="actions">' + (c.phone ? '<a class="btn" href="tel:' + esc(c.phone.replace(/\s/g, '')) + '">' + icon('phone') + 'Anrufen</a>' : '') +
@@ -387,6 +402,8 @@
         return '<div class="kid"><strong>' + esc(k.name) + '</strong>' + (k.age ? ', ' + esc(k.age) + ' Jahre' : '') + (k.notes ? '<div class="note-warn">' + icon('alert') + esc(k.notes) + '</div>' : '') + '</div>';
       }).join('') + '</section>';
     }
+    var owned = (M.horses ? M.horses() : []).filter(function (h) { return h.ownerId === c.id; });
+    if (owned.length) html += '<section class="card"><div class="card-head"><h2>Pferde</h2><a class="btn btn--ghost btn--sm" href="#pferd-neu/' + esc(c.id) + '">' + icon('plus') + 'Pferd</a></div><div class="list">' + owned.map(horseRow).join('') + '</div></section>';
     html += tasksCard(M.tasks().filter(function (t) { return t.contactId === c.id; }), c.id);
     var bookings = all.slice().reverse().sort(function (a, b) { return b.createdAt.localeCompare(a.createdAt); });
     html += '<h2 class="group">Buchungen</h2><div class="list">' + bookings.map(function (b) { return row(b, { title: KIND_LABEL[b.kind] }); }).join('') + '</div>';
@@ -567,6 +584,7 @@
   function taskContext(t) {
     if (t.bookingId) { var b = M.booking(t.bookingId); if (b) return fullName(M.contact(b.contactId)) + ' · ' + KIND_LABEL[b.kind]; }
     if (t.contactId) { var c = M.contact(t.contactId); if (c) return fullName(c); }
+    if (t.horseId) { var th = horseOf(t.horseId); if (th) return th.name; }
     if (t.offerId) { var o = M.camp(t.offerId); if (o) return o.title + ' ' + o.label; }
     return '';
   }
@@ -657,13 +675,14 @@
     var t = /^t_/.test(param || '') ? M.tasks().filter(function (x) { return x.id === param; })[0] : null;
     if (param && /^t_/.test(param) && !t) return header('Nicht gefunden', { back: ['#aufgaben', 'Aufgaben'] });
     var presetWho = /^tm_/.test(param || '') ? param : '';
-    var ctx = t ? (t.bookingId || t.contactId || t.offerId || '') : (presetWho ? '' : (param || ''));
+    var ctx = t ? (t.bookingId || t.contactId || t.horseId || t.offerId || '') : (presetWho ? '' : (param || ''));
     var back = presetWho ? ['#person/' + presetWho, 'Team'] : ['#aufgaben', 'Aufgaben'];
-    if (/^b_/.test(ctx)) back = ['#anfrage/' + ctx, 'Buchung']; else if (/^c_/.test(ctx)) back = ['#kontakt/' + ctx, 'Kontakt']; else if (ctx) back = ['#camp/' + ctx, 'Camp'];
+    if (/^b_/.test(ctx)) back = ['#anfrage/' + ctx, 'Buchung']; else if (/^c_/.test(ctx)) back = ['#kontakt/' + ctx, 'Kontakt']; else if (/^h_/.test(ctx)) back = ['#pferd/' + ctx, 'Pferd']; else if (ctx) back = ['#camp/' + ctx, 'Camp'];
     var type = t ? t.type : newTaskType;
     var html = header(t ? 'Aufgabe bearbeiten' : 'Neue Aufgabe', { back: back, sub: ctx ? 'Zu: ' + esc((function () {
       if (/^b_/.test(ctx)) { var b = M.booking(ctx); return b ? fullName(M.contact(b.contactId)) + ' · ' + KIND_LABEL[b.kind] : ''; }
       if (/^c_/.test(ctx)) return fullName(M.contact(ctx));
+      if (/^h_/.test(ctx)) { var hh = horseOf(ctx); return hh ? hh.name : ''; }
       var o = M.camp(ctx); return o ? o.title + ' ' + o.label : '';
     })()) : '' });
     html += '<form class="card form-grid" data-form="task" data-id="' + esc(t ? t.id : '') + '" data-ctx="' + esc(ctx) + '" data-back="' + esc(back[0]) + '" novalidate>';
@@ -685,7 +704,7 @@
   }
 
   function viewMore() {
-    var links = [['#termine', 'clock', 'Kalender', 'Termine und Verfügbarkeit'], ['#camps', 'tent', 'Camps', 'Daten, Plätze, Teilnehmerlisten'], ['#team', 'user', 'Team', 'Helferinnen, Rollen, Einsätze']];
+    var links = [['#termine', 'clock', 'Kalender', 'Termine und Verfügbarkeit'], ['#camps', 'tent', 'Camps', 'Daten, Plätze, Teilnehmerlisten'], ['#stall', 'horse', 'Stall', 'Unsere Pferde und Pensionäre'], ['#team', 'user', 'Team', 'Helferinnen, Rollen, Einsätze']];
     if (LIVE) links.push(['#konto', 'user', 'Konto', 'Passwort, Zwei-Faktor, Abmelden']);
     links.push(['/', 'home', 'Website', 'horseandmind.ch']);
     return header('Mehr') + '<div class="list">' + links.map(function (l) {
@@ -773,11 +792,85 @@
         '<button class="btn btn--ghost btn--sm" type="submit">' + icon('plus') + 'Einteilen</button></form>' : '') + '</section>';
   }
 
+
+  /* ---------- stable (crm-structure step 4) ---------- */
+  function boardingOf(hid) { return M.data().bookings.filter(function (b) { return b.kind === 'pension' && b.horseId === hid; }).pop() || null; }
+  function horseRow(h) {
+    var b = boardingOf(h.id), owner = h.ownerId ? M.contact(h.ownerId) : null;
+    var meta = h.kind === 'eigen' ? [h.breed, h.bornYear ? 'Jg. ' + h.bornYear : ''].filter(Boolean).join(' · ') || 'Eigenes Pferd'
+      : [owner ? fullName(owner) : 'ohne Besitzer/in', b && b.box, b && b.from ? 'seit ' + fmtDay(b.from) : ''].filter(Boolean).join(' · ');
+    return '<a class="row" href="#pferd/' + esc(h.id) + '"><span class="row-icon">' + icon('horse') + '</span><span class="row-main"><strong>' + esc(h.name) + '</strong><span>' + esc(meta) + '</span></span>' +
+      '<span class="row-side">' + (h.kind === 'pension' && b && b.amount ? '<span class="a-muted">' + esc(chf(b.amount)) + '/Mt.</span>' : '') + icon('next') + '</span></a>';
+  }
+  function viewStable() {
+    var st = M.stable(), all = M.horses();
+    var own = all.filter(function (h) { return h.active && h.kind === 'eigen'; }), boarders = all.filter(function (h) { return h.active && h.kind === 'pension'; });
+    var former = all.filter(function (h) { return !h.active; });
+    var monthly = boarders.reduce(function (n, h) { var b = boardingOf(h.id); return n + (b && b.amount ? b.amount : 0); }, 0);
+    var used = st.own + st.boarders, pct = st.total ? Math.min(100, Math.round(used / st.total * 100)) : 0;
+    var html = header('Stall', { action: '<a class="btn btn--sm" href="#pferd-neu">' + icon('plus') + 'Pferd</a>' });
+    html += '<section class="card stable-sum"><div class="stable-num"><strong>' + used + '</strong><span>von ' + st.total + ' Plätzen belegt</span></div>' +
+      '<span class="bar" role="img" aria-label="' + used + ' von ' + st.total + ' Plätzen belegt"><span style="width:' + pct + '%"></span></span>' +
+      '<p class="a-muted">' + st.own + ' eigene · ' + st.boarders + (st.boarders === 1 ? ' Pensionär' : ' Pensionäre') + ' · ' + st.free + ' frei' + (monthly ? ' · Pension ' + esc(chf(monthly)) + '/Monat' : '') + '</p>' +
+      '<form class="inline" data-form="places" novalidate><label for="f-places">Plätze total</label><input id="f-places" name="places" type="number" min="0" max="200" inputmode="numeric" value="' + st.total + '"><button class="btn btn--ghost btn--sm" type="submit">Speichern</button></form></section>';
+    html += '<h2 class="group">Pensionäre <span class="a-muted">' + boarders.length + '</span></h2>' +
+      (boarders.length ? '<div class="list">' + boarders.map(horseRow).join('') + '</div>' : empty('Noch keine Pensionäre', 'Erfasse Pensionspferde mit Besitzer/in, Box und Monatspreis.', ['#pferd-neu', 'Pensionär erfassen']));
+    html += '<h2 class="group">Unsere Pferde <span class="a-muted">' + own.length + '</span></h2>' + (own.length ? '<div class="list">' + own.map(horseRow).join('') + '</div>' : '<p class="a-empty-line">Keine eigenen Pferde erfasst.</p>');
+    if (former.length) html += '<h2 class="group">Ehemalige</h2><div class="list">' + former.map(horseRow).join('') + '</div>';
+    return html;
+  }
+  var newHorseKind = 'pension';
+  function viewHorseNew(contactId) {
+    var preset = contactId ? M.contact(contactId) : null;
+    if (preset) newHorseKind = 'pension';
+    var st = M.stable();
+    var html = header('Pferd erfassen', { back: preset ? ['#kontakt/' + preset.id, fullName(preset)] : ['#stall', 'Stall'], sub: st.free ? st.free + ' von ' + st.total + ' Plätzen frei' : 'Alle ' + st.total + ' Plätze sind belegt' });
+    html += '<form class="card form-grid" data-form="horse-new" data-contact="' + esc(preset ? preset.id : '') + '" novalidate>';
+    html += '<fieldset class="field field--wide"><legend>Art</legend><div class="seg" role="radiogroup">' +
+      [['pension', 'Pensionär'], ['eigen', 'Eigenes Pferd']].map(function (k) { return '<label><input type="radio" name="hkind" value="' + k[0] + '"' + (newHorseKind === k[0] ? ' checked' : '') + '><span>' + k[1] + '</span></label>'; }).join('') + '</div></fieldset>';
+    html += field('name', 'Name des Pferdes', '', { required: true }) + field('breed', 'Rasse (optional)', '') + field('bornYear', 'Geburtsjahr (optional)', '', { type: 'number', inputmode: 'numeric', min: 1980, max: 2030 });
+    if (newHorseKind === 'pension') {
+      html += '<h2 class="field--wide">Besitzer/in</h2>';
+      if (preset) html += '<p class="field field--wide"><strong>' + esc(fullName(preset)) + '</strong> · ' + esc(preset.email) + '</p>';
+      else html += salutationField('') + field('firstName', 'Vorname', '', { required: true }) + field('lastName', 'Nachname', '', { required: true }) +
+        field('email', 'E-Mail', '', { type: 'email', inputmode: 'email', required: true }) + field('phone', 'Mobile', '', { type: 'tel', inputmode: 'tel' });
+      html += '<h2 class="field--wide">Pension</h2>' + field('box', 'Box / Platz', '') + field('from', 'Seit', M.today(), { type: 'date', required: true }) +
+        field('monthly', 'Monatspreis CHF', '', { inputmode: 'decimal' });
+    }
+    html += field('notes', 'Notiz (Fütterung, Eigenheiten …)', '', { textarea: true, wide: true });
+    html += formError() + '<div class="form-end"><button class="btn" type="submit">Speichern</button></div></form>';
+    return html;
+  }
+  function viewHorse(id) {
+    var h = horseOf(id);
+    if (!h) return header('Nicht gefunden', { back: ['#stall', 'Stall'] });
+    var b = h.kind === 'pension' ? boardingOf(h.id) : null, owner = h.ownerId ? M.contact(h.ownerId) : null;
+    var html = header(h.name, { back: ['#stall', 'Stall'], sub: esc([h.kind === 'eigen' ? 'Eigenes Pferd' : 'Pensionär', h.breed, h.bornYear ? 'Jg. ' + h.bornYear : '', h.active ? '' : 'ehemalig'].filter(Boolean).join(' · ')) });
+    if (owner) html += '<div class="actions">' + (owner.phone ? '<a class="btn" href="tel:' + esc(owner.phone.replace(/\s/g, '')) + '">' + icon('phone') + 'Besitzer/in anrufen</a>' : '') +
+      '<a class="btn btn--ghost" href="#kontakt/' + esc(owner.id) + '">' + icon('user') + esc(fullName(owner)) + '</a></div>';
+    if (b) {
+      html += '<form class="card form-grid" data-form="boarding" data-id="' + esc(h.id) + '" novalidate><div class="card-head field--wide"><h2>Pension</h2>' + pill(b.status) + '</div>' +
+        field('box', 'Box / Platz', b.box || '') + field('monthly', 'Monatspreis CHF', b.amount == null ? '' : b.amount, { inputmode: 'decimal' }) +
+        field('from', 'Seit', b.from || '', { type: 'date' }) + field('to', 'Bis (leer = unbefristet)', b.to || '', { type: 'date' }) +
+        formError() + '<div class="form-end"><button class="btn btn--ghost" type="submit">Speichern</button><a class="btn-text" href="#anfrage/' + esc(b.id) + '">Buchung ansehen</a></div></form>';
+    }
+    html += tasksCard(M.tasks().filter(function (t) { return t.horseId === h.id; }), h.id);
+    html += '<form class="card form-grid" data-form="horse-edit" data-id="' + esc(h.id) + '" novalidate><h2>Angaben</h2>' +
+      field('name', 'Name', h.name, { required: true }) + field('breed', 'Rasse', h.breed) + field('bornYear', 'Geburtsjahr', h.bornYear == null ? '' : h.bornYear, { type: 'number', inputmode: 'numeric' }) +
+      field('notes', 'Notiz (Fütterung, Eigenheiten …)', h.notes, { textarea: true, wide: true }) + formError() +
+      '<div class="form-end"><button class="btn" type="submit">Speichern</button></div></form>';
+    html += '<p class="danger-line">' + (h.active
+      ? '<button type="button" class="btn-text" data-action="horse-active" data-id="' + esc(h.id) + '" data-value="0">' + (h.kind === 'pension' ? 'Pension beenden (heute)' : 'Als ehemalig markieren') + '</button>'
+      : '<button type="button" class="btn-text" data-action="horse-active" data-id="' + esc(h.id) + '" data-value="1">Wieder aktiv</button>') +
+      ' <button type="button" class="btn-text btn-text--danger" data-action="horse-delete" data-id="' + esc(h.id) + '">' + icon('trash') + 'Entfernen</button></p>';
+    return html;
+  }
+
   /* ---------- router ---------- */
   var TAB_OF = { heute: 'heute', anfragen: 'anfragen', anfrage: 'anfragen', neu: 'anfragen', aufgaben: 'aufgaben', aufgabe: 'aufgaben', 'aufgabe-neu': 'aufgaben',
-    termine: 'termine', verfuegbarkeit: 'termine', camps: 'camps', camp: 'camps', kontakte: 'kontakte', kontakt: 'kontakte', 'kontakt-bearbeiten': 'kontakte', 'kontakt-loeschen': 'kontakte', konto: 'konto', mehr: 'mehr', team: 'team', person: 'team', 'person-neu': 'team' };
+    termine: 'termine', verfuegbarkeit: 'termine', camps: 'camps', camp: 'camps', kontakte: 'kontakte', kontakt: 'kontakte', 'kontakt-bearbeiten': 'kontakte', 'kontakt-loeschen': 'kontakte', konto: 'konto', mehr: 'mehr', team: 'team', person: 'team', 'person-neu': 'team', stall: 'stall', pferd: 'stall', 'pferd-neu': 'stall' };
   // On phones these live behind «Mehr»
-  var UNDER_MORE = { termine: 1, camps: 1, konto: 1, mehr: 1, team: 1 };
+  var UNDER_MORE = { termine: 1, camps: 1, konto: 1, mehr: 1, team: 1, stall: 1 };
   var current = '';
   function render(keepFocus) {
     var hash = location.hash.replace(/^#/, '') || 'heute';
@@ -788,7 +881,7 @@
       camps: viewCamps, camp: viewCamp, kontakte: viewContacts, kontakt: viewContact,
       'kontakt-bearbeiten': viewContactEdit, 'kontakt-loeschen': viewContactDelete, neu: viewNewBooking, konto: viewAccount,
       heute: viewToday, aufgaben: viewTasks, aufgabe: viewTaskForm, 'aufgabe-neu': viewTaskForm, mehr: viewMore,
-      team: viewTeam, person: viewMember, 'person-neu': viewMemberNew
+      team: viewTeam, person: viewMember, 'person-neu': viewMemberNew, stall: viewStable, pferd: viewHorse, 'pferd-neu': viewHorseNew
     };
     app.innerHTML = (views[route] || viewToday)(id);
     var tab = TAB_OF[route] || 'heute';
@@ -811,7 +904,7 @@
   }
   window.addEventListener('hashchange', function () { if (ready) render(); });
   // Re-render after data changes, but never under someone's fingers in a form.
-  M.onChange(function () { if (ready && !/^#(verfuegbarkeit|kontakt-bearbeiten|kontakt-loeschen|neu|konto|aufgabe|person)/.test(location.hash)) render(true); });
+  M.onChange(function () { if (ready && !/^#(verfuegbarkeit|kontakt-bearbeiten|kontakt-loeschen|neu|konto|aufgabe|person|pferd)/.test(location.hash)) render(true); });
 
   /* ---------- saving ---------- */
   var toast = document.createElement('div');
@@ -861,6 +954,12 @@
     var a = t.getAttribute('data-action');
     if (a === 'status') save(M.setStatus(bookingId(), t.getAttribute('data-status')), null, 'Status gespeichert').then(function () { render(true); }, function () {});
     if (a === 'waitlist') save(M.setWaitlist(bookingId(), t.getAttribute('data-value') === '1'), null, 'Gespeichert').then(function () { render(true); }, function () {});
+    if (a === 'horse-active') {
+      var hv = t.getAttribute('data-value') === '1', hh2 = horseOf(t.getAttribute('data-id'));
+      var change = hv ? { active: true } : (hh2 && hh2.kind === 'pension' && boardingOf(hh2.id) ? { to: M.today() } : { active: false });
+      save(M.updateHorse(t.getAttribute('data-id'), change), null, hv ? 'Wieder aktiv' : (change.to ? 'Pension beendet' : 'Als ehemalig markiert')).then(function () { render(true); }, function () {});
+    }
+    if (a === 'horse-delete' && confirm('Dieses Pferd entfernen?')) save(M.deleteHorse(t.getAttribute('data-id')), null, 'Entfernt').then(function () { location.hash = '#stall'; }, function () {});
     if (a === 'unassign') save(M.unassign(t.getAttribute('data-id')), null, 'Einsatz entfernt').then(function () { render(true); }, function () {});
     if (a === 'member-active') save(M.updateMember(t.getAttribute('data-id'), { active: t.getAttribute('data-value') === '1' }), null, t.getAttribute('data-value') === '1' ? 'Wieder aktiv' : 'Deaktiviert').then(function () { render(true); }, function () {});
     if (a === 'member-delete' && confirm('Diese Person aus dem Team entfernen?')) save(M.deleteMember(t.getAttribute('data-id')), null, 'Entfernt').then(function () { location.hash = '#team'; }, function () {});
@@ -931,6 +1030,7 @@
   app.addEventListener('change', function (e) {
     if (e.target.name === 'kind' && e.target.closest('[data-form="booking-new"]')) { newKind = e.target.value; render(true); }
     if (e.target.hasAttribute('data-task-person')) { taskPerson = e.target.value; render(true); }
+    if (e.target.name === 'hkind' && e.target.closest('[data-form="horse-new"]')) { newHorseKind = e.target.value; render(true); }
   });
 
   app.addEventListener('input', function (e) {
@@ -959,6 +1059,24 @@
       if (!v.text.trim()) return;
       save(M.addNote(bookingId(), v.text), form, 'Notiz gespeichert').then(function () { render(true); }, function () {});
     }
+    if (f === 'places') save(M.setStablePlaces(v.places), form, 'Plätze gespeichert').then(function () { render(true); }, function () {});
+    if (f === 'horse-new') {
+      var hc = form.getAttribute('data-contact');
+      var hb = { name: v.name, kind: v.hkind || 'pension', breed: v.breed || '', bornYear: v.bornYear || '', notes: v.notes || '' };
+      if (hb.kind === 'pension') {
+        if (hc) hb.contactId = hc; else ['salutation', 'firstName', 'lastName', 'email', 'phone'].forEach(function (k) { hb[k] = v[k] || ''; });
+        hb.box = v.box || ''; hb.from = v.from || ''; hb.monthly = v.monthly || '';
+      }
+      var go = function (force) {
+        if (force) hb.force = true;
+        return save(M.createHorse(hb), form, 'Pferd erfasst').then(function (r) { location.hash = r && r.id ? '#pferd/' + r.id : '#stall'; }, function (err) {
+          if (!force && /Trotzdem erfassen/.test(err.userMessage || '') && confirm(err.userMessage)) go(true);
+        });
+      };
+      go(false);
+    }
+    if (f === 'horse-edit') save(M.updateHorse(form.getAttribute('data-id'), { name: v.name, breed: v.breed, bornYear: v.bornYear, notes: v.notes }), form, 'Gespeichert').then(function () { render(true); }, function () {});
+    if (f === 'boarding') save(M.updateHorse(form.getAttribute('data-id'), { box: v.box, monthly: v.monthly, from: v.from, to: v.to }), form, 'Pension gespeichert').then(function () { render(true); }, function () {});
     if (f === 'member-new') {
       save(M.createMember({ name: v.name, role: v.role, phone: v.phone, email: v.email, notes: v.notes }), form, 'Person gespeichert').then(function (r) { location.hash = r && r.id ? '#person/' + r.id : '#team'; }, function () {});
     }
@@ -1001,11 +1119,11 @@
     if (f === 'task') {
       var tid = form.getAttribute('data-id'), ctx = form.getAttribute('data-ctx');
       var body2 = { title: v.title, type: v.type || 'aufgabe', due: v.due, time: v.time || '', assigneeId: v.assigneeId || '', notes: v.notes || '' };
-      if (!tid && ctx) { if (/^b_/.test(ctx)) body2.bookingId = ctx; else if (/^c_/.test(ctx)) body2.contactId = ctx; else body2.offerId = ctx; }
+      if (!tid && ctx) { if (/^b_/.test(ctx)) body2.bookingId = ctx; else if (/^c_/.test(ctx)) body2.contactId = ctx; else if (/^h_/.test(ctx)) body2.horseId = ctx; else body2.offerId = ctx; }
       if (!v.title.trim()) { var eb = form.querySelector('[data-error]'); eb.textContent = 'Was ist zu tun? Bitte gib einen Titel ein.'; eb.hidden = false; return; }
       save(tid ? M.updateTask(tid, body2) : M.createTask(body2), form, tid ? 'Aufgabe gespeichert' : 'Aufgabe erstellt').then(function () {
         newTaskType = 'aufgabe';
-        location.hash = /^b_/.test(ctx) ? '#anfrage/' + ctx : /^c_/.test(ctx) ? '#kontakt/' + ctx : ctx ? '#camp/' + ctx : (form.getAttribute('data-back') || '#aufgaben');
+        location.hash = /^b_/.test(ctx) ? '#anfrage/' + ctx : /^c_/.test(ctx) ? '#kontakt/' + ctx : /^h_/.test(ctx) ? '#pferd/' + ctx : ctx ? '#camp/' + ctx : (form.getAttribute('data-back') || '#aufgaben');
       }, function () {});
     }
     if (f === 'invite') {
