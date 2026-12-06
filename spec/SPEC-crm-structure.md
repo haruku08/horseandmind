@@ -67,7 +67,7 @@ Navigation: **phone** bottom bar = Heute · Buchungen · Aufgaben · Kontakte ·
 
 Status pipeline stays (Neu → Kontaktiert → Gebucht → Bezahlt → Abgeschlossen, + Abgesagt); each status change can suggest a to-do (e.g. «Kontaktiert» → «Nachfassen in 3 Tagen»), never automatic without a click.
 
-## UI fixes from the review (do first, independent of the rest)
+## UI fixes from the review (do first, independent of the rest) – done 6 Dec 2026
 
 1. **Horizontal scroll at 320 px** on every view – the phone top bar (logo + Demo + Zurücksetzen + Website) is wider than the screen → phone top bar = logo + «Mehr»/menu only.
 2. **Touch targets under 44 px:** back link «‹ Anfragen» (28 px), logo link, one 18 px link → larger hit areas.
@@ -84,7 +84,7 @@ Status pipeline stays (Neu → Kontaktiert → Gebucht → Bezahlt → Abgeschlo
 
 ## Phasing (proposal)
 
-1. **UI fixes 1–4** (small, now).
+1. **UI fixes 1–4** – done 6 Dec 2026 (no horizontal scroll at 320–1440 px; phone top bar = icon buttons 44 px with labels for screen readers; back link + status buttons 44 px; status = one scrollable row on phones, chosen status kept in view; skip link; empty states with a next step; loading skeleton).
 2. **Navigation + Heute + Aufgaben** (to-dos with due dates on contacts/bookings/camps; assignee) – the biggest win from Zoho's «Aktivitäten».
 3. **Buchungen v2**: amount + paid, salutation, timeline per contact.
 4. **Team** (members, roles, assignments; logins stay as today).

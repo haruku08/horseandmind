@@ -102,6 +102,12 @@
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
   }
 
+  /** Empty state with a next step (never a blank screen). */
+  function empty(title, text, action) {
+    return '<div class="empty" role="status"><strong>' + esc(title) + '</strong><p>' + esc(text) + '</p>' +
+      (action ? '<a class="btn btn--sm" href="' + action[0] + '">' + esc(action[1]) + '</a>' : '') + '</div>';
+  }
+
   function header(title, opts) {
     opts = opts || {};
     return '<header class="v-head">' +
@@ -133,7 +139,8 @@
     return header('Anfragen', { action: '<a class="btn btn--sm" href="#neu">' + icon('plus') + 'Buchung</a>' }) +
       '<div class="chips" role="group" aria-label="Filter">' + chips + '</div>' +
       (list.length ? '<div class="list list--table"><div class="list-head" aria-hidden="true"><span>Name</span><span>Anfrage</span><span>Eingang</span><span>Status</span></div>' + list.map(function (b) { return row(b); }).join('') + '</div>'
-        : '<p class="a-empty-line">Keine Anfragen in dieser Ansicht.</p>');
+        : all.length ? '<p class="a-empty-line">Keine Anfragen in dieser Ansicht.</p>'
+        : empty('Noch keine Anfragen', 'Anmeldungen aus den Formularen der Website erscheinen hier. Buchungen per Telefon oder WhatsApp kannst du von Hand erfassen.', ['#neu', 'Buchung erfassen']));
   }
 
   function viewBooking(id) {
@@ -221,7 +228,7 @@
     var appts = M.data().bookings.filter(function (b) { return b.kind === 'appointment' && b.status !== 'abgesagt'; });
     var upcoming = appts.filter(function (b) { return b.start.slice(0, 10) >= today; }).sort(function (a, b) { return a.start.localeCompare(b.start); });
     var html = header('Termine', { action: '<a class="btn btn--ghost btn--sm" href="#verfuegbarkeit">' + icon('clock') + 'Verfügbarkeit</a>' });
-    if (!upcoming.length) return html + '<p class="a-empty-line">Keine kommenden Termine.</p>';
+    if (!upcoming.length) return html + empty('Keine kommenden Termine', 'Online buchbar ist ein Termin nur zu den Zeiten, die unter «Verfügbarkeit» eingetragen sind.', ['#verfuegbarkeit', 'Verfügbarkeit festlegen']);
     var byDay = {};
     upcoming.forEach(function (b) { (byDay[b.start.slice(0, 10)] = byDay[b.start.slice(0, 10)] || []).push(b); });
     Object.keys(byDay).forEach(function (day) {
@@ -323,7 +330,8 @@
     return html;
   }
   function contactRows(list) {
-    if (!list.length) return '<p class="a-empty-line">Keine Kontakte gefunden.</p>';
+    if (!list.length) return M.data().contacts.length ? '<p class="a-empty-line">Keine Kontakte gefunden.</p>'
+      : empty('Noch keine Kontakte', 'Kontakte entstehen mit jeder Anmeldung – oder wenn du eine Buchung von Hand erfasst.', ['#neu', 'Buchung erfassen']);
     return list.map(function (c) {
       var kids = M.childrenOf(c.id).map(function (k) { return k.name; });
       var n = M.bookingsOf(c.id).length;
@@ -477,6 +485,8 @@
     var h1 = app.querySelector('h1');
     document.title = (h1 ? h1.textContent + ' | ' : '') + 'CRM Horse & Mind';
     if (!keepFocus && hash !== current && h1) { h1.focus({ preventScroll: true }); window.scrollTo(0, 0); }
+    var steps = app.querySelector('.steps'), on = steps && steps.querySelector('[aria-pressed="true"]');
+    if (on && steps.scrollWidth > steps.clientWidth) steps.scrollLeft = on.offsetLeft - (steps.clientWidth - on.offsetWidth) / 2;
     current = hash;
   }
   window.addEventListener('hashchange', function () { if (ready) render(); });
@@ -642,6 +652,14 @@
         var s = app.querySelector('[data-saved]'); if (s) s.hidden = false;
       }, function () {});
     }
+  });
+
+  var skip = document.querySelector('[data-skip]');
+  if (skip) skip.addEventListener('click', function (e) {
+    e.preventDefault();
+    var h = app.querySelector('h1') || app;
+    if (!h.hasAttribute('tabindex')) h.setAttribute('tabindex', '-1');
+    h.focus();
   });
 
   /* ---------- start ---------- */
