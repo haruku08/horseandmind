@@ -54,6 +54,10 @@ final class App
         $r->add('DELETE', '/admin/contacts/{id}', fn (Request $q, array $p) => $records->deleteContact($q, $p['id']));
         $r->add('PATCH', '/admin/children/{id}', fn (Request $q, array $p) => $records->updateChild($q, $p['id']));
         $r->add('POST', '/admin/bookings', fn (Request $q) => $records->createBooking($q));
+        $inv = new Invitations($this);
+        $r->add('POST', '/admin/invitations', fn (Request $q) => $inv->invite($q));
+        $r->add('POST', '/admin/invitations/{id}/resend', fn (Request $q, array $p) => $inv->resend($q, $p['id']));
+        $r->add('DELETE', '/admin/invitations/{id}', fn (Request $q, array $p) => $inv->revoke($q, $p['id']));
         $tasks = new Tasks($this);
         $r->add('POST', '/admin/tasks', fn (Request $q) => $tasks->create($q));
         $r->add('PATCH', '/admin/tasks/{id}', fn (Request $q, array $p) => $tasks->update($q, $p['id']));
@@ -62,6 +66,7 @@ final class App
         $r->add('POST', '/_deploy', fn (Request $q) => (new Deploy($this))->run($q));
         $r->add('POST', '/_mailtest', fn (Request $q) => (new Deploy($this))->mailTest($q));
         $r->add('POST', '/_setup/admin', fn (Request $q) => (new Setup($this))->admin($q));
+        $r->add('POST', '/_setup/invite', fn (Request $q) => (new Setup($this))->invite($q));
         $r->add('POST', '/_setup/confirm', fn (Request $q) => (new Setup($this))->confirm($q));
         return $this->router = $r;
     }

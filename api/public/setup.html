@@ -21,6 +21,7 @@
   input:focus-visible, button:focus-visible, a:focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
   button { font:inherit; font-weight:600; min-height:44px; padding:10px 20px; border-radius:999px; border:0; background:var(--accent); color:#fff; cursor:pointer; margin-top:18px; }
   button:hover { background:var(--accent-dark); }
+  a.btn { display:inline-flex; align-items:center; min-height:44px; padding:10px 20px; border-radius:999px; background:var(--accent); color:#fff; font-weight:600; text-decoration:none; margin-top:18px; }
   button.secondary { background:transparent; color:var(--accent); border:1px solid var(--accent); }
   button[disabled] { opacity:.6; cursor:wait; }
   .msg { border-radius:9px; padding:10px 12px; margin-top:14px; }
@@ -38,17 +39,23 @@
 </head>
 <body>
 <main>
-  <h1>Admin-Konto einrichten</h1>
-  <p class="sub">Einmalige Einrichtung für das Horse &amp; Mind CRM. Jede Person richtet ihr eigenes Konto ein.</p>
+  <h1 id="title">Admin-Konto einrichten</h1>
+  <p class="sub" id="sub">Einmalige Einrichtung für das Horse &amp; Mind CRM. Jede Person richtet ihr eigenes Konto ein.</p>
+  <div class="msg err" role="alert" id="inviteError" hidden></div>
 
   <form id="step1" class="card" novalidate>
     <h2>1. Konto</h2>
-    <label for="setupCode">Einrichtungscode <span class="hint">– aus config.php</span></label>
-    <input id="setupCode" name="setupCode" type="password" autocomplete="off" required>
+    <div id="codeField">
+      <label for="setupCode">Einrichtungscode <span class="hint">– aus config.php</span></label>
+      <input id="setupCode" name="setupCode" type="password" autocomplete="off" required>
+    </div>
     <label for="name">Dein Name</label>
     <input id="name" name="name" autocomplete="name" required maxlength="100">
-    <label for="email">Deine E-Mail-Adresse <span class="hint">– damit meldest du dich später an</span></label>
-    <input id="email" name="email" type="email" autocomplete="username" required>
+    <div id="emailField">
+      <label for="email">Deine E-Mail-Adresse <span class="hint">– damit meldest du dich später an</span></label>
+      <input id="email" name="email" type="email" autocomplete="username" required>
+    </div>
+    <p id="emailFixed" hidden>Deine Anmeldung: <strong id="emailShown"></strong></p>
     <label for="password">Passwort <span class="hint">– mindestens 12 Zeichen</span></label>
     <input id="password" name="password" type="password" autocomplete="new-password" required minlength="12">
     <label for="password2">Passwort wiederholen</label>
@@ -85,8 +92,10 @@
   <section id="done" class="card" hidden>
     <h2>Fertig</h2>
     <div class="msg ok" role="status" id="doneMsg"></div>
-    <p>Dein Konto ist eingerichtet. Wenn alle Personen fertig sind: in <code>config.php</code> die Zeile <code>setup_code</code> löschen – dann ist diese Seite abgeschaltet.</p>
+    <p id="doneCode">Dein Konto ist eingerichtet. Wenn alle Personen fertig sind: in <code>config.php</code> die Zeile <code>setup_code</code> löschen – dann ist diese Seite abgeschaltet.</p>
+    <p id="doneInvite" hidden>Dein Konto ist eingerichtet. Ab jetzt meldest du dich mit E-Mail, Passwort und dem Code aus der App an.</p>
     <button type="button" id="next">Nächste Person einrichten</button>
+    <a class="btn" id="toCrm" href="/admin/" hidden>Zum CRM</a>
   </section>
 </main>
 <script src="qrcode.js"></script>

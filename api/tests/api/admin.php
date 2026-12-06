@@ -33,7 +33,7 @@ test('writes without the CSRF header are refused', function () {
 test('GET /admin/data has the shape the CRM reads', function () {
     [$app, $cookies] = admin_ready();
     $d = admin_call($app, $cookies, 'GET', '/admin/data')->body;
-    same(['contacts', 'children', 'bookings', 'notes', 'offers', 'campSeats', 'availability', 'mails', 'tasks', 'team', 'users'], array_keys($d));
+    same(['contacts', 'children', 'bookings', 'notes', 'offers', 'campSeats', 'availability', 'mails', 'tasks', 'team', 'invitations', 'users'], array_keys($d));
     $c = $d['contacts'][0];
     same(['id', 'firstName', 'lastName', 'email', 'phone', 'street', 'zip', 'city', 'source', 'createdAt'], array_keys($c));
     check((bool) preg_match('/^c_\d+$/', $c['id']) && (bool) preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/', $c['createdAt']));

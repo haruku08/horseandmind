@@ -207,6 +207,10 @@ Spec: [`spec/SPEC-notifications.md`](../spec/SPEC-notifications.md), texts + pre
 
 **Done 6 Dec 2026:** `mail` block in `config.php`, live test with `/_mailtest` to Kim's horseandmind.ch address, Kim's Gmail and Manuela's address – «it all worked» (owner). Cron jobs checked 6 Dec 2026: `17 3 * * *` backup.php and `*/10 * * * *` send-mail.php (the every-minute backup test job had been left running since 5 Dec – fixed; extra test backups to delete by hand).
 
+## 13. Inviting people (6 Dec 2026)
+
+CRM → Konto & Zugänge → «Person einladen» (name + e-mail). The person gets an e-mail «Einladung ins Horse & Mind CRM» with a personal link (`/api/setup.html#invite=…`, valid 7 days, one person, single use; only a hash of the token is stored; the token is in the URL fragment, so it never reaches server logs). They choose their password and connect the authenticator app themselves – **no `setup_code` needed any more**. Open invitations: «Neu senden» (new link, old one stops working) or «Zurückziehen». If the mail can't be sent, the CRM shows the link once to pass on by hand. The `setup_code` in `config.php` still works as a fallback but can stay commented out.
+
 ## Open steps
 
 - [x] Fix the first-deploy error, re-run the workflow, `/api/offers` returns `{"offers": …}` (5 Dec 2026)

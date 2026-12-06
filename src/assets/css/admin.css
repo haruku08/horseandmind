@@ -350,6 +350,15 @@ textarea { resize: vertical; width: 100%; }
 .row-icon { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 9px; background: var(--accent-soft); color: var(--accent); flex: none; }
 .group .a-muted { font-weight: 600; }
 
+/* Konto → Zugänge */
+.people { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.people li { display: flex; align-items: center; justify-content: space-between; gap: var(--s2) var(--s3); flex-wrap: wrap; padding: var(--s3) 0; border-top: 1px solid var(--line); }
+.people li:first-child { border-top: 0; }
+.people li > span:first-child { display: flex; flex-direction: column; min-width: 0; }
+.people .btn-text { min-height: 44px; }
+.invite-link { background: var(--page); border: 1px solid var(--line); border-radius: var(--r); padding: var(--s3); display: flex; flex-direction: column; gap: var(--s2); }
+.invite-link .key { font: 13px/1.5 ui-monospace, Menlo, monospace; word-break: break-all; }
+
 /* ---------- forms (crm-admin, Dec 2026) ---------- */
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3) var(--s4); }
 .form-grid > h2, .form-grid > .form-end, .form-grid > .form-error, .field--wide { grid-column: 1 / -1; }

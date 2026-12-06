@@ -455,7 +455,23 @@
     var me = (M.me && M.me()) || {};
     var u = me.user || {};
     var others = M.users().filter(function (x) { return x.id !== u.id; });
-    var html = header('Konto', { sub: esc(u.name || '') + ' · ' + esc(u.email || '') + (me.recoveryCodesLeft != null ? ' · ' + me.recoveryCodesLeft + ' Wiederherstellungscodes übrig' : '') });
+    var html = header('Konto & Zugänge', { sub: esc(u.name || '') + ' · ' + esc(u.email || '') + (me.recoveryCodesLeft != null ? ' · ' + me.recoveryCodesLeft + ' Wiederherstellungscodes übrig' : '') });
+    // Zugänge: who can log in, open invitations, invite someone
+    var invites = M.invitations ? M.invitations() : [];
+    html += '<section class="card"><h2>Zugänge</h2><ul class="people">' + M.users().map(function (x) {
+      return '<li><span><strong>' + esc(x.name) + (x.id === u.id ? ' <span class="a-muted">(du)</span>' : '') + '</strong><span class="a-muted">' + esc(x.email) + '</span></span>' +
+        '<span class="a-muted">' + (x.has2fa ? 'Zwei-Faktor aktiv' : '<span class="pill pill--kontaktiert">Zwei-Faktor fehlt</span>') + (x.lastLoginAt ? ' · zuletzt ' + esc(fmtAgo(x.lastLoginAt)) : '') + '</span></li>';
+    }).join('') + invites.map(function (i) {
+      return '<li><span><strong>' + esc(i.name) + '</strong><span class="a-muted">' + esc(i.email) + '</span></span>' +
+        '<span>' + (i.expired ? '<span class="pill pill--abgesagt">Einladung abgelaufen</span>' : '<span class="pill pill--kontaktiert">Eingeladen · bis ' + esc(fmtDay(i.expiresAt.slice(0, 10))) + '</span>') +
+        ' <button type="button" class="btn-text" data-action="invite-resend" data-id="' + esc(i.id) + '">Neu senden</button>' +
+        ' <button type="button" class="btn-text btn-text--danger" data-action="invite-revoke" data-id="' + esc(i.id) + '">Zurückziehen</button></span></li>';
+    }).join('') + '</ul>' +
+      '<form class="form-grid" data-form="invite" novalidate><h2 class="field--wide">Person einladen</h2>' +
+      '<p class="field--wide a-muted">Die Person bekommt eine E-Mail mit einem persönlichen Link (7 Tage gültig) und richtet damit Passwort und Zwei-Faktor-Anmeldung selbst ein.</p>' +
+      field('inviteName', 'Name', '', { required: true, autocomplete: 'off' }) + field('inviteEmail', 'E-Mail', '', { type: 'email', inputmode: 'email', required: true }) +
+      formError() + '<div class="form-end"><button class="btn" type="submit">' + icon('mail') + 'Einladen</button></div>' +
+      '<div class="invite-link field--wide" data-invite-link hidden></div></form></section>';
     html += '<form class="card form-grid" data-form="password" novalidate><h2>Passwort ändern</h2>' +
       field('password', 'Aktuelles Passwort', '', { type: 'password', autocomplete: 'current-password', required: true }) +
       field('code', 'Code aus der App', '', { inputmode: 'numeric', autocomplete: 'one-time-code', required: true }) +
@@ -470,6 +486,15 @@
     });
     html += '<p><button type="button" class="btn btn--ghost" data-action="logout">' + icon('logout') + 'Abmelden</button></p>';
     return html;
+  }
+
+  /** When the invitation mail could not be sent: show the link once, to pass on by hand. */
+  function showInviteLink(form, r, email) {
+    var box = form.querySelector('[data-invite-link]');
+    if (r && r.sent) { say('Einladung an ' + email + ' gesendet'); return; }
+    box.innerHTML = '<p><strong>Die E-Mail konnte nicht gesendet werden.</strong> Schick diesen Link selbst an ' + esc(email) + ' – er gilt einmal und 7 Tage:</p>' +
+      '<p class="key">' + esc(r.link) + '</p><button type="button" class="btn btn--ghost btn--sm" data-action="copy-link">Link kopieren</button>';
+    box.hidden = false;
   }
 
 
@@ -713,6 +738,15 @@
       save(M.createTask({ title: 'Nachfassen: ' + fullName(M.contact(bk.contactId)), type: 'anruf', due: due3.toISOString().slice(0, 10), bookingId: bk.id, assigneeId: myTeamId() }),
         null, 'Aufgabe in 3 Tagen erstellt').then(function () { render(true); }, function () {});
     }
+    if (a === 'invite-resend') save(M.resendInvite(t.getAttribute('data-id')), null).then(function (r) {
+      render(true);
+      if (r && r.sent) say('Einladung neu gesendet'); else if (r && r.link) { var f2 = app.querySelector('[data-form="invite"]'); showInviteLink(f2, r, 'die Person'); }
+    }, function () {});
+    if (a === 'invite-revoke' && confirm('Diese Einladung zurückziehen? Der Link funktioniert dann nicht mehr.')) save(M.revokeInvite(t.getAttribute('data-id')), null, 'Einladung zurückgezogen').then(function () { render(true); }, function () {});
+    if (a === 'copy-link') {
+      var key = t.parentNode.querySelector('.key');
+      if (navigator.clipboard && key) navigator.clipboard.writeText(key.textContent).then(function () { t.textContent = 'Kopiert ✓'; }, function () {});
+    }
     if (a === 'resend') save(M.resendMail(t.getAttribute('data-id')), null, 'E-Mail erneut gesendet').then(function () { render(true); }, function () {});
     if (a === 'logout') { M.logout().then(function () { ready = false; showLogin('Du bist abgemeldet.'); }); }
     if (a === 'range-add') {
@@ -817,6 +851,15 @@
       save(tid ? M.updateTask(tid, body2) : M.createTask(body2), form, tid ? 'Aufgabe gespeichert' : 'Aufgabe erstellt').then(function () {
         newTaskType = 'aufgabe';
         location.hash = /^b_/.test(ctx) ? '#anfrage/' + ctx : /^c_/.test(ctx) ? '#kontakt/' + ctx : ctx ? '#camp/' + ctx : '#aufgaben';
+      }, function () {});
+    }
+    if (f === 'invite') {
+      var em = (v.inviteEmail || '').trim();
+      save(M.invite((v.inviteName || '').trim(), em), form).then(function (r) {
+        render(true);
+        var f3 = app.querySelector('[data-form="invite"]');
+        if (r && !r.sent) { f3.elements.inviteName.value = v.inviteName; f3.elements.inviteEmail.value = em; }
+        showInviteLink(f3, r, em);
       }, function () {});
     }
     if (f === 'password') {

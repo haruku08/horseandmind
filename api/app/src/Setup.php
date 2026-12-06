@@ -25,8 +25,8 @@ final class Setup
 
     public function admin(Request $req): Response
     {
-        $this->guard($req);
-        $email = mb_strtolower(trim((string) ($req->body['email'] ?? '')));
+        $inv = $this->guard($req);
+        $email = $inv ? $inv['email'] : mb_strtolower(trim((string) ($req->body['email'] ?? '')));
         $name = trim((string) ($req->body['name'] ?? ''));
         $password = (string) ($req->body['password'] ?? '');
         if (!filter_var($email, FILTER_VALIDATE_EMAIL) || mb_strlen($email) > 254) {
@@ -42,7 +42,7 @@ final class Setup
 
         $users = $this->users();
         $db = $this->app->db();
-        return $db->transaction(function () use ($users, $db, $email, $name, $password) {
+        return $db->transaction(function () use ($users, $db, $email, $name, $password, $inv) {
             $existing = $users->byEmail($email);
             if ($existing) {
                 // Only a never-confirmed account may fetch a new key, and only with its own password.
@@ -53,23 +53,27 @@ final class Setup
                 $action = 'user.setup_rekey';
             } else {
                 $max = (int) ($this->app->config['setup_max_admins'] ?? 2);
-                if ((int) $db->value('SELECT COUNT(*) FROM users') >= $max) {
+                // An invitation from an admin is the permission; the cap only limits the setup code.
+                if (!$inv && (int) $db->value('SELECT COUNT(*) FROM users') >= $max) {
                     throw new HttpError(403, 'Die Einrichtung ist abgeschlossen – es gibt bereits alle Konten.');
                 }
                 $id = $users->create($email, $name, $password);
                 $action = 'user.create';
             }
             $enrol = $users->enrol($id);
-            (new Audit($db))->log(null, $action, 'user', (string) $id, null, ['email' => $email, 'via' => 'setup']);
+            if ($inv) {
+                $db->update('invitations', (int) $inv['id'], ['accepted_at' => $inv['accepted_at'] ?? Db::now(), 'user_id' => $id]);
+            }
+            (new Audit($db))->log(null, $action, 'user', (string) $id, null, ['email' => $email, 'via' => $inv ? 'invitation' : 'setup']);
             return new Response(201, ['secret' => $enrol['secret'], 'uri' => $enrol['uri'], 'recoveryCodes' => $enrol['codes']]);
         });
     }
 
     public function confirm(Request $req): Response
     {
-        $this->guard($req);
+        $inv = $this->guard($req);
         $users = $this->users();
-        $user = $users->byEmail((string) ($req->body['email'] ?? ''));
+        $user = $users->byEmail($inv ? $inv['email'] : (string) ($req->body['email'] ?? ''));
         $code = preg_replace('/\s+/', '', (string) ($req->body['code'] ?? ''));
         if (!$user || !password_verify((string) ($req->body['password'] ?? ''), (string) $user['password_hash'])) {
             throw new HttpError(400, 'E-Mail oder Passwort stimmen nicht.');
@@ -82,9 +86,36 @@ final class Setup
         return new Response(200, ['message' => 'Alles bereit: Die Zwei-Faktor-Anmeldung funktioniert.']);
     }
 
-    /** Setup mode on + right code, else it looks like an unknown route. Counts every attempt. */
-    private function guard(Request $req): void
+    /** POST /_setup/invite {inviteToken} → who is invited (so the page can greet them). */
+    public function invite(Request $req): array
     {
+        $inv = $this->guard($req) ?? throw new HttpError(404, 'Unbekannte Anfrage.');
+        return ['email' => $inv['email'], 'name' => $inv['name']];
+    }
+
+    /** How long after accepting the same link may still finish the setup (QR scan, test code). */
+    public const AFTER_ACCEPT = 3600;
+
+    /**
+     * Either a valid invitation link (returns the invitation) or setup mode with the right code (returns null).
+     * Anything else looks like an unknown route. Counts every attempt.
+     */
+    private function guard(Request $req): ?array
+    {
+        $token = (string) ($req->body['inviteToken'] ?? '');
+        if ($token !== '') {
+            $ip = hash('sha256', ($this->app->config['ip_salt'] ?? 'hm') . '|' . $req->ip);
+            (new RateLimit($this->app->db()))->hit("setup:$ip", self::ATTEMPTS, self::WINDOW);
+            $inv = $this->app->db()->one('SELECT * FROM invitations WHERE token_hash = ? AND revoked_at IS NULL', [hash('sha256', $token)]);
+            $now = Db::now();
+            $valid = $inv && ($inv['accepted_at'] === null
+                ? $inv['expires_at'] > $now
+                : $inv['accepted_at'] > gmdate('Y-m-d\TH:i:s\Z', time() - self::AFTER_ACCEPT));
+            if (!$valid) {
+                throw new HttpError(410, 'Dieser Einladungslink ist abgelaufen oder wurde schon benutzt. Bitte lass dir eine neue Einladung schicken.');
+            }
+            return $inv;
+        }
         $code = (string) ($this->app->config['setup_code'] ?? '');
         if (strlen($code) < self::MIN_CODE) {
             throw new HttpError(404, 'Unbekannte Anfrage.');
@@ -94,6 +125,7 @@ final class Setup
         if (!hash_equals($code, (string) ($req->body['setupCode'] ?? ''))) {
             throw new HttpError(404, 'Unbekannte Anfrage.');
         }
+        return null;
     }
 
     private function users(): Users

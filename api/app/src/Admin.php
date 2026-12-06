@@ -77,6 +77,7 @@ final class Admin
                 'id' => 'tm_' . $m['id'], 'name' => $m['name'], 'role' => $m['role'], 'email' => $m['email'], 'phone' => $m['phone'],
                 'active' => (bool) $m['active'], 'userId' => $m['user_id'] === null ? null : 'u_' . $m['user_id'],
             ], $db->all('SELECT * FROM team_members ORDER BY active DESC, name')),
+            'invitations' => Invitations::pending($db, fn ($t) => $this->local($t)),
             'users' => array_map(fn ($u) => [
                 'id' => 'u_' . $u['id'], 'name' => $u['name'], 'email' => $u['email'], 'has2fa' => $u['totp_secret'] !== null,
                 'lastLoginAt' => $u['last_login_at'] === null ? null : $this->local($u['last_login_at']),

@@ -100,6 +100,10 @@
     logout: function () { return api('POST', '/auth/logout', {}).catch(function () {}).then(function () { me = null; snap = null; }); },
     me: function () { return me; },
     users: function () { return (snap && snap.users) || []; },
+    invitations: function () { return (snap && snap.invitations) || []; },
+    invite: function (name, email) { return write('POST', '/admin/invitations', { name: name, email: email }); },
+    resendInvite: function (id) { return write('POST', '/admin/invitations/' + encodeURIComponent(id) + '/resend', {}); },
+    revokeInvite: function (id) { return write('DELETE', '/admin/invitations/' + encodeURIComponent(id), {}); },
     changePassword: function (password, code, newPassword) { return api('POST', '/admin/password', { password: password, code: code, newPassword: newPassword }); },
     reset2fa: function (userId, password, code) { return write('POST', '/admin/users/' + encodeURIComponent(userId) + '/reset-2fa', { password: password, code: code }); },
 
