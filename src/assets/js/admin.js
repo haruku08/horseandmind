@@ -33,6 +33,9 @@
     horse: '<path d="M3 21V10l9-6 9 6v11"/><path d="M9 21v-7h6v7"/>',
     tent: '<path d="M3.5 21 14 3M20.5 21 10 3M15.5 21 12 15l-3.5 6M2 21h20"/>',
     home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/>',
+    grip: '<circle cx="9" cy="6" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="18" r="1"/>',
+    up: '<path d="m6 15 6-6 6 6"/>',
+    down: '<path d="m6 9 6 6 6-6"/>',
     columns: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/>'
   };
   function icon(name) { return '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + ICON[name] + '</svg>'; }
@@ -372,6 +375,19 @@
   var contactSort = stored('hm-crm-contact-sort', { key: 'name', dir: 'asc' });
   if (!CONTACT_COLS.some(function (c) { return c[0] === contactSort.key; })) contactSort = { key: 'name', dir: 'asc' };
   function colOn(key) { return key === 'name' || contactCols.indexOf(key) !== -1; }
+  var contactOrder = stored('hm-crm-contact-order', []);
+  /** All columns in the user's order (new or unknown keys fall back to the default position). */
+  function orderedCols() {
+    var keys = contactOrder.filter(function (k) { return CONTACT_COLS.some(function (c) { return c[0] === k; }); });
+    CONTACT_COLS.forEach(function (c, i) { if (keys.indexOf(c[0]) === -1) keys.splice(Math.min(i, keys.length), 0, c[0]); });
+    return keys.map(function (k) { return CONTACT_COLS.filter(function (c) { return c[0] === k; })[0]; });
+  }
+  function moveCol(key, toIndex) {
+    var keys = orderedCols().map(function (c) { return c[0]; }), from = keys.indexOf(key);
+    if (from === -1 || toIndex === from) return;
+    keys.splice(from, 1); keys.splice(Math.max(0, Math.min(toIndex, keys.length)), 0, key);
+    contactOrder = keys; store('hm-crm-contact-order', keys);
+  }
 
   function addressOf(c) { return [c.street, [c.zip, c.city].filter(Boolean).join(' ')].filter(Boolean).join(', '); }
 
@@ -442,12 +458,12 @@
     var all = M.data().contacts.length;
     if (!all) return empty('Noch keine Kontakte', 'Kontakte entstehen mit jeder Anmeldung – oder wenn du eine Buchung von Hand erfasst.', ['#neu', 'Buchung erfassen']);
     var list = sortRecords(contactRecords());
-    var cols = CONTACT_COLS.filter(function (c) { return colOn(c[0]); });
+    var cols = orderedCols().filter(function (c) { return colOn(c[0]); });
     var count = '<p class="a-muted c-count" role="status">' + (list.length === all ? all + (all === 1 ? ' Kontakt' : ' Kontakte') : list.length + ' von ' + all + ' Kontakten') + '</p>';
     if (!list.length) return count + '<p class="a-empty-line">Keine Kontakte gefunden.</p>';
     var head = cols.map(function (c) {
       var on = contactSort.key === c[0];
-      return '<th scope="col" class="c-h-' + c[0] + '"' + (on ? ' aria-sort="' + (contactSort.dir === 'asc' ? 'ascending' : 'descending') + '"' : '') + '>' +
+      return '<th scope="col" class="c-h-' + c[0] + '" data-col="' + c[0] + '" title="Ziehen zum Verschieben"' + (on ? ' aria-sort="' + (contactSort.dir === 'asc' ? 'ascending' : 'descending') + '"' : '') + '>' +
         '<button type="button" class="sort" data-action="contact-sort" data-key="' + c[0] + '">' + esc(c[1]) +
         '<svg class="i sort-i" viewBox="0 0 24 24" aria-hidden="true">' + (on ? (contactSort.dir === 'asc' ? '<path d="m6 15 6-6 6 6"/>' : '<path d="m6 9 6 6 6-6"/>') : '<path d="m8 9 4-4 4 4M8 15l4 4 4-4"/>') + '</svg></button></th>';
     }).join('');
@@ -465,13 +481,22 @@
       '<div class="field c-sort-phone"><label class="sr" for="c-sort">Sortieren</label><select id="c-sort" data-contact-sort>' +
       sorts.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === cur ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select></div>' +
       '<details class="col-menu"><summary class="btn btn--ghost btn--sm">' + icon('columns') + 'Spalten</summary>' +
-      '<fieldset class="col-menu-panel"><legend>Spalten anzeigen</legend>' +
-      CONTACT_COLS.map(function (c) {
-        return '<label class="check"><input type="checkbox" data-contact-col="' + c[0] + '"' + (colOn(c[0]) ? ' checked' : '') + (c[0] === 'name' ? ' disabled' : '') + '> ' + esc(c[1]) + '</label>';
-      }).join('') + '<button type="button" class="btn-text" data-action="contact-cols-reset">Standard</button></fieldset></details></div>';
+      '<fieldset class="col-menu-panel"><legend>Spalten anzeigen und ordnen</legend><ol class="col-items" data-col-items>' + colMenuItems() + '</ol>' +
+      '<button type="button" class="btn-text" data-action="contact-cols-reset">Standard</button></fieldset></details></div>';
     html += '<div data-contact-list>' + contactTable() + '</div>';
     return html;
   }
+  function colMenuItems() {
+    var cols = orderedCols(), last = cols.length - 1;
+    return cols.map(function (c, i) {
+      var k = c[0];
+      return '<li class="col-item" data-col="' + k + '"><span class="grip" data-grip title="Ziehen zum Verschieben" aria-hidden="true">' + icon('grip') + '</span>' +
+        '<label class="check"><input type="checkbox" data-contact-col="' + k + '"' + (colOn(k) ? ' checked' : '') + (k === 'name' ? ' disabled' : '') + '> ' + esc(c[1]) + '</label>' +
+        '<button type="button" class="icon-btn icon-btn--sm" data-action="contact-col-move" data-key="' + k + '" data-dir="-1" aria-label="' + esc(c[1]) + ' nach vorne"' + (i === 0 ? ' disabled' : '') + '>' + icon('up') + '</button>' +
+        '<button type="button" class="icon-btn icon-btn--sm" data-action="contact-col-move" data-key="' + k + '" data-dir="1" aria-label="' + esc(c[1]) + ' nach hinten"' + (i === last ? ' disabled' : '') + '>' + icon('down') + '</button></li>';
+    }).join('');
+  }
+  function refreshColMenu() { var ol = app.querySelector('[data-col-items]'); if (ol) ol.innerHTML = colMenuItems(); }
   function refreshContacts(focusKey) {
     var box = app.querySelector('[data-contact-list]');
     if (!box) return;
@@ -1132,9 +1157,62 @@
     current = hash;
   }
   window.addEventListener('hashchange', function () { if (ready) render(); });
+  /* Column drag & drop: table headers (left/right) and the items in «Spalten» (up/down, grip handle).
+     Pointer events, so mouse, pen and touch behave the same; a short move (< 6px) stays a click. */
+  var colDrag = null;
+  app.addEventListener('pointerdown', function (e) {
+    if (e.button !== 0) return;
+    var grip = e.target.closest('[data-grip]');
+    var el = grip ? grip.closest('.col-item') : e.target.closest('.ctable th[data-col]');
+    if (!el || (!grip && e.pointerType === 'touch')) return; // on touch, headers scroll; use the menu
+    if (grip) e.preventDefault();
+    colDrag = { el: el, key: el.getAttribute('data-col'), vertical: !!grip, x: e.clientX, y: e.clientY, active: false, target: null, id: e.pointerId };
+  });
+  document.addEventListener('pointermove', function (e) {
+    var d = colDrag;
+    if (!d || e.pointerId !== d.id) return;
+    var dx = e.clientX - d.x, dy = e.clientY - d.y;
+    if (!d.active) {
+      if (Math.abs(d.vertical ? dy : dx) < 6) return;
+      d.active = true; d.el.classList.add('is-dragging'); document.body.classList.add('is-col-dragging');
+    }
+    e.preventDefault();
+    d.el.style.transform = d.vertical ? 'translateY(' + dy + 'px)' : 'translateX(' + dx + 'px)';
+    // the other items (the dragged one follows the pointer, so it never counts as a target)
+    var sibs = Array.prototype.slice.call(d.el.parentNode.children).filter(function (n) { return n !== d.el && n.hasAttribute('data-col'); });
+    var pos = d.vertical ? e.clientY : e.clientX, target = sibs.length;
+    for (var i = 0; i < sibs.length; i++) {
+      var r = sibs[i].getBoundingClientRect(), mid = d.vertical ? r.top + r.height / 2 : r.left + r.width / 2;
+      if (pos < mid) { target = i; break; }
+    }
+    sibs.forEach(function (n, i) { n.classList.toggle('drop-before', i === target); n.classList.toggle('drop-after', target === sibs.length && i === sibs.length - 1); });
+    d.target = { before: sibs[target] ? sibs[target].getAttribute('data-col') : null, last: sibs.length ? sibs[sibs.length - 1].getAttribute('data-col') : null };
+  }, { passive: false });
+  function endColDrag(e, cancel) {
+    var d = colDrag;
+    if (!d || e.pointerId !== d.id) return;
+    colDrag = null;
+    if (!d.active) return;
+    document.body.classList.remove('is-col-dragging');
+    d.el.classList.remove('is-dragging'); d.el.style.transform = '';
+    d.el.parentNode.querySelectorAll('.drop-before, .drop-after').forEach(function (n) { n.classList.remove('drop-before', 'drop-after'); });
+    // swallow the click that follows a drag (it would sort the column)
+    function stop(ev) { ev.stopPropagation(); ev.preventDefault(); }
+    document.addEventListener('click', stop, { capture: true, once: true });
+    setTimeout(function () { document.removeEventListener('click', stop, { capture: true }); }, 0);
+    if (cancel || !d.target) return;
+    // Visible headers can be a subset of all columns: place it before the column it was dropped on, or after the last one
+    var all = orderedCols().map(function (c) { return c[0]; });
+    var to = d.target.before ? all.indexOf(d.target.before) : all.indexOf(d.target.last) + 1;
+    if (all.indexOf(d.key) < to) to--;
+    moveCol(d.key, to); refreshColMenu(); refreshContacts();
+  }
+  document.addEventListener('pointerup', function (e) { endColDrag(e, false); });
+  document.addEventListener('pointercancel', function (e) { endColDrag(e, true); });
+
   // Column chooser: close on outside click and Escape (focus back to its button)
   document.addEventListener('click', function (e) {
-    app.querySelectorAll('details.col-menu[open]').forEach(function (d) { if (!d.contains(e.target)) d.open = false; });
+    app.querySelectorAll('details.col-menu[open]').forEach(function (d) { if (document.contains(e.target) && !d.contains(e.target)) d.open = false; /* re-rendered menu items are detached, not outside */ });
   });
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape') return;
@@ -1272,9 +1350,17 @@
     }
     if (a === 'contact-cols-reset') {
       contactCols = CONTACT_COLS.filter(function (c) { return c[2]; }).map(function (c) { return c[0]; });
-      store('hm-crm-contact-cols', contactCols);
-      app.querySelectorAll('[data-contact-col]').forEach(function (i) { i.checked = colOn(i.getAttribute('data-contact-col')); });
-      refreshContacts();
+      contactOrder = [];
+      store('hm-crm-contact-cols', contactCols); store('hm-crm-contact-order', contactOrder);
+      refreshColMenu(); refreshContacts();
+    }
+    if (a === 'contact-col-move') {
+      var mk = t.getAttribute('data-key'), md = +t.getAttribute('data-dir');
+      var idx = orderedCols().map(function (c) { return c[0]; }).indexOf(mk);
+      moveCol(mk, idx + md); refreshColMenu(); refreshContacts();
+      var again = app.querySelector('[data-action="contact-col-move"][data-key="' + mk + '"][data-dir="' + md + '"]');
+      if (again && again.disabled) again = app.querySelector('[data-action="contact-col-move"][data-key="' + mk + '"]:not([disabled])');
+      if (again) again.focus();
     }
     if (a === 'contacts-csv') {
       var rows = [['Anrede', 'Vorname', 'Nachname', 'E-Mail', 'Mobile', 'Strasse', 'PLZ', 'Ort', 'Kinder', 'Anfragen', 'Kontakt seit', 'Letzte Aktivität', 'Aktivität']];
