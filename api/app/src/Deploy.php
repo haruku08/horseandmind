@@ -16,10 +16,7 @@ final class Deploy
 
     public function run(Request $req): array
     {
-        $token = (string) ($this->app->config['deploy_token'] ?? '');
-        if (strlen($token) < 32 || !hash_equals($token, $req->header('x-deploy-token'))) {
-            throw new HttpError(404, 'Unbekannte Anfrage.');
-        }
+        $this->guard($req);
         $report = ['checks' => $this->checks()];
         $migrator = new Migrator($this->app->db(), HM_APP . '/migrations');
         $pending = $migrator->pending();
@@ -34,6 +31,48 @@ final class Deploy
         (new Audit($this->app->db()))->log(null, 'deploy', 'system', '', null, ['migrations' => $report['migrations']]);
         $report['ok'] = !in_array(false, $report['checks'], true);
         return $report;
+    }
+
+    /**
+     * POST /_mailtest {to} – sends one example of every mail ([Test] in the subject) to one address,
+     * straight through the mailer (no outbox, no bookings). Same token as /_deploy.
+     */
+    public function mailTest(Request $req): array
+    {
+        $this->guard($req);
+        $to = trim((string) ($req->body['to'] ?? ''));
+        try {
+            Mailer::email($to);
+        } catch (InvalidArgumentException) {
+            throw new HttpError(400, 'to: invalid address');
+        }
+        $mailer = $this->app->mailer() ?? throw new HttpError(409, 'mail not configured in config.php');
+        $from = $this->app->config['mail']['from'];
+        $sent = [];
+        foreach ($this->app->notifications()->samples() as $m) {
+            $customer = $m['kind'] !== 'staff.alert';
+            $mailer->send([
+                'to_email' => $to,
+                'to_name' => '',
+                'reply_to' => $customer ? $from['email'] : '',
+                'subject' => '[Test] ' . $m['subject'],
+                'body_text' => MailLayout::text($m),
+                'body_html' => MailLayout::html($m, $customer ? Notifications::FOOTER : 'Automatischer Hinweis der Website horseandmind.ch'),
+                'attachments' => $m['attachments'] ?? [],
+                'auto' => !$customer,
+            ]);
+            $sent[] = $m['kind'];
+        }
+        (new Audit($this->app->db()))->log(null, 'mail.test', 'system', '', null, ['count' => count($sent)]);
+        return ['sent' => $sent];
+    }
+
+    private function guard(Request $req): void
+    {
+        $token = (string) ($this->app->config['deploy_token'] ?? '');
+        if (strlen($token) < 32 || !hash_equals($token, $req->header('x-deploy-token'))) {
+            throw new HttpError(404, 'Unbekannte Anfrage.');
+        }
     }
 
     /** @return array<string,mixed> */

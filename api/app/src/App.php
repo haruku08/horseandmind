@@ -50,6 +50,7 @@ final class App
         $r->add('POST', '/admin/users/{id}/reset-2fa', fn (Request $q, array $p) => $admin->reset2fa($q, $p['id']));
         $r->add('POST', '/admin/password', fn (Request $q) => $admin->changePassword($q));
         $r->add('POST', '/_deploy', fn (Request $q) => (new Deploy($this))->run($q));
+        $r->add('POST', '/_mailtest', fn (Request $q) => (new Deploy($this))->mailTest($q));
         $r->add('POST', '/_setup/admin', fn (Request $q) => (new Setup($this))->admin($q));
         $r->add('POST', '/_setup/confirm', fn (Request $q) => (new Setup($this))->confirm($q));
         return $this->router = $r;

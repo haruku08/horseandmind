@@ -186,6 +186,24 @@ Done so far: Kim's account (6 Dec 2026, deployed with commit `28e2233`). Manuela
 
 Safety: without `setup_code` (or with one shorter than 32 characters) the endpoints answer 404 like an unknown route; a wrong code also gives 404; max. 20 attempts per hour per IP; at most 2 accounts (`setup_max_admins`), then it refuses new ones; an account whose 2FA was never confirmed can fetch a new key with its own password, a confirmed one can't; every account creation is in the audit log. Nothing is stored in the browser.
 
+## 12. Emails (notifications V1, 6 Dec 2026)
+
+Spec: [`spec/SPEC-notifications.md`](../spec/SPEC-notifications.md), texts + previews: [`docs/mail-texts.md`](mail-texts.md). Sent by the server's own mail (PHP `mail()` → Exim, DKIM-signed), no mailbox password. Only used once the forms switch from Zoho (after `crm-admin`).
+
+1. Add to `config.php` (before `];`) – the real addresses only here, never in the repo:
+   ```php
+       'mail' => [
+           'from' => ['email' => '<Manuelas Adresse>', 'name' => 'Manuela Pattynama · Horse & Mind'],
+           'alerts' => ['<Manuelas Adresse>', 'info@horseandmind.ch'],
+           'transport' => 'mail',
+       ],
+   ```
+2. Second cron job (cPanel → Cron Jobs), every 10 minutes – retries + 90-day clean-up, silent unless mails fail for good:
+   ```
+   */10 * * * *  /usr/local/bin/php /data/horseand/app/jobs/send-mail.php > /dev/null
+   ```
+3. Live test: `POST /api/_mailtest` with header `X-Deploy-Token` and `{"to": "<address>"}` sends one example of each mail ([Test] in the subject), no bookings created. Check: inbox not spam, «Received-SPF: pass», «dkim=pass», «dmarc=pass» in the headers, logo shows, .ics opens in the calendar.
+
 ## Open steps
 
 - [x] Fix the first-deploy error, re-run the workflow, `/api/offers` returns `{"offers": …}` (5 Dec 2026)

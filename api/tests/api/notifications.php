@@ -165,3 +165,17 @@ test('/_deploy reports the mail setup', function () {
     [$app] = notify_app(['deploy_token' => DEPLOY_TOKEN]);
     same('configured, 2 alert address(es)', call($app, 'POST', '/_deploy', [], ['X-Deploy-Token' => DEPLOY_TOKEN])->body['checks']['mail']);
 });
+
+test('/_mailtest sends one example of every mail to one address, token required, no bookings', function () {
+    [$app, $t] = notify_app(['deploy_token' => DEPLOY_TOKEN]);
+    same(404, call($app, 'POST', '/_mailtest', ['to' => 'kim@example.ch'])->status);
+    same(400, call($app, 'POST', '/_mailtest', ['to' => "x@example.ch\nBcc: y@example.ch"], ['X-Deploy-Token' => DEPLOY_TOKEN])->status);
+    $r = call($app, 'POST', '/_mailtest', ['to' => 'kim@example.ch'], ['X-Deploy-Token' => DEPLOY_TOKEN]);
+    same(200, $r->status, json_encode($r->body));
+    same(['camp.confirmation', 'camp.waitlist', 'camp.interest', 'appointment.confirmation', 'staff.alert', 'staff.alert'], $r->body['sent']);
+    same(6, count(sent_to($t, 'kim@example.ch')));
+    check(str_starts_with(mb_decode_mimeheader($t->sent[0]['subject']), '[Test] Anmeldebestätigung'));
+    same(0, (int) $app->db()->value('SELECT COUNT(*) FROM bookings'));
+    same(0, (int) $app->db()->value('SELECT COUNT(*) FROM mail_outbox'));
+    same(409, call(camp_app(['deploy_token' => DEPLOY_TOKEN]), 'POST', '/_mailtest', ['to' => 'kim@example.ch'], ['X-Deploy-Token' => DEPLOY_TOKEN])->status, 'no mail config');
+});

@@ -67,6 +67,29 @@ final class Notifications
         }
     }
 
+    /**
+     * Example of every mail with made-up data, for the live test (POST /_mailtest) – no bookings are created.
+     * @return list<array> content arrays incl. kind, subject, attachments
+     */
+    public function samples(): array
+    {
+        $c = ['first_name' => 'Sandra', 'last_name' => 'Test', 'email' => 'test@example.ch', 'phone' => '+41 79 000 00 00', 'street' => 'Musterweg 1', 'zip' => '8400', 'city' => 'Winterthur'];
+        $offer = ['title' => 'Das Land der Gefühle', 'date_from' => '2027-04-19', 'date_to' => '2027-04-22', 'time_from' => '08:30', 'time_to' => '11:30', 'price_chf' => 360];
+        $kids = [['name' => 'Mia', 'age' => 8, 'notes' => 'Pollenallergie'], ['name' => 'Noah', 'age' => 6, 'notes' => '']];
+        $b = ['id' => 0, 'kind' => 'camp', 'waitlist' => 0, 'service' => null, 'start' => null, 'source' => 'test', 'message' => 'Testnachricht', 'details' => '{"agb":true,"privacy":true}'];
+        $appt = ['kind' => 'appointment', 'service' => 'erstgespraech', 'start' => '2027-03-02T14:00'] + $b;
+        $alert = $this->alert($b, $c, $offer, $kids) + ['kind' => 'staff.alert'];
+        $alertAppt = $this->alert($appt, $c, null, []) + ['kind' => 'staff.alert'];
+        return [
+            $this->camp($b, $c, $offer, $kids),
+            $this->camp(['waitlist' => 1] + $b, $c, $offer, $kids),
+            $this->interest($c, $kids),
+            $this->appointment($appt, $c),
+            $alert,
+            $alertAppt,
+        ];
+    }
+
     private function camp(array $b, array $c, ?array $offer, array $kids): array
     {
         $wait = (int) $b['waitlist'] === 1;
