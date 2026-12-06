@@ -1,0 +1,122 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * One layout for every email, in the Horse & Mind look (brand guide 15 Nov 2026, site.css tokens):
+ * Snow page, light Old rose frame, white card with an Old rose top line, Licorice text,
+ * serif headline (Fraunces isn't available in mail clients → Georgia), detail card in beige,
+ * pill button in the readable accent #94554B, logo embedded (cid:logo – no external images, no tracking).
+ * Table layout + inline styles, because that's what mail clients render reliably.
+ *
+ * Content: ['chip' => [text, tone], 'heading', 'intro' => [paragraphs], 'details' => [[label, value]],
+ *           'after' => [paragraphs], 'button' => [label, url], 'signature' => string]
+ */
+final class MailLayout
+{
+    public const INK = '#262318';
+    public const GREY = '#686869';
+    public const ROSE = '#C2847A';
+    public const ACCENT = '#94554B';
+    public const BEIGE = '#ECDFCE';
+    public const TILE = '#F5EAE8';
+    public const DETAIL_BG = '#FBF4F1';
+    public const TONES = [
+        'success' => ['#E7F4E2', '#40712C'],
+        'warning' => ['#FFF0E1', '#915B26'],
+        'info' => ['#DFF6FF', '#206E8D'],
+        'rose' => ['#F6E8E5', '#7E4840'],
+    ];
+    private const SERIF = "Georgia,'Times New Roman',serif";
+    private const SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
+
+    public static function text(array $c): string
+    {
+        $parts = [];
+        foreach ($c['intro'] ?? [] as $p) {
+            $parts[] = $p;
+        }
+        if (!empty($c['details'])) {
+            $lines = [];
+            foreach ($c['details'] as [$label, $value]) {
+                if (trim((string) $value) === '') {
+                    continue;
+                }
+                $lines[] = ($label !== '' ? $label . ': ' : '') . str_replace("\n", "\n  ", (string) $value);
+            }
+            $parts[] = implode("\n", $lines);
+        }
+        foreach ($c['after'] ?? [] as $p) {
+            $parts[] = $p;
+        }
+        if (!empty($c['button']) && !str_starts_with($c['button'][1], 'tel:')) {
+            $parts[] = $c['button'][0] . ': ' . $c['button'][1];
+        }
+        if (!empty($c['signature'])) {
+            $parts[] = $c['signature'];
+        }
+        return implode("\n\n", $parts);
+    }
+
+    public static function html(array $c, string $footer): string
+    {
+        $e = fn (string $s) => htmlspecialchars($s, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $p = fn (string $s, string $style = '') => '<p style="margin:0 0 16px;font:16px/1.6 ' . self::SANS . ';color:' . self::INK . ';' . $style . '">' . nl2br($e($s), false) . '</p>';
+
+        $card = '';
+        if (!empty($c['chip'])) {
+            [$bg, $ink] = self::TONES[$c['chip'][1] ?? 'rose'] ?? self::TONES['rose'];
+            $card .= '<p style="margin:0 0 12px"><span style="display:inline-block;padding:4px 12px;border-radius:999px;background:' . $bg . ';color:' . $ink
+                . ';font:600 13px/1.4 ' . self::SANS . ';letter-spacing:.02em">' . $e($c['chip'][0]) . '</span></p>';
+        }
+        if (!empty($c['heading'])) {
+            $card .= '<h1 style="margin:0 0 20px;font:400 28px/1.25 ' . self::SERIF . ';color:' . self::INK . '">' . $e($c['heading']) . '</h1>';
+        }
+        foreach ($c['intro'] ?? [] as $para) {
+            $card .= $p($para);
+        }
+        $rows = array_values(array_filter($c['details'] ?? [], fn ($r) => trim((string) $r[1]) !== ''));
+        if ($rows) {
+            $card .= '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:separate;background:' . self::DETAIL_BG
+                . ';border:1px solid ' . self::BEIGE . ';border-radius:12px;margin:4px 0 20px"><tr><td style="padding:6px 20px">';
+            foreach ($rows as $i => [$label, $value]) {
+                $border = $i ? 'border-top:1px solid ' . self::BEIGE . ';' : '';
+                $card .= '<div style="padding:12px 0;' . $border . '">'
+                    . ($label !== '' ? '<div style="font:600 12px/1.4 ' . self::SANS . ';letter-spacing:.06em;text-transform:uppercase;color:' . self::GREY . ';margin-bottom:2px">' . $e($label) . '</div>' : '')
+                    . '<div style="font:600 16px/1.5 ' . self::SANS . ';color:' . self::INK . '">' . self::linkify(nl2br($e((string) $value), false)) . '</div></div>';
+            }
+            $card .= '</td></tr></table>';
+        }
+        foreach ($c['after'] ?? [] as $para) {
+            $card .= $p($para);
+        }
+        if (!empty($c['button'])) {
+            $card .= '<table role="presentation" cellpadding="0" cellspacing="0" style="margin:4px 0 ' . (empty($c['signature']) ? '0' : '24px') . '"><tr><td style="border-radius:999px;background:' . self::ACCENT . '">'
+                . '<a href="' . $e($c['button'][1]) . '" style="display:inline-block;padding:12px 24px;border-radius:999px;font:600 16px/1.2 ' . self::SANS
+                . ';color:#FFFFFF;text-decoration:none">' . $e($c['button'][0]) . '</a></td></tr></table>';
+        }
+        if (!empty($c['signature'])) {
+            $card .= $p($c['signature'], 'margin-bottom:0');
+        }
+
+        return '<!doctype html><html lang="de-CH"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+            . '<meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><title>' . $e((string) ($c['heading'] ?? 'Horse & Mind')) . '</title></head>'
+            . '<body style="margin:0;padding:0;background:' . self::TILE . '">'
+            . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:' . self::TILE . '"><tr><td align="center" style="padding:32px 16px">'
+            . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px">'
+            . '<tr><td align="center" style="padding:0 0 24px"><img src="cid:logo" width="120" alt="Horse &amp; Mind – by Manuela Pattynama" style="display:block;width:120px;height:auto;border:0"></td></tr>'
+            . '<tr><td style="background:#FFFFFF;border:1px solid ' . self::BEIGE . ';border-top:4px solid ' . self::ROSE . ';border-radius:12px;padding:32px 28px">' . $card . '</td></tr>'
+            . '<tr><td align="center" style="padding:24px 8px 0;font:13px/1.6 ' . self::SANS . ';color:' . self::GREY . '">' . self::linkify(nl2br($e($footer), false)) . '</td></tr>'
+            . '</table></td></tr></table></body></html>';
+    }
+
+    /** Make e-mail addresses and our domain clickable (input is already escaped). */
+    private static function linkify(string $html): string
+    {
+        $html = preg_replace('/(?<![\w.@\/])([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/', '<a href="mailto:$1" style="color:' . self::ACCENT . ';text-decoration:none">$1</a>', $html) ?? $html;
+        return preg_replace_callback(
+            '#(?<![\w./@])(https://[^\s<]+|horseandmind\.ch(?:/[^\s<]*)?)#',
+            fn ($m) => '<a href="' . (str_starts_with($m[0], 'https://') ? $m[0] : 'https://' . $m[0]) . '" style="color:' . self::ACCENT . ';text-decoration:none">' . $m[0] . '</a>',
+            $html
+        ) ?? $html;
+    }
+}

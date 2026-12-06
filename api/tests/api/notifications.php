@@ -34,9 +34,9 @@ test('camp sign-up: confirmation to the parent + alert to each staff address, se
     $parent = sent_to($t, 'sandra.keller@example.ch')[0];
     same('manuela@example.ch', $parent['from'], 'envelope sender = Manuela');
     $subject = mb_decode_mimeheader($parent['subject']);
-    same('Deine Anmeldung: Das Land der Gefühle (Mo, 19.4. – Do, 22.4.2027)', $subject);
+    same('Anmeldebestätigung: Das Land der Gefühle (Mo, 19.4. – Do, 22.4.2027)', $subject);
     $text = mail_text($parent['body']);
-    foreach (['Hallo Sandra', 'Zeit: 08:30–11:30 Uhr', 'Kinder: Mia (8), Noah (6)', 'Preis: CHF 360 pro Kind', 'Manuela Pattynama'] as $s) {
+    foreach (['Hi Sandra,', 'danke für deine Anmeldung für:', 'Datum: Mo, 19.4. – Do, 22.4.2027', 'Zeit: 08:30–11:30 Uhr', 'Kinder: Mia (8), Noah (6)', 'Preis: CHF 360 pro Kind', 'so bald als möglich kontaktieren', '+41 76 507 78 37', 'Lieber Gruss,', 'Manuela Pattynama'] as $s) {
         check(str_contains($text, $s), "missing «{$s}» in:\n$text");
     }
     check(!str_contains($text, 'ß'), 'Swiss spelling');
@@ -46,7 +46,7 @@ test('camp sign-up: confirmation to the parent + alert to each staff address, se
     $alert = sent_to($t, 'info@example.ch')[0];
     same('Neue Camp-Anmeldung: Das Land der Gefühle Mo, 19.4. – Do, 22.4.2027 – Sandra Keller', mb_decode_mimeheader($alert['subject']));
     $a = mail_text($alert['body']);
-    foreach (['E-Mail: sandra.keller@example.ch', 'Telefon: +41 79 111 22 33', 'Adresse: Weg 1, 8400 Winterthur', 'Kind: Mia (8)', 'Hinweise: Pollenallergie', 'Gerne zusammen.', 'agb: Ja', 'Quelle: web:kids-camp', '/admin/'] as $s) {
+    foreach (['E-Mail: sandra.keller@example.ch', 'Telefon: +41 79 111 22 33', 'Adresse: Weg 1, 8400 Winterthur', 'Kind: Mia (8)', 'Hinweise: Pollenallergie', 'Gerne zusammen.', 'AGB akzeptiert: Ja', 'Quelle: web:kids-camp', '/admin/'] as $s) {
         check(str_contains($a, $s), "missing «{$s}» in alert:\n$a");
     }
     check(str_contains($alert['headers'], 'Reply-To: sandra.keller@example.ch'), 'staff can reply to the parent directly');
@@ -64,6 +64,7 @@ test('waitlist and interest get their own texts', function () {
     check(str_contains(mb_decode_mimeheader(sent_to($t, 'info@example.ch')[0]['subject']), '(Warteliste)'));
     $interest = mail_text(sent_to($t, 'interesse@example.ch')[0]['body']);
     check(str_contains($interest, 'Sobald die nächsten Daten feststehen'), $interest);
+    check(str_contains($wait, 'ausgebucht'), $wait);
 });
 
 test('appointment: confirmation with .ics for the client and for staff', function () {
@@ -71,9 +72,9 @@ test('appointment: confirmation with .ics for the client and for staff', functio
     same(201, call($app, 'POST', '/bookings/appointment', appointment_form())->status);
     same(['appointment.confirmation', 'staff.alert', 'staff.alert'], array_column(outbox_rows($app), 'kind'));
     $client = sent_to($t, 'thomas.meier@example.ch')[0];
-    same('Dein Erstgespräch am Di, 2.3.2027 um 14:00 Uhr', mb_decode_mimeheader($client['subject']));
+    same('Anmeldebestätigung: Erstgespräch am Di, 2.3.2027 um 14:00 Uhr', mb_decode_mimeheader($client['subject']));
     $text = mail_text($client['body']);
-    foreach (['Datum: Di, 2.3.2027', 'Zeit: 14:00–14:30 Uhr', 'Wo: Am Telefon', 'unter +41 78 222 33 44 an', 'verschieben oder absagen'] as $s) {
+    foreach (['Kostenloses Erstgespräch', 'Datum: Di, 2.3.2027', 'Zeit: 14:00–14:30 Uhr', 'Wo: Am Telefon', 'unter +41 78 222 33 44 an', 'verschieben musst'] as $s) {
         check(str_contains($text, $s), "missing «{$s}» in:\n$text");
     }
     preg_match('#name="termin\.ics"\r\nContent-Disposition: attachment; filename="termin\.ics"\r\nContent-Transfer-Encoding: base64\r\n\r\n([A-Za-z0-9+/=\r\n]+)#', $client['body'], $m);

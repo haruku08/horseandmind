@@ -70,5 +70,20 @@ test('Swiss date formatting', function () {
     same('Mo, 13.7. – Do, 16.7.2026', Notifications::dateRange('2026-07-13', '2026-07-16'));
     same('Mo, 28.12.2026 – Sa, 2.1.2027', Notifications::dateRange('2026-12-28', '2027-01-02'));
     same('Mo, 13.7.2026', Notifications::dateRange('2026-07-13', '2026-07-13'));
-    check(str_contains(Notifications::html("a <b>\n\nc"), '&lt;b&gt;'), 'HTML escaped');
+    $html = MailLayout::html(['heading' => 'Hallo <b>', 'details' => [['Name', 'A & B'], ['Leer', '']], 'intro' => ["x\ny"]], 'Fuss');
+    check(str_contains($html, 'Hallo &lt;b&gt;') && str_contains($html, 'A &amp; B'), 'HTML escaped');
+    check(!str_contains($html, 'LEER') && !str_contains($html, '>Leer<'), 'empty rows left out');
+    same("x\ny\n\nName: A & B", MailLayout::text(['heading' => 'ignored in text', 'details' => [['Name', 'A & B'], ['Leer', '']], 'intro' => ["x\ny"]]));
+});
+
+test('the logo is embedded (multipart/related, cid:logo) – no external images', function () {
+    $t = new ArrayTransport();
+    $logo = HM_APP . '/assets/mail-logo.png';
+    check(is_file($logo), 'logo file exists');
+    (new Mailer($t, ['email' => 'a@example.ch'], $logo))->send(mail_msg(['body_html' => '<img src="cid:logo">', 'attachments' => [['name' => 'termin.ics', 'type' => 'text/calendar', 'content' => 'X']]]));
+    $body = $t->sent[0]['body'];
+    check(str_contains($t->sent[0]['headers'], 'multipart/mixed'));
+    check(str_contains($body, 'multipart/related') && str_contains($body, 'Content-ID: <logo>') && str_contains($body, 'Content-Type: image/png'));
+    $html = MailLayout::html(['heading' => 'x'], 'y');
+    check(!preg_match('#src="https?://#', $html), 'no remote images');
 });
