@@ -56,6 +56,14 @@
   }
   // Demo data saved before the to-do module (Dec 2026) gets the new lists.
   function upgrade(db) {
+    if (!db.amountsV) {
+      db.bookings.forEach(function (b) {
+        var c = camp(b.campId);
+        if (b.amount === undefined) b.amount = b.kind === 'camp' && c && c.price ? c.price * (b.childIds || []).length : null;
+        if (b.paidAt === undefined) b.paidAt = b.status === 'bezahlt' ? b.createdAt : null;
+      });
+      db.amountsV = 1;
+    }
     if (!db.team) db.team = demoTeam();
     if (!db.tasks) db.tasks = demoTasks(db);
     return db;
@@ -248,6 +256,7 @@
         db.bookings.push({
           id: uid('b'), kind: interest ? 'interest' : 'camp', status: 'neu', contactId: c.id,
           campId: interest ? null : f.date, childIds: kids.map(function (k) { return k.id; }), waitlist: wait,
+          amount: !interest && camp(f.date) && camp(f.date).price ? camp(f.date).price * kids.length : null, paidAt: null,
           createdAt: nowStamp(), source: f.source || '', message: f.message || '', details: extras(f)
         });
         if (interest) return [201, { message: 'Danke! Wir melden uns, sobald die nächsten Camp-Daten feststehen.' }];
@@ -299,7 +308,23 @@
     seatsTotal: function (campId) { return seatsTotal(read(), campId); },
     setStatus: function (id, status) {
       if (STATUSES.indexOf(status) === -1) return;
-      change(function (db) { db.bookings.forEach(function (b) { if (b.id === id) b.status = status; }); });
+      change(function (db) { db.bookings.forEach(function (b) { if (b.id === id) { b.status = status; if (status === 'bezahlt' && !b.paidAt) b.paidAt = nowStamp(); } }); });
+    },
+    updateBooking: function (id, f) {
+      change(function (db) {
+        var b = db.bookings.filter(function (x) { return x.id === id; })[0];
+        if (!b) throw userError('Diese Buchung gibt es nicht.');
+        if (f.amount !== undefined) {
+          var a = String(f.amount).replace(/['’\sCHF]/g, '').replace(',', '.');
+          if (a !== '' && !/^\d{1,7}(\.\d{1,2})?$/.test(a)) throw userError('Bitte gib einen Betrag in CHF ein, z. B. 360 oder 360.50.');
+          b.amount = a === '' ? null : +a;
+        }
+        if (f.status !== undefined) b.status = f.status;
+        if (f.paid !== undefined) {
+          if (f.paid) { b.paidAt = b.paidAt || nowStamp(); if (['neu', 'kontaktiert', 'gebucht'].indexOf(b.status) !== -1) b.status = 'bezahlt'; }
+          else { b.paidAt = null; if (b.status === 'bezahlt') b.status = 'gebucht'; }
+        } else if (f.status === 'bezahlt' && !b.paidAt) b.paidAt = nowStamp();
+      });
     },
     setWaitlist: function (id, wait) {
       change(function (db) { db.bookings.forEach(function (b) { if (b.id === id) b.waitlist = !!wait; }); });
@@ -326,7 +351,7 @@
           if (other) throw userError('Diese E-Mail gehört schon zu ' + (other.firstName + ' ' + other.lastName).trim() + '.');
           fields.email = email;
         }
-        ['firstName', 'lastName', 'email', 'phone', 'street', 'zip', 'city'].forEach(function (k) {
+        ['salutation', 'firstName', 'lastName', 'email', 'phone', 'street', 'zip', 'city'].forEach(function (k) {
           if (fields[k] !== undefined) c[k] = String(fields[k]).trim();
         });
       });
@@ -356,6 +381,7 @@
           var err = invalid(f);
           if (err) throw userError(err);
           c = upsertContact(db, f);
+          if (f.salutation) c.salutation = f.salutation;
         }
         var kids = f.kind === 'appointment' ? [] : (f.children || []).filter(function (k) { return k.name; }).map(function (k) { return upsertChild(db, c.id, k); });
         if (f.kind === 'camp' && !kids.length) throw userError('Bitte gib mindestens ein Kind an.');
@@ -367,7 +393,8 @@
           id: uid('b'), kind: f.kind, status: f.kind === 'interest' ? 'neu' : 'gebucht', contactId: c.id,
           campId: f.kind === 'camp' ? f.offer : null, childIds: kids.map(function (k) { return k.id; }), waitlist: wait,
           service: f.kind === 'appointment' ? f.service : undefined, start: f.kind === 'appointment' ? f.start : undefined,
-          createdAt: nowStamp(), source: 'admin', message: f.message || '', details: {}
+          createdAt: nowStamp(), source: 'admin', message: f.message || '', details: {},
+          amount: f.amount !== undefined && f.amount !== '' ? +String(f.amount).replace(',', '.') : (f.kind === 'camp' && camp(f.offer) && camp(f.offer).price ? camp(f.offer).price * kids.length : null), paidAt: null
         };
         db.bookings.push(b);
         return { id: b.id, contactId: c.id, waitlist: wait };

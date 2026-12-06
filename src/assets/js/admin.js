@@ -63,6 +63,9 @@
     return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0');
   }
   function fullName(c) { return c ? (c.firstName + ' ' + c.lastName).trim() : 'Unbekannt'; }
+  var CHF = (function () { try { return new Intl.NumberFormat('de-CH', { minimumFractionDigits: 0, maximumFractionDigits: 2 }); } catch (e) { return null; } })();
+  function chf(n) { if (n == null) return ''; var s = CHF ? CHF.format(n) : String(n); if (n % 1 && !/[.,]\d\d$/.test(s)) s += '0'; return 'CHF ' + s; }
+  function isOpenPayment(b) { return b.amount > 0 && !b.paidAt && b.status === 'gebucht'; }
 
   var STATUS_LABEL = { neu: 'Neu', kontaktiert: 'Kontaktiert', gebucht: 'Gebucht', bezahlt: 'Bezahlt', abgeschlossen: 'Abgeschlossen', abgesagt: 'Abgesagt' };
   var PIPELINE = ['neu', 'kontaktiert', 'gebucht', 'bezahlt', 'abgeschlossen'];
@@ -85,8 +88,9 @@
 
   function row(b, opts) {
     var c = M.contact(b.contactId);
+    var money = b.amount > 0 ? ' · ' + chf(b.amount) + (b.paidAt ? ' bezahlt' : '') : '';
     return '<a class="row' + (b.status === 'neu' ? ' row--new' : '') + '" href="#anfrage/' + esc(b.id) + '">' +
-      '<span class="row-main"><strong>' + esc(opts && opts.title ? opts.title : fullName(c)) + '</strong><span>' + esc(summary(b)) + '</span></span>' +
+      '<span class="row-main"><strong>' + esc(opts && opts.title ? opts.title : fullName(c)) + '</strong><span>' + esc(summary(b) + money) + '</span></span>' +
       '<span class="row-side"><span class="a-muted">' + fmtAgo(b.createdAt) + '</span>' + pill(b.status) + '</span></a>';
   }
 
@@ -163,6 +167,16 @@
           return '<button type="button" data-action="status" data-status="' + s + '" aria-pressed="' + (b.status === s) + '">' + STATUS_LABEL[s] + '</button>';
         }).join('') + '</div><button type="button" class="btn-text btn-text--danger" data-action="status" data-status="abgesagt">Absagen</button>') +
       '</section>';
+
+    // Amount + paid (Zoho «Betrag»)
+    html += '<section class="card"><h2>Betrag</h2><form class="pay" data-form="amount" novalidate>' +
+      '<label class="sr" for="f-amount">Betrag in CHF</label><span class="pay-cur" aria-hidden="true">CHF</span>' +
+      '<input id="f-amount" name="amount" inputmode="decimal" autocomplete="off" placeholder="–" value="' + esc(b.amount == null ? '' : b.amount) + '">' +
+      '<button class="btn btn--ghost btn--sm" type="submit">Speichern</button></form>' +
+      '<div class="pay-state">' + (b.paidAt
+        ? '<span class="pill pill--bezahlt">' + icon('check') + 'Bezahlt ' + esc(fmtAgo(b.paidAt)) + '</span><button type="button" class="btn-text" data-action="paid" data-value="0">Doch nicht bezahlt</button>'
+        : (b.amount > 0 ? '<span class="pill pill--kontaktiert">Offen</span>' : '<span class="a-muted">Kein Betrag erfasst</span>') +
+          '<button type="button" class="btn btn--sm" data-action="paid" data-value="1">' + icon('check') + 'Als bezahlt markieren</button>') + '</div></section>';
 
     // To-dos for this booking + one-tap follow-up
     html += tasksCard(M.tasks().filter(function (t) { return t.bookingId === b.id; }), b.id,
@@ -351,7 +365,12 @@
   function viewContact(id) {
     var c = M.contact(id);
     if (!c) return header('Nicht gefunden', { back: ['#kontakte', 'Kontakte'] });
-    var html = header(fullName(c), { back: ['#kontakte', 'Kontakte'], sub: 'Kontakt seit ' + fmtAgo(c.createdAt) + (c.example ? ' · Beispiel' : ''),
+    var all = M.bookingsOf(c.id);
+    var sum = all.filter(function (b) { return b.status !== 'abgesagt' && b.amount > 0; }).reduce(function (n, b) { return n + b.amount; }, 0);
+    var open = all.filter(isOpenPayment).reduce(function (n, b) { return n + b.amount; }, 0);
+    var facts = [(c.salutation ? c.salutation + ' · ' : '') + 'Kontakt seit ' + fmtAgo(c.createdAt), all.length + (all.length === 1 ? ' Buchung' : ' Buchungen')];
+    if (sum) facts.push(chf(sum) + (open ? ', davon offen ' + chf(open) : ''));
+    var html = header(fullName(c), { back: ['#kontakte', 'Kontakte'], sub: esc(facts.join(' · ')) + (c.example ? ' · Beispiel' : ''),
       action: '<a class="btn btn--ghost btn--sm" href="#kontakt-bearbeiten/' + esc(c.id) + '">' + icon('edit') + 'Bearbeiten</a>' });
     html += '<div class="actions">' + (c.phone ? '<a class="btn" href="tel:' + esc(c.phone.replace(/\s/g, '')) + '">' + icon('phone') + 'Anrufen</a>' : '') +
       '<a class="btn btn--ghost" href="mailto:' + esc(c.email) + '">' + icon('mail') + 'E-Mail</a>' +
@@ -368,10 +387,34 @@
       }).join('') + '</section>';
     }
     html += tasksCard(M.tasks().filter(function (t) { return t.contactId === c.id; }), c.id);
-    var bookings = M.bookingsOf(c.id).slice().reverse().sort(function (a, b) { return b.createdAt.localeCompare(a.createdAt); });
+    var bookings = all.slice().reverse().sort(function (a, b) { return b.createdAt.localeCompare(a.createdAt); });
     html += '<h2 class="group">Buchungen</h2><div class="list">' + bookings.map(function (b) { return row(b, { title: KIND_LABEL[b.kind] }); }).join('') + '</div>';
+    html += timeline(c, all);
     html += '<p class="danger-line"><a class="btn-text btn-text--danger" href="#kontakt-loeschen/' + esc(c.id) + '">' + icon('trash') + 'Kontakt löschen</a></p>';
     return html;
+  }
+
+  /** Everything that happened with this person, newest first (Zoho «Zeitlinie»). */
+  function timeline(c, bookings) {
+    var ids = bookings.map(function (b) { return b.id; }), ev = [];
+    bookings.forEach(function (b) {
+      ev.push([b.createdAt, 'plus', KIND_LABEL[b.kind] + ': ' + summary(b), '#anfrage/' + b.id]);
+      if (b.paidAt) ev.push([b.paidAt, 'check', 'Bezahlt' + (b.amount ? ' ' + chf(b.amount) : ''), '#anfrage/' + b.id]);
+    });
+    M.data().notes.forEach(function (n) { if (ids.indexOf(n.bookingId) !== -1 || n.contactId === c.id) ev.push([n.createdAt, 'edit', 'Notiz: ' + n.text, n.bookingId ? '#anfrage/' + n.bookingId : null]); });
+    var MAIL = { 'camp.confirmation': 'Anmeldebestätigung', 'camp.waitlist': 'Warteliste', 'camp.interest': 'Interesse', 'appointment.confirmation': 'Terminbestätigung' };
+    (M.data().mails || []).forEach(function (m) { if (ids.indexOf(m.bookingId) !== -1 && m.kind !== 'staff.alert' && m.sentAt) ev.push([m.sentAt, 'mail', 'E-Mail gesendet: ' + (MAIL[m.kind] || m.kind), '#anfrage/' + m.bookingId]); });
+    M.tasks().forEach(function (t) {
+      if (t.contactId !== c.id && ids.indexOf(t.bookingId) === -1) return;
+      ev.push([t.doneAt || t.createdAt, t.doneAt ? 'check' : 'clock', (t.doneAt ? 'Erledigt: ' : 'Aufgabe: ') + t.title + (t.doneAt ? '' : ' (bis ' + fmtDay(t.due) + ')'), '#aufgabe/' + t.id]);
+    });
+    ev.sort(function (a, b) { return b[0].localeCompare(a[0]); });
+    if (!ev.length) return '';
+    return '<h2 class="group">Zeitlinie</h2><ol class="timeline">' + ev.slice(0, 40).map(function (e) {
+      var text = '<span class="tl-text">' + esc(e[2]) + '</span>';
+      return '<li><span class="tl-icon">' + icon(e[1]) + '</span><span class="tl-body">' + (e[3] ? '<a href="' + e[3] + '">' + text + '</a>' : text) +
+        '<span class="a-muted">' + esc(fmtAgo(e[0])) + '</span></span></li>';
+    }).join('') + '</ol>';
   }
 
   function field(name, label, value, opts) {
@@ -383,6 +426,10 @@
           (opts.required ? ' required' : '') + (opts.autocomplete ? ' autocomplete="' + opts.autocomplete + '"' : ' autocomplete="off"') +
           (opts.inputmode ? ' inputmode="' + opts.inputmode + '"' : '') + (opts.min != null ? ' min="' + opts.min + '"' : '') + (opts.max != null ? ' max="' + opts.max + '"' : '') + '>') + '</div>';
   }
+  function salutationField(value) {
+    return '<div class="field field--wide"><label for="f-salutation">Anrede</label><select id="f-salutation" name="salutation">' +
+      [['', '–'], ['Frau', 'Frau'], ['Herr', 'Herr'], ['Familie', 'Familie']].map(function (o) { return '<option value="' + o[0] + '"' + ((value || '') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>';
+  }
   function formError() { return '<p class="form-error" role="alert" data-error hidden></p>'; }
 
   function viewContactEdit(id) {
@@ -390,6 +437,7 @@
     if (!c) return header('Nicht gefunden', { back: ['#kontakte', 'Kontakte'] });
     var html = header('Kontakt bearbeiten', { back: ['#kontakt/' + id, fullName(c)] });
     html += '<form class="card form-grid" data-form="contact-edit" data-id="' + esc(id) + '" novalidate><h2>Angaben</h2>' +
+      salutationField(c.salutation) +
       field('firstName', 'Vorname', c.firstName, { required: true }) + field('lastName', 'Nachname', c.lastName, { required: true }) +
       field('email', 'E-Mail', c.email, { type: 'email', required: true, inputmode: 'email', wide: true }) + field('phone', 'Mobile', c.phone, { type: 'tel', inputmode: 'tel' }) +
       field('street', 'Strasse', c.street, { wide: true }) + field('zip', 'PLZ', c.zip, { inputmode: 'numeric' }) + field('city', 'Ort', c.city) +
@@ -428,7 +476,7 @@
         return '<label><input type="radio" name="kind" value="' + k[0] + '"' + (newKind === k[0] ? ' checked' : '') + '><span>' + k[1] + '</span></label>';
       }).join('') + '</div></fieldset>';
     if (c) html += '<p class="field field--wide">Kontakt: <strong>' + esc(fullName(c)) + '</strong> · ' + esc(c.email) + '</p>';
-    else html += field('firstName', 'Vorname', '', { required: true }) + field('lastName', 'Nachname', '', { required: true }) +
+    else html += salutationField('') + field('firstName', 'Vorname', '', { required: true }) + field('lastName', 'Nachname', '', { required: true }) +
       field('email', 'E-Mail', '', { type: 'email', required: true, inputmode: 'email' }) + field('phone', 'Mobile', '', { type: 'tel', inputmode: 'tel' });
     if (newKind === 'camp') {
       html += '<div class="field field--wide"><label for="f-offer">Camp</label><select id="f-offer" name="offer" required>' +
@@ -445,6 +493,7 @@
         html += '<div class="kid-row field--wide">' + field('kid' + i + 'name', 'Kind ' + (i + 1) + ' – Name', k.name || '') + field('kid' + i + 'age', 'Alter', k.age == null ? '' : k.age, { type: 'number', inputmode: 'numeric', min: 0, max: 25 }) + '</div>';
       }
     }
+    html += field('amount', newKind === 'camp' ? 'Betrag CHF (leer = Camp-Preis × Kinder)' : 'Betrag CHF (optional)', '', { inputmode: 'decimal', wide: true });
     html += field('message', 'Notiz zur Buchung', '', { textarea: true, wide: true });
     if (LIVE) html += '<label class="check field--wide"><input type="checkbox" name="sendMail"> Bestätigung per E-Mail an die Familie senden</label>';
     html += formError() + '<div class="form-end"><button class="btn" type="submit">Buchung speichern</button></div></form>';
@@ -560,6 +609,13 @@
           return '<a class="row" href="#anfrage/' + esc(b.id) + '"><span class="row-time">' + esc(t) + '<span>' + esc(addMin(t, M.minutesOf(b.service))) + '</span></span>' +
             '<span class="row-main"><strong>' + esc(fullName(M.contact(b.contactId))) + '</strong><span>' + esc(M.serviceLabel(b.service)) + '</span></span><span class="row-side">' + pill(b.status) + '</span></a>';
         }).join('') + '</div></section>';
+    }
+    var unpaid = M.data().bookings.filter(isOpenPayment).sort(function (a, b) { return a.createdAt.localeCompare(b.createdAt); });
+    if (unpaid.length) {
+      var total = unpaid.reduce(function (n, b) { return n + b.amount; }, 0);
+      html += '<section class="today-block"><h2 class="group">Offene Zahlungen <span class="a-muted">' + esc(chf(total)) + '</span></h2><div class="list">' +
+        unpaid.slice(0, 6).map(function (b) { return row(b); }).join('') + '</div>' +
+        (unpaid.length > 6 ? '<p><a href="#anfragen" data-filter-link="gebucht">Alle ' + unpaid.length + ' ansehen</a></p>' : '') + '</section>';
     }
     html += '<section class="today-block"><h2 class="group">Neue Buchungen</h2>' +
       (fresh.length ? '<div class="list">' + fresh.slice(0, 5).map(function (b) { return row(b); }).join('') + '</div>' +
@@ -722,6 +778,7 @@
     var a = t.getAttribute('data-action');
     if (a === 'status') save(M.setStatus(bookingId(), t.getAttribute('data-status')), null, 'Status gespeichert').then(function () { render(true); }, function () {});
     if (a === 'waitlist') save(M.setWaitlist(bookingId(), t.getAttribute('data-value') === '1'), null, 'Gespeichert').then(function () { render(true); }, function () {});
+    if (a === 'paid') save(M.updateBooking(bookingId(), { paid: t.getAttribute('data-value') === '1' }), null, t.getAttribute('data-value') === '1' ? 'Als bezahlt markiert' : 'Zahlung zurückgesetzt').then(function () { render(true); }, function () {});
     if (a === 'task-done' || a === 'task-toggle') {
       var tk = M.tasks().filter(function (x) { return x.id === t.getAttribute('data-id'); })[0];
       if (tk) save(M.updateTask(tk.id, { done: !tk.doneAt }), null, tk.doneAt ? 'Wieder offen' : 'Erledigt ✓').then(function () { render(true); }, function () {});
@@ -763,9 +820,9 @@
     }
     if (a === 'block-del') { draft.blocked = draft.blocked.filter(function (d) { return d !== t.getAttribute('data-date'); }); render(true); }
     if (a === 'contacts-csv') {
-      var rows = [['Vorname', 'Nachname', 'E-Mail', 'Mobile', 'Strasse', 'PLZ', 'Ort', 'Kinder', 'Anfragen', 'Kontakt seit']];
+      var rows = [['Anrede', 'Vorname', 'Nachname', 'E-Mail', 'Mobile', 'Strasse', 'PLZ', 'Ort', 'Kinder', 'Anfragen', 'Kontakt seit']];
       M.data().contacts.forEach(function (c) {
-        rows.push([c.firstName, c.lastName, c.email, c.phone, c.street, c.zip, c.city,
+        rows.push([c.salutation || '', c.firstName, c.lastName, c.email, c.phone, c.street, c.zip, c.city,
           M.childrenOf(c.id).map(function (k) { return k.name + (k.age ? ' (' + k.age + ')' : ''); }).join(', '),
           M.bookingsOf(c.id).length, c.createdAt.slice(0, 10)]);
       });
@@ -773,12 +830,12 @@
     }
     if (a === 'camp-csv') {
       var id = t.getAttribute('data-id'), camp = M.camp(id);
-      var out = [['Kind', 'Alter', 'Hinweise', 'Elternteil', 'Mobile', 'E-Mail', 'Status', 'Warteliste']];
+      var out = [['Kind', 'Alter', 'Hinweise', 'Elternteil', 'Mobile', 'E-Mail', 'Status', 'Warteliste', 'Betrag Buchung', 'Bezahlt']];
       M.data().bookings.filter(function (b) { return b.kind === 'camp' && b.campId === id && b.status !== 'abgesagt'; }).forEach(function (b) {
         var p = M.contact(b.contactId) || {};
         (b.childIds || []).forEach(function (kid) {
           var k = M.child(kid) || {};
-          out.push([k.name, k.age, k.notes, fullName(p), p.phone, p.email, STATUS_LABEL[b.status], b.waitlist ? 'ja' : 'nein']);
+          out.push([k.name, k.age, k.notes, fullName(p), p.phone, p.email, STATUS_LABEL[b.status], b.waitlist ? 'ja' : 'nein', b.amount == null ? '' : b.amount, b.paidAt ? b.paidAt.slice(0, 10) : 'nein']);
         });
       });
       downloadCSV('camp-' + (camp ? camp.start : id) + '.csv', out);
@@ -816,6 +873,7 @@
       if (!v.text.trim()) return;
       save(M.addNote(bookingId(), v.text), form, 'Notiz gespeichert').then(function () { render(true); }, function () {});
     }
+    if (f === 'amount') save(M.updateBooking(bookingId(), { amount: v.amount.trim() }), form, 'Betrag gespeichert').then(function () { render(true); }, function () {});
     if (f === 'seats') save(M.setSeats(bookingId(), v.seats), form, 'Plätze gespeichert').then(function () { render(true); }, function () {});
     if (f === 'contact-edit') {
       var cid = form.getAttribute('data-id');
@@ -830,8 +888,9 @@
     if (f === 'booking-new') {
       var preset = form.getAttribute('data-contact');
       var body = { kind: v.kind, message: v.message || '', sendMail: !!v.sendMail };
+      if ((v.amount || '').trim()) body.amount = v.amount.trim();
       if (preset) body.contactId = preset;
-      else ['firstName', 'lastName', 'email', 'phone'].forEach(function (k) { body[k] = v[k] || ''; });
+      else ['salutation', 'firstName', 'lastName', 'email', 'phone'].forEach(function (k) { body[k] = v[k] || ''; });
       if (v.kind === 'camp') body.offer = v.offer;
       if (v.kind === 'appointment') { body.service = v.service; body.start = (v.day || '') + 'T' + (v.time || ''); }
       if (v.kind !== 'appointment') {

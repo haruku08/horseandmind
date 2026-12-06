@@ -33,7 +33,7 @@ final class Admin
 
         return [
             'contacts' => array_map(fn ($c) => [
-                'id' => 'c_' . $c['id'], 'firstName' => $c['first_name'], 'lastName' => $c['last_name'], 'email' => $c['email'],
+                'id' => 'c_' . $c['id'], 'salutation' => $c['salutation'], 'firstName' => $c['first_name'], 'lastName' => $c['last_name'], 'email' => $c['email'],
                 'phone' => $c['phone'], 'street' => $c['street'], 'zip' => $c['zip'], 'city' => $c['city'],
                 'source' => $c['source'], 'createdAt' => $this->local($c['created_at']),
             ], $db->all('SELECT * FROM contacts WHERE deleted_at IS NULL ORDER BY id')),
@@ -47,6 +47,7 @@ final class Admin
                 'childIds' => $childIds[$b['id']] ?? [], 'waitlist' => (bool) $b['waitlist'],
                 'service' => $b['service'], 'start' => $b['start'], 'createdAt' => $this->local($b['created_at']),
                 'source' => $b['source'], 'message' => (string) $b['message'], 'details' => json_decode((string) $b['details'], true) ?: (object) [],
+                'amount' => Money::chf($b['amount_rp'] === null ? null : (int) $b['amount_rp']), 'paidAt' => $b['paid_at'] === null ? null : $this->local($b['paid_at']),
             ], $db->all('SELECT * FROM bookings ORDER BY id')),
             'notes' => array_map(fn ($n) => [
                 'id' => 'n_' . $n['id'], 'bookingId' => $n['booking_id'] === null ? null : 'b_' . $n['booking_id'],
@@ -100,6 +101,27 @@ final class Admin
         }
         if (array_key_exists('waitlist', $req->body)) {
             $change['waitlist'] = $req->body['waitlist'] ? 1 : 0;
+        }
+        if (array_key_exists('amount', $req->body)) {
+            $change['amount_rp'] = Money::parse($req->body['amount']);
+        }
+        // «Bezahlt» (paid date) and the status «bezahlt» stay in step:
+        // paid → status at least «bezahlt»; status «bezahlt» → paid today if no date yet; not paid → back to «gebucht».
+        $status = $change['status'] ?? $b['status'];
+        if (array_key_exists('paid', $req->body)) {
+            if ($req->body['paid']) {
+                $change['paid_at'] = $b['paid_at'] ?? Db::now();
+                if (in_array($status, ['neu', 'kontaktiert', 'gebucht'], true)) {
+                    $change['status'] = 'bezahlt';
+                }
+            } else {
+                $change['paid_at'] = null;
+                if ($status === 'bezahlt') {
+                    $change['status'] = 'gebucht';
+                }
+            }
+        } elseif (($change['status'] ?? null) === 'bezahlt' && $b['paid_at'] === null) {
+            $change['paid_at'] = Db::now();
         }
         if (!$change) {
             throw new HttpError(400, 'Nichts zu ändern.');

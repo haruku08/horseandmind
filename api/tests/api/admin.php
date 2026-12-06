@@ -35,7 +35,7 @@ test('GET /admin/data has the shape the CRM reads', function () {
     $d = admin_call($app, $cookies, 'GET', '/admin/data')->body;
     same(['contacts', 'children', 'bookings', 'notes', 'offers', 'campSeats', 'availability', 'mails', 'tasks', 'team', 'invitations', 'users'], array_keys($d));
     $c = $d['contacts'][0];
-    same(['id', 'firstName', 'lastName', 'email', 'phone', 'street', 'zip', 'city', 'source', 'createdAt'], array_keys($c));
+    same(['id', 'salutation', 'firstName', 'lastName', 'email', 'phone', 'street', 'zip', 'city', 'source', 'createdAt'], array_keys($c));
     check((bool) preg_match('/^c_\d+$/', $c['id']) && (bool) preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/', $c['createdAt']));
     $b = $d['bookings'][0];
     same(['camp', 'neu', 'ldg-2027-04', false], [$b['kind'], $b['status'], $b['campId'], $b['waitlist']]);
@@ -58,7 +58,7 @@ test('status and waitlist changes are saved and audit-logged', function () {
     same(['bezahlt', 1], [$b['status'], (int) $b['waitlist']]);
     $a = $app->db()->one("SELECT * FROM audit_log WHERE action = 'booking.update'");
     same(['user_id' => 1, 'entity_id' => 'b_1'], ['user_id' => (int) $a['user_id'], 'entity_id' => $a['entity_id']]);
-    same(['status' => 'neu', 'waitlist' => 0], array_map(fn ($v) => is_numeric($v) ? (int) $v : $v, json_decode($a['before_json'], true)));
+    same(['status' => 'neu', 'waitlist' => 0, 'paid_at' => null], array_map(fn ($v) => is_numeric($v) ? (int) $v : $v, json_decode($a['before_json'], true)));
     same(400, admin_call($app, $cookies, 'PATCH', '/admin/bookings/b_1', ['status' => 'erfunden'], $csrf)->status);
     same(400, admin_call($app, $cookies, 'PATCH', '/admin/bookings/b_1', [], $csrf)->status);
     same(404, admin_call($app, $cookies, 'PATCH', '/admin/bookings/b_99', ['status' => 'neu'], $csrf)->status);

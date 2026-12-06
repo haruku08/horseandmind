@@ -7,6 +7,7 @@ declare(strict_types=1);
  */
 final class AdminRecords
 {
+    public const SALUTATIONS = ['', 'Frau', 'Herr', 'Familie'];
     private const CONTACT_FIELDS = ['firstName' => 'first_name', 'lastName' => 'last_name', 'email' => 'email', 'phone' => 'phone', 'street' => 'street', 'zip' => 'zip', 'city' => 'city'];
 
     public function __construct(private App $app) {}
@@ -18,6 +19,15 @@ final class AdminRecords
         $db = $this->app->db();
         $c = $this->contact($id);
         $change = [];
+        if (array_key_exists('salutation', $req->body)) {
+            $sal = (string) $req->body['salutation'];
+            if (!in_array($sal, self::SALUTATIONS, true)) {
+                throw new HttpError(400, 'Bitte wähle Frau, Herr oder Familie.');
+            }
+            if ($sal !== $c['salutation']) {
+                $change['salutation'] = $sal;
+            }
+        }
         foreach (self::CONTACT_FIELDS as $field => $col) {
             if (!array_key_exists($field, $req->body)) {
                 continue;
@@ -130,10 +140,18 @@ final class AdminRecords
             }
         }
         $sendMail = ($body['sendMail'] ?? false) === true;
+        $amount = array_key_exists('amount', $body) && $body['amount'] !== '' && $body['amount'] !== null ? Money::parse($body['amount']) : false; // false = default
+        $salutation = (string) ($body['salutation'] ?? '');
+        if (!in_array($salutation, self::SALUTATIONS, true)) {
+            throw new HttpError(400, 'Bitte wähle Frau, Herr oder Familie.');
+        }
 
-        $bookingId = $db->transaction(function () use ($db, $kind, $f, $existing, $children, $offer, $user) {
+        $bookingId = $db->transaction(function () use ($db, $kind, $f, $existing, $children, $offer, $user, $amount, $salutation) {
             $contacts = new Contacts($db);
             $contactId = $existing ? (int) $existing['id'] : $contacts->upsert(['source' => 'admin'] + $f);
+            if (!$existing && $salutation !== '') {
+                $db->update('contacts', $contactId, ['salutation' => $salutation]);
+            }
             $kids = $children ? $contacts->upsertChildren($contactId, $children, $this->app->today()) : [];
             $wait = false;
             if ($offer) {
@@ -148,6 +166,7 @@ final class AdminRecords
                 'start' => $kind === 'appointment' ? $f['start'] : null,
                 'status' => $kind === 'interest' ? 'neu' : 'gebucht',
                 'waitlist' => $wait ? 1 : 0,
+                'amount_rp' => $amount !== false ? $amount : ($offer && $offer['price_chf'] !== null ? (int) $offer['price_chf'] * 100 * count($kids) : null),
                 'source' => 'admin:' . $user['id'],
                 'message' => $f['message'],
                 'details' => '{}',

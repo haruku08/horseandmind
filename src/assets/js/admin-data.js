@@ -50,7 +50,7 @@
       mailsOf: function () { return []; },
       tasks: MOCK.tasks, team: MOCK.team,
       createTask: later(MOCK.createTask), updateTask: later(MOCK.updateTask), deleteTask: later(MOCK.deleteTask),
-      setStatus: later(MOCK.setStatus), setWaitlist: later(MOCK.setWaitlist), addNote: later(MOCK.addNote),
+      setStatus: later(MOCK.setStatus), setWaitlist: later(MOCK.setWaitlist), addNote: later(MOCK.addNote), updateBooking: later(MOCK.updateBooking),
       setSeats: later(MOCK.setSeats), setAvailability: later(MOCK.setAvailability),
       updateContact: later(MOCK.updateContact), updateChild: later(MOCK.updateChild),
       createBooking: later(MOCK.createBooking), deleteContact: later(MOCK.deleteContact),
@@ -142,6 +142,7 @@
 
     setStatus: function (id, status) { return write('PATCH', '/admin/bookings/' + encodeURIComponent(id), { status: status }); },
     setWaitlist: function (id, wait) { return write('PATCH', '/admin/bookings/' + encodeURIComponent(id), { waitlist: !!wait }); },
+    updateBooking: function (id, fields) { return write('PATCH', '/admin/bookings/' + encodeURIComponent(id), fields); },
     addNote: function (id, text) { return write('POST', '/admin/bookings/' + encodeURIComponent(id) + '/notes', { text: text }); },
     setSeats: function (campId, seats) { return write('PATCH', '/admin/offers/' + encodeURIComponent(campId), { seats: seats === '' ? null : seats }); },
     setAvailability: function (a) { return write('PUT', '/admin/availability', { hours: a.hours, blocked: a.blocked }); },

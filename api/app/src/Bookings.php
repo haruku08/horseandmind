@@ -56,6 +56,7 @@ final class Bookings
                 'contact_id' => $contactId,
                 'kind' => $interest ? 'interest' : (isset($offer) && $offer['type'] === 'group' ? 'group' : 'camp'),
                 'offer_id' => $offerId,
+                'amount_rp' => !$interest && $offer['price_chf'] !== null ? (int) $offer['price_chf'] * 100 * count($kids) : null,
                 'status' => 'neu',
                 'waitlist' => $wait ? 1 : 0,
                 'source' => $f['source'],

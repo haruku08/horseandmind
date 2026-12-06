@@ -350,6 +350,24 @@ textarea { resize: vertical; width: 100%; }
 .row-icon { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 9px; background: var(--accent-soft); color: var(--accent); flex: none; }
 .group .a-muted { font-weight: 600; }
 
+/* Betrag + Zeitlinie (crm-structure step 2) */
+.pay { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; }
+.pay-cur { font-weight: 700; color: var(--muted); }
+.pay input { width: 130px; font-size: 16px; font-variant-numeric: tabular-nums; }
+.pay-state { display: flex; align-items: center; gap: var(--s3); flex-wrap: wrap; }
+.pay-state .pill { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; padding: 4px 10px; }
+.pay-state .pill .i { width: 13px; height: 13px; stroke-width: 3; }
+.timeline { list-style: none; margin: 0; padding: var(--s2) var(--s4); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); }
+.timeline li { display: flex; gap: var(--s3); padding: var(--s2) 0; position: relative; }
+.timeline li + li::before { content: ""; position: absolute; left: 15px; top: -8px; height: 12px; border-left: 2px solid var(--line); }
+.tl-icon { flex: none; display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); }
+.tl-icon .i { width: 15px; height: 15px; }
+.tl-body { display: flex; flex-direction: column; min-width: 0; padding-top: 5px; }
+.tl-body a { color: inherit; text-decoration: none; }
+.tl-body a:hover .tl-text { text-decoration: underline; text-underline-offset: 3px; }
+.tl-text { overflow-wrap: anywhere; }
+.tl-body .a-muted { font-size: 12px; }
+
 /* Konto → Zugänge */
 .people { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .people li { display: flex; align-items: center; justify-content: space-between; gap: var(--s2) var(--s3); flex-wrap: wrap; padding: var(--s3) 0; border-top: 1px solid var(--line); }
