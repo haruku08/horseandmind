@@ -1,6 +1,6 @@
 # Spec: crm-admin (the CRM page on real data)
 
-Status: **draft for review** (6 Dec 2026). Module of the [capability map](capability-map.md); builds on [`backend-core`](SPEC-backend-core.md) (admin API, login, 2FA – live since 5 Dec 2026) and [`notifications`](SPEC-notifications.md) (mails – live, waiting for the switch). Product background: [`docs/crm-spec.md`](../docs/crm-spec.md).
+Status: **approved** (owner, 6 Dec 2026). Module of the [capability map](capability-map.md); builds on [`backend-core`](SPEC-backend-core.md) (admin API, login, 2FA – live since 5 Dec 2026) and [`notifications`](SPEC-notifications.md) (mails – live, waiting for the switch). Product background: [`docs/crm-spec.md`](../docs/crm-spec.md).
 
 ## Objective
 
@@ -80,7 +80,7 @@ All writes: CSRF header, audit log entry, same validation and German messages as
 5. The demo on GitHub Pages still works unchanged.
 6. Full test suite green on SQLite + MySQL; Playwright run without console errors.
 
-## Open questions (owner)
-1. **+ Buchung → Bestätigungsmail:** default **off** (Manuela usually confirms by phone/WhatsApp anyway) – OK?
-2. **Kontakt löschen:** really delete (proposed), or keep an anonymised booking for statistics («Camp April 2027: 1 Buchung, Name gelöscht»)?
-3. Who switches the forms from Zoho afterwards – right after Manuela has tried the CRM, or on a fixed date (e.g. after the svevatoka location is set)?
+## Decisions (owner, 6 Dec 2026)
+1. **+ Buchung → Bestätigungsmail:** default **off**.
+2. **Kontakt löschen:** delete **everything** (no anonymised leftovers).
+3. **Zoho switch:** after Manuela has tried the CRM.

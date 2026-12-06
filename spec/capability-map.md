@@ -7,7 +7,7 @@ Product overview and data model: [`docs/crm-spec.md`](../docs/crm-spec.md). This
 |---|---|---|
 | `backend-core` | MySQL schema, PHP API for the existing booking contract, admin login + 2FA, deploy of the API outside the web root, nightly backups | — |
 | `notifications` | V1 (owner, 6 Dec 2026): **email only** – client confirmations from Manuela's address + staff alerts to Manuela + info@, via the unaxus server's own mail (PHP `mail()`, no mailbox password), outbox with retries. SMS/WhatsApp later. Spec: [`SPEC-notifications.md`](SPEC-notifications.md) | backend-core |
-| `crm-admin` | `/admin/` on real data: contacts, children, bookings, statuses, notes, «+ Buchung» for phone/WhatsApp bookings, CSV export, delete on request. Spec: [`SPEC-crm-admin.md`](SPEC-crm-admin.md) (draft 6 Dec 2026) | backend-core |
+| `crm-admin` | `/admin/` on real data: contacts, children, bookings, statuses, notes, «+ Buchung» for phone/WhatsApp bookings, CSV export, delete on request. Spec: [`SPEC-crm-admin.md`](SPEC-crm-admin.md) (approved 6 Dec 2026) | backend-core |
 | `zoho-import` | Zoho CSV import: field mapping, dedupe by email, children/camp from misused fields, dry-run report | crm-admin |
 | `appointments` | Google Calendar free/busy → slots, booking creates the event in Manuela's calendar, client gets email with .ics (replaces Calendly). Manuela has a **normal Google account** (6 Dec 2026) → service account she shares her calendar with (no Google invites to clients without Workspace – the .ics mail covers that). Owner: **later**, after crm-admin | backend-core, notifications |
 | `bexio-link` | Phase A: bexio contact/invoice numbers by hand; Phase B: nightly paid-status sync | crm-admin |
@@ -17,6 +17,8 @@ Product overview and data model: [`docs/crm-spec.md`](../docs/crm-spec.md). This
 Build order: `backend-core` → `notifications` → `crm-admin` → `zoho-import`, `appointments` → `bexio-link` → `newsletter` → `switch-off`
 
 ## Decisions so far
+
+- **Info mail about the move to the new stable (owner, 6 Dec 2026):** the first «mass mail» is a one-off information to existing contacts (~354) that the courses move to the new location (svevatoka, mid-December 2026) – not a marketing newsletter. Needs a sender that can handle ~354 mails (not the website's confirmation path); see the answer of 6 Dec 2026 in the session / `newsletter` module.
 
 - **Database:** MySQL 8.4 at unaxus (cPanel) in production; SQLite for local development and automated tests; contract tests also run once against MySQL 8.4 before each release. Queries stay portable, dialect differences in one helper.
 - **Transactional email** (registration/booking confirmations, staff alerts – a few per week): our PHP app through the unaxus mail server (owner, 30 Nov 2026).
