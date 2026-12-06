@@ -585,6 +585,7 @@
     bar.innerHTML = '<p class="bulk-count" aria-live="polite"><strong>' + ids.length + '</strong> ausgewählt' + (hiddenSel > 0 ? ' <span class="a-muted">(' + hiddenSel + ' ausserhalb der Suche)</span>' : '') + '</p>' +
       '<div class="bulk-actions">' +
       '<button type="button" class="btn btn--sm" data-bulk-act="mail">' + icon('mail') + 'E-Mail</button>' +
+      '<button type="button" class="btn btn--ghost btn--sm" data-bulk-act="rundmail">' + icon('mail') + 'Rundmail</button>' +
       '<button type="button" class="btn btn--ghost btn--sm" data-bulk-act="task">' + icon('clock') + 'Aufgabe</button>' +
       '<button type="button" class="btn btn--ghost btn--sm" data-bulk-act="edit">' + icon('edit') + 'Ändern</button>' +
       '<button type="button" class="btn btn--ghost btn--sm" data-bulk-act="csv">' + icon('download') + 'CSV</button>' +
@@ -672,6 +673,30 @@
       bulkDlg.querySelector('[data-copy-mails]').addEventListener('click', function () {
         var ta = bulkDlg.querySelector('#bulk-mails'), ok = bulkDlg.querySelector('[data-copied]');
         (navigator.clipboard ? navigator.clipboard.writeText(ta.value) : Promise.reject()).catch(function () { ta.select(); document.execCommand('copy'); }).then(function () { ok.hidden = false; });
+      });
+      return;
+    }
+    if (act === 'rundmail') {
+      var drafts = M.mailings().filter(function (m) { return m.status === 'draft'; });
+      var opts = drafts.map(function (m) { return ['ml:' + m.id, 'Entwurf: ' + m.subject]; })
+        .concat(MAIL_TEMPLATES.map(function (t) { return ['tpl:' + t.key, 'Neu: ' + t.label]; }));
+      bulkDialog(dlgShell('Rundmail an ' + plural(ids.length, 'Person', 'Personen'), 'Die Auswahl wird als Empfängerliste der Rundmail gespeichert – Text, Testmail und Versand machst du danach dort.',
+        '<div class="field field--wide"><label for="bulk-ml">Rundmail</label><select id="bulk-ml" name="target">' +
+        opts.map(function (o) { return '<option value="' + esc(o[0]) + '">' + esc(o[1]) + '</option>'; }).join('') + '</select></div>',
+        'Als Empfänger übernehmen'), function (form, v) {
+        var tgt = String(v.target || ''), btn = form.querySelector('button[type=submit]');
+        var tpl = tgt.indexOf('tpl:') === 0 ? MAIL_TEMPLATES.filter(function (t) { return 'tpl:' + t.key === tgt; })[0] : null;
+        var getId = tpl ? M.createMailing({ subject: tpl.subject, preheader: tpl.preheader, body: tpl.body }).then(function (r) { return r.id; }) : Promise.resolve(tgt.slice(3));
+        btn.disabled = true;
+        getId.then(function (mid) {
+          return M.updateMailing(mid, { audience: { contactIds: ids } }).then(function () { return mid; });
+        }).then(function (mid) {
+          bulkDlg.close(); pickState = null; contactSel = {};
+          say('Empfänger übernommen: ' + plural(ids.length, 'Person', 'Personen'));
+          location.hash = '#rundmail/' + mid;
+        }, function (e) {
+          var box = form.querySelector('[data-error]'); box.textContent = (e && e.userMessage) || 'Etwas ist schiefgelaufen.'; box.hidden = false;
+        }).finally(function () { btn.disabled = false; });
       });
       return;
     }
