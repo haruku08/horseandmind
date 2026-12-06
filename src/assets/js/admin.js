@@ -33,6 +33,9 @@
     horse: '<path d="M3 21V10l9-6 9 6v11"/><path d="M9 21v-7h6v7"/>',
     tent: '<path d="M3.5 21 14 3M20.5 21 10 3M15.5 21 12 15l-3.5 6M2 21h20"/>',
     home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/>',
+    grip: '<circle cx="9" cy="6" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="18" r="1"/>',
+    up: '<path d="m6 15 6-6 6 6"/>',
+    down: '<path d="m6 9 6 6 6-6"/>',
     columns: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/>'
   };
   function icon(name) { return '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + ICON[name] + '</svg>'; }
@@ -372,6 +375,19 @@
   var contactSort = stored('hm-crm-contact-sort', { key: 'name', dir: 'asc' });
   if (!CONTACT_COLS.some(function (c) { return c[0] === contactSort.key; })) contactSort = { key: 'name', dir: 'asc' };
   function colOn(key) { return key === 'name' || contactCols.indexOf(key) !== -1; }
+  var contactOrder = stored('hm-crm-contact-order', []);
+  /** All columns in the user's order (new or unknown keys fall back to the default position). */
+  function orderedCols() {
+    var keys = contactOrder.filter(function (k) { return CONTACT_COLS.some(function (c) { return c[0] === k; }); });
+    CONTACT_COLS.forEach(function (c, i) { if (keys.indexOf(c[0]) === -1) keys.splice(Math.min(i, keys.length), 0, c[0]); });
+    return keys.map(function (k) { return CONTACT_COLS.filter(function (c) { return c[0] === k; })[0]; });
+  }
+  function moveCol(key, toIndex) {
+    var keys = orderedCols().map(function (c) { return c[0]; }), from = keys.indexOf(key);
+    if (from === -1 || toIndex === from) return;
+    keys.splice(from, 1); keys.splice(Math.max(0, Math.min(toIndex, keys.length)), 0, key);
+    contactOrder = keys; store('hm-crm-contact-order', keys);
+  }
 
   function addressOf(c) { return [c.street, [c.zip, c.city].filter(Boolean).join(' ')].filter(Boolean).join(', '); }
 
@@ -442,12 +458,12 @@
     var all = M.data().contacts.length;
     if (!all) return empty('Noch keine Kontakte', 'Kontakte entstehen mit jeder Anmeldung – oder wenn du eine Buchung von Hand erfasst.', ['#neu', 'Buchung erfassen']);
     var list = sortRecords(contactRecords());
-    var cols = CONTACT_COLS.filter(function (c) { return colOn(c[0]); });
+    var cols = orderedCols().filter(function (c) { return colOn(c[0]); });
     var count = '<p class="a-muted c-count" role="status">' + (list.length === all ? all + (all === 1 ? ' Kontakt' : ' Kontakte') : list.length + ' von ' + all + ' Kontakten') + '</p>';
     if (!list.length) return count + '<p class="a-empty-line">Keine Kontakte gefunden.</p>';
     var head = cols.map(function (c) {
       var on = contactSort.key === c[0];
-      return '<th scope="col" class="c-h-' + c[0] + '"' + (on ? ' aria-sort="' + (contactSort.dir === 'asc' ? 'ascending' : 'descending') + '"' : '') + '>' +
+      return '<th scope="col" class="c-h-' + c[0] + '" data-col="' + c[0] + '" title="Ziehen zum Verschieben"' + (on ? ' aria-sort="' + (contactSort.dir === 'asc' ? 'ascending' : 'descending') + '"' : '') + '>' +
         '<button type="button" class="sort" data-action="contact-sort" data-key="' + c[0] + '">' + esc(c[1]) +
         '<svg class="i sort-i" viewBox="0 0 24 24" aria-hidden="true">' + (on ? (contactSort.dir === 'asc' ? '<path d="m6 15 6-6 6 6"/>' : '<path d="m6 9 6 6 6-6"/>') : '<path d="m8 9 4-4 4 4M8 15l4 4 4-4"/>') + '</svg></button></th>';
     }).join('');
@@ -465,13 +481,22 @@
       '<div class="field c-sort-phone"><label class="sr" for="c-sort">Sortieren</label><select id="c-sort" data-contact-sort>' +
       sorts.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === cur ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select></div>' +
       '<details class="col-menu"><summary class="btn btn--ghost btn--sm">' + icon('columns') + 'Spalten</summary>' +
-      '<fieldset class="col-menu-panel"><legend>Spalten anzeigen</legend>' +
-      CONTACT_COLS.map(function (c) {
-        return '<label class="check"><input type="checkbox" data-contact-col="' + c[0] + '"' + (colOn(c[0]) ? ' checked' : '') + (c[0] === 'name' ? ' disabled' : '') + '> ' + esc(c[1]) + '</label>';
-      }).join('') + '<button type="button" class="btn-text" data-action="contact-cols-reset">Standard</button></fieldset></details></div>';
+      '<fieldset class="col-menu-panel"><legend>Spalten anzeigen und ordnen</legend><ol class="col-items" data-col-items>' + colMenuItems() + '</ol>' +
+      '<button type="button" class="btn-text" data-action="contact-cols-reset">Standard</button></fieldset></details></div>';
     html += '<div data-contact-list>' + contactTable() + '</div>';
     return html;
   }
+  function colMenuItems() {
+    var cols = orderedCols(), last = cols.length - 1;
+    return cols.map(function (c, i) {
+      var k = c[0];
+      return '<li class="col-item" data-col="' + k + '"><span class="grip" data-grip title="Ziehen zum Verschieben" aria-hidden="true">' + icon('grip') + '</span>' +
+        '<label class="check"><input type="checkbox" data-contact-col="' + k + '"' + (colOn(k) ? ' checked' : '') + (k === 'name' ? ' disabled' : '') + '> ' + esc(c[1]) + '</label>' +
+        '<button type="button" class="icon-btn icon-btn--sm" data-action="contact-col-move" data-key="' + k + '" data-dir="-1" aria-label="' + esc(c[1]) + ' nach vorne"' + (i === 0 ? ' disabled' : '') + '>' + icon('up') + '</button>' +
+        '<button type="button" class="icon-btn icon-btn--sm" data-action="contact-col-move" data-key="' + k + '" data-dir="1" aria-label="' + esc(c[1]) + ' nach hinten"' + (i === last ? ' disabled' : '') + '>' + icon('down') + '</button></li>';
+    }).join('');
+  }
+  function refreshColMenu() { var ol = app.querySelector('[data-col-items]'); if (ol) ol.innerHTML = colMenuItems(); }
   function refreshContacts(focusKey) {
     var box = app.querySelector('[data-contact-list]');
     if (!box) return;
@@ -481,6 +506,65 @@
     if (focusKey) { var b = box.querySelector('[data-action="contact-sort"][data-key="' + focusKey + '"]'); if (b) b.focus(); }
   }
 
+  /* ---------- contact detail: every field edits in place ---------- */
+  var ie = null; // open inline editor: { kind: 'contact'|'child', id, key }
+  var ieSaved = null; // row that was just saved (brief highlight), same shape
+  var SALUTATIONS = [['', '–'], ['Frau', 'Frau'], ['Herr', 'Herr'], ['Familie', 'Familie']];
+  /** Field groups that edit together. inputs: [name, label, opts] */
+  var CONTACT_IE = [
+    { key: 'name', label: 'Name', inputs: [['salutation', 'Anrede', { select: SALUTATIONS }], ['firstName', 'Vorname', { autocomplete: 'off' }], ['lastName', 'Nachname', {}]],
+      show: function (c) { return (c.salutation ? '<span class="a-muted">' + esc(c.salutation) + '</span> ' : '') + esc(fullName(c)); } },
+    { key: 'email', label: 'E-Mail', inputs: [['email', 'E-Mail', { type: 'email', inputmode: 'email' }]],
+      show: function (c) { return c.email ? '<a href="mailto:' + esc(c.email) + '">' + esc(c.email) + '</a>' : ''; } },
+    { key: 'phone', label: 'Mobile', inputs: [['phone', 'Mobile', { type: 'tel', inputmode: 'tel' }]],
+      show: function (c) { return c.phone ? '<a href="tel:' + esc(c.phone.replace(/\s/g, '')) + '">' + esc(c.phone) + '</a>' : ''; } },
+    { key: 'address', label: 'Adresse', inputs: [['street', 'Strasse', { wide: true }], ['zip', 'PLZ', { inputmode: 'numeric', short: true }], ['city', 'Ort', {}]],
+      show: function (c) {
+        var town = [c.zip, c.city].filter(Boolean).join(' ');
+        return c.street || town ? esc(c.street || '') + (c.street && town ? '<br>' : '') + esc(town) : '';
+      } }
+  ];
+  var CHILD_IE = { key: 'child', inputs: [['name', 'Name', {}], ['age', 'Alter', { type: 'number', inputmode: 'numeric', min: 0, max: 25, short: true }], ['notes', 'Hinweise (Allergien, Gesundheit …)', { textarea: true, wide: true }]] };
+  function ieIs(slot, kind, id, key) { return !!slot && slot.kind === kind && slot.id === id && slot.key === key; }
+
+  function ieInput(inp, value, uid) {
+    var name = inp[0], label = inp[1], o = inp[2], id = 'ie-' + uid + '-' + name;
+    var ctl = o.select ? '<select id="' + id + '" name="' + name + '">' + o.select.map(function (s) { return '<option value="' + s[0] + '"' + ((value || '') === s[0] ? ' selected' : '') + '>' + s[1] + '</option>'; }).join('') + '</select>'
+      : o.textarea ? '<textarea id="' + id + '" name="' + name + '" rows="2">' + esc(value || '') + '</textarea>'
+      : '<input id="' + id + '" name="' + name + '" type="' + (o.type || 'text') + '" value="' + esc(value == null ? '' : value) + '" autocomplete="off"' +
+        (o.inputmode ? ' inputmode="' + o.inputmode + '"' : '') + (o.min != null ? ' min="' + o.min + '" max="' + o.max + '"' : '') + '>';
+    return '<div class="field' + (o.wide ? ' ie-wide' : '') + (o.short ? ' ie-short' : '') + '"><label for="' + id + '">' + esc(label) + '</label>' + ctl + '</div>';
+  }
+  function ieForm(kind, id, group, rec) {
+    var uid = (kind + '-' + id + '-' + group.key).replace(/[^a-z0-9-]/gi, '');
+    var one = group.inputs.length === 1;
+    return '<form class="ie-form' + (one ? ' ie-form--one' : '') + '" data-form="ie" data-kind="' + kind + '" data-id="' + esc(id) + '" data-key="' + group.key + '" novalidate>' +
+      '<div class="ie-fields">' + group.inputs.map(function (inp) {
+        var html = ieInput(inp, rec[inp[0]], uid);
+        return one ? html.replace('<label', '<label class="sr"') : html;
+      }).join('') + '</div>' + formError() +
+      '<div class="ie-end"><button class="btn btn--sm" type="submit">' + icon('check') + 'Speichern</button>' +
+      '<button class="btn btn--ghost btn--sm" type="button" data-action="ie-cancel">Abbrechen</button><span class="ie-hint a-muted">Esc bricht ab</span></div></form>';
+  }
+  /** One editable row: label, value (links stay clickable) and a pencil button; empty values offer «Hinzufügen». */
+  function ieRow(kind, id, group, rec, label, valueHtml) {
+    var attrs = ' data-ie-kind="' + kind + '" data-ie-id="' + esc(id) + '" data-ie-key="' + group.key + '"';
+    if (ieIs(ie, kind, id, group.key)) {
+      return '<div class="ie is-editing"' + attrs + '><dt' + (kind === 'child' ? ' class="sr"' : '') + '>' + esc(label) + '</dt><dd>' + ieForm(kind, id, group, rec) + '</dd></div>';
+    }
+    var flash = ieIs(ieSaved, kind, id, group.key) ? ' is-saved' : '';
+    return '<div class="ie' + flash + (kind === 'child' ? ' ie--kid' : '') + '"' + attrs + '><dt>' + esc(label) + '</dt><dd>' +
+      (valueHtml ? '<span class="ie-val">' + valueHtml + '</span>' +
+        '<button type="button" class="ie-edit" data-action="ie-open" aria-label="' + esc(label) + ' bearbeiten">' + icon('edit') + '</button>'
+        : '<button type="button" class="ie-add" data-action="ie-open">' + icon('plus') + esc(label) + ' hinzufügen</button>') +
+      '</dd></div>';
+  }
+  function kidRow(k) {
+    var val = '<strong>' + esc(k.name) + '</strong>' + (k.age != null && k.age !== '' ? '<span class="a-muted">, ' + esc(k.age) + ' Jahre</span>' : '') +
+      (k.notes ? '<span class="note-warn">' + icon('alert') + esc(k.notes) + '</span>' : '');
+    return ieRow('child', k.id, CHILD_IE, k, k.name, val);
+  }
+
   function viewContact(id) {
     var c = M.contact(id);
     if (!c) return header('Nicht gefunden', { back: ['#kontakte', 'Kontakte'] });
@@ -488,44 +572,47 @@
     var sum = all.filter(function (b) { return b.status !== 'abgesagt' && b.kind !== 'pension' && b.amount > 0; }).reduce(function (n, b) { return n + b.amount; }, 0);
     var pensionMonthly = all.filter(function (b) { return b.kind === 'pension' && b.status === 'gebucht' && b.amount > 0; }).reduce(function (n, b) { return n + b.amount; }, 0);
     var open = all.filter(isOpenPayment).reduce(function (n, b) { return n + b.amount; }, 0);
-    var facts = [(c.salutation ? c.salutation + ' · ' : '') + 'Kontakt seit ' + fmtAgo(c.createdAt), all.length + (all.length === 1 ? ' Buchung' : ' Buchungen')];
-    if (sum) facts.push(chf(sum) + (open ? ', davon offen ' + chf(open) : ''));
-    if (pensionMonthly) facts.push('Pension ' + chf(pensionMonthly) + '/Monat');
-    var html = header(fullName(c), { back: ['#kontakte', 'Kontakte'], sub: esc(facts.join(' · ')) + (c.example ? ' · Beispiel' : ''),
-      action: '<a class="btn btn--ghost btn--sm" href="#kontakt-bearbeiten/' + esc(c.id) + '">' + icon('edit') + 'Bearbeiten</a>' });
+    var ev = contactEvents(c.id), last = ev[0];
+    var html = header(fullName(c), { back: ['#kontakte', 'Kontakte'],
+      sub: esc((c.salutation ? c.salutation + ' · ' : '') + 'Kontakt seit ' + fmtAgo(c.createdAt)) + (c.example ? ' · Beispiel' : '') });
     html += '<div class="actions">' + (c.phone ? '<a class="btn" href="tel:' + esc(c.phone.replace(/\s/g, '')) + '">' + icon('phone') + 'Anrufen</a>' : '') +
-      '<a class="btn btn--ghost" href="mailto:' + esc(c.email) + '">' + icon('mail') + 'E-Mail</a>' +
+      (c.email ? '<a class="btn' + (c.phone ? ' btn--ghost' : '') + '" href="mailto:' + esc(c.email) + '">' + icon('mail') + 'E-Mail</a>' : '') +
       '<a class="btn btn--ghost" href="#neu/' + esc(c.id) + '">' + icon('plus') + 'Buchung</a></div>';
-    var addr = [c.street, [c.zip, c.city].filter(Boolean).join(' ')].filter(Boolean).join(', ');
-    html += '<section class="card"><h2>Angaben</h2><dl class="dl">' +
-      '<dt>E-Mail</dt><dd>' + esc(c.email) + (c.noMail ? ' <span class="pill pill--abgesagt">Keine Rundmails</span>' : '') + '</dd>' +
-      (c.phone ? '<dt>Mobile</dt><dd>' + esc(c.phone) + '</dd>' : '') +
-      (addr ? '<dt>Adresse</dt><dd>' + esc(addr) + '</dd>' : '') + '</dl></section>';
+
+    // Key figures
+    var kpis = [['Buchungen', String(all.length)], ['Umsatz', sum ? chf(sum) : '–']];
+    if (open) kpis.push(['Offen', chf(open), 'warn']);
+    if (pensionMonthly) kpis.push(['Pension', chf(pensionMonthly) + '/Mt.']);
+    kpis.push(['Letzte Aktivität', last ? fmtAgo(last[0]) : fmtAgo(c.createdAt)]);
+    html += '<dl class="kpis">' + kpis.map(function (k) { return '<div class="kpi' + (k[2] ? ' kpi--' + k[2] : '') + '"><dt>' + esc(k[0]) + '</dt><dd>' + esc(k[1]) + '</dd></div>'; }).join('') + '</dl>';
+
+    // Left: who the person is (editable in place). Right: what happens with them.
+    var side = '<section class="card c-profile"><h2>Angaben</h2><dl class="ie-list">' +
+      CONTACT_IE.map(function (g) { return ieRow('contact', c.id, g, c, g.label, g.show(c)); }).join('') + '</dl>' +
+      '<label class="check"><input type="checkbox" data-nomail="' + esc(c.id) + '"' + (c.noMail ? ' checked' : '') + '> Keine Rundmails (abgemeldet)</label></section>';
     var kids = M.childrenOf(c.id);
-    if (kids.length) {
-      html += '<section class="card"><h2>Kinder</h2>' + kids.map(function (k) {
-        return '<div class="kid"><strong>' + esc(k.name) + '</strong>' + (k.age ? ', ' + esc(k.age) + ' Jahre' : '') + (k.notes ? '<div class="note-warn">' + icon('alert') + esc(k.notes) + '</div>' : '') + '</div>';
-      }).join('') + '</section>';
-    }
+    if (kids.length) side += '<section class="card c-kids"><h2>Kinder</h2><dl class="ie-list ie-list--kids">' + kids.map(kidRow).join('') + '</dl></section>';
     var owned = (M.horses ? M.horses() : []).filter(function (h) { return h.ownerId === c.id; });
-    if (owned.length) html += '<section class="card"><div class="card-head"><h2>Pferde</h2><a class="btn btn--ghost btn--sm" href="#pferd-neu/' + esc(c.id) + '">' + icon('plus') + 'Pferd</a></div><div class="list">' + owned.map(horseRow).join('') + '</div></section>';
-    html += tasksCard(M.tasks().filter(function (t) { return t.contactId === c.id; }), c.id);
-    var bookings = all.slice().reverse().sort(function (a, b) { return b.createdAt.localeCompare(a.createdAt); });
-    html += '<h2 class="group">Buchungen</h2><div class="list">' + bookings.map(function (b) { return row(b, { title: KIND_LABEL[b.kind] }); }).join('') + '</div>';
-    html += timeline(c);
-    html += '<p class="danger-line"><a class="btn-text btn-text--danger" href="#kontakt-loeschen/' + esc(c.id) + '">' + icon('trash') + 'Kontakt löschen</a></p>';
-    return html;
+    if (owned.length) side += '<section class="card"><div class="card-head"><h2>Pferde</h2><a class="btn btn--ghost btn--sm" href="#pferd-neu/' + esc(c.id) + '">' + icon('plus') + 'Pferd</a></div><div class="list">' + owned.map(horseRow).join('') + '</div></section>';
+    side += '<p class="danger-line"><a class="btn-text btn-text--danger" href="#kontakt-loeschen/' + esc(c.id) + '">' + icon('trash') + 'Kontakt löschen</a></p>';
+
+    var bookings = all.slice().sort(function (a, b) { return b.createdAt.localeCompare(a.createdAt); });
+    var main = tasksCard(M.tasks().filter(function (t) { return t.contactId === c.id; }), c.id) +
+      '<section class="c-block"><h2 class="group">Buchungen</h2>' + (bookings.length ? '<div class="list">' + bookings.map(function (b) { return row(b, { title: KIND_LABEL[b.kind] }); }).join('') + '</div>'
+        : '<p class="a-empty-line">Noch keine Buchungen. <a href="#neu/' + esc(c.id) + '">Buchung erfassen</a></p>') + '</section>' +
+      timeline(c);
+    return html + '<div class="c-detail"><div class="c-side">' + side + '</div><div class="c-main">' + main + '</div></div>';
   }
 
   /** Everything that happened with this person, newest first (Zoho «Zeitlinie»). */
   function timeline(c) {
     var ev = contactEvents(c.id);
     if (!ev.length) return '';
-    return '<h2 class="group">Zeitlinie</h2><ol class="timeline">' + ev.slice(0, 40).map(function (e) {
+    return '<section class="c-block"><h2 class="group">Zeitlinie</h2><ol class="timeline">' + ev.slice(0, 40).map(function (e) {
       var text = '<span class="tl-text">' + esc(e[2]) + '</span>';
       return '<li><span class="tl-icon">' + icon(e[1]) + '</span><span class="tl-body">' + (e[3] ? '<a href="' + e[3] + '">' + text + '</a>' : text) +
         '<span class="a-muted">' + esc(fmtAgo(e[0])) + '</span></span></li>';
-    }).join('') + '</ol>';
+    }).join('') + '</ol></section>';
   }
 
   function field(name, label, value, opts) {
@@ -539,30 +626,9 @@
   }
   function salutationField(value) {
     return '<div class="field field--wide"><label for="f-salutation">Anrede</label><select id="f-salutation" name="salutation">' +
-      [['', '–'], ['Frau', 'Frau'], ['Herr', 'Herr'], ['Familie', 'Familie']].map(function (o) { return '<option value="' + o[0] + '"' + ((value || '') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>';
+      SALUTATIONS.map(function (o) { return '<option value="' + o[0] + '"' + ((value || '') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>';
   }
   function formError() { return '<p class="form-error" role="alert" data-error hidden></p>'; }
-
-  function viewContactEdit(id) {
-    var c = M.contact(id);
-    if (!c) return header('Nicht gefunden', { back: ['#kontakte', 'Kontakte'] });
-    var html = header('Kontakt bearbeiten', { back: ['#kontakt/' + id, fullName(c)] });
-    html += '<form class="card form-grid" data-form="contact-edit" data-id="' + esc(id) + '" novalidate><h2>Angaben</h2>' +
-      salutationField(c.salutation) +
-      field('firstName', 'Vorname', c.firstName, { required: true }) + field('lastName', 'Nachname', c.lastName, { required: true }) +
-      field('email', 'E-Mail', c.email, { type: 'email', required: true, inputmode: 'email', wide: true }) + field('phone', 'Mobile', c.phone, { type: 'tel', inputmode: 'tel' }) +
-      field('street', 'Strasse', c.street, { wide: true }) + field('zip', 'PLZ', c.zip, { inputmode: 'numeric' }) + field('city', 'Ort', c.city) +
-      '<label class="check field--wide"><input type="checkbox" name="noMail"' + (c.noMail ? ' checked' : '') + '> Keine Rundmails (abgemeldet)</label>' +
-      formError() + '<div class="form-end"><button class="btn" type="submit">Speichern</button><a class="btn btn--ghost" href="#kontakt/' + esc(id) + '">Abbrechen</a></div></form>';
-    M.childrenOf(id).forEach(function (k) {
-      html += '<form class="card form-grid" data-form="child-edit" data-id="' + esc(k.id) + '" novalidate><h2>Kind</h2>' +
-        field('name', 'Name', k.name, { required: true }) + field('age', 'Alter', k.age, { type: 'number', inputmode: 'numeric', min: 0, max: 25 }) +
-        field('notes', 'Hinweise (Allergien, Gesundheit …)', k.notes, { textarea: true, wide: true }) +
-        formError() + '<div class="form-end"><button class="btn btn--ghost" type="submit">Kind speichern</button><span class="saved" data-saved hidden>Gespeichert</span></div></form>';
-    });
-    return html;
-  }
-
   function viewContactDelete(id) {
     var c = M.contact(id);
     if (!c) return header('Nicht gefunden', { back: ['#kontakte', 'Kontakte'] });
@@ -1224,6 +1290,12 @@
     return html;
   }
 
+  app.addEventListener('change', function (e) {
+    var box = e.target.closest('[data-nomail]');
+    if (!box) return;
+    var on = box.checked;
+    save(M.updateContact(box.getAttribute('data-nomail'), { noMail: on }), null, on ? 'Bekommt keine Rundmails mehr' : 'Bekommt wieder Rundmails').then(function () { render(true); }, function () { box.checked = !on; });
+  });
   var mailingDirty = false, previewTimer;
   app.addEventListener('input', function (e) {
     var form = e.target.closest('[data-form="mailing"]');
@@ -1236,24 +1308,29 @@
 
   /* ---------- router ---------- */
   var TAB_OF = { heute: 'heute', anfragen: 'anfragen', anfrage: 'anfragen', neu: 'anfragen', aufgaben: 'aufgaben', aufgabe: 'aufgaben', 'aufgabe-neu': 'aufgaben',
-    termine: 'termine', verfuegbarkeit: 'termine', camps: 'camps', camp: 'camps', kontakte: 'kontakte', kontakt: 'kontakte', 'kontakt-bearbeiten': 'kontakte', 'kontakt-loeschen': 'kontakte', konto: 'konto', mehr: 'mehr', team: 'team', person: 'team', 'person-neu': 'team', stall: 'stall', pferd: 'stall', 'pferd-neu': 'stall', import: 'import', abschluesse: 'abschluesse', rundmails: 'rundmails', rundmail: 'rundmails' };
+    termine: 'termine', verfuegbarkeit: 'termine', camps: 'camps', camp: 'camps', kontakte: 'kontakte', kontakt: 'kontakte', 'kontakt-loeschen': 'kontakte', konto: 'konto', mehr: 'mehr', team: 'team', person: 'team', 'person-neu': 'team', stall: 'stall', pferd: 'stall', 'pferd-neu': 'stall', import: 'import', abschluesse: 'abschluesse', rundmails: 'rundmails', rundmail: 'rundmails' };
   // On phones these live behind «Mehr»
   var UNDER_MORE = { termine: 1, camps: 1, konto: 1, mehr: 1, team: 1, stall: 1, import: 1, abschluesse: 1, rundmails: 1 };
   var current = '';
   function render(keepFocus) {
     var hash = location.hash.replace(/^#/, '') || 'heute';
     var parts = hash.split('/'), route = parts[0], id = decodeURIComponent(parts[1] || '');
+    if (route === 'kontakt-bearbeiten') { // old edit page: fields now edit in place on the contact
+      route = 'kontakt'; hash = 'kontakt/' + parts[1];
+      history.replaceState(null, '', '#' + hash);
+    }
     if (route !== 'verfuegbarkeit') draft = null;
+    if (hash !== current) { ie = null; ieSaved = null; }
     var views = {
       anfragen: viewInbox, anfrage: viewBooking, termine: viewAppointments, verfuegbarkeit: viewAvailability,
       camps: viewCamps, camp: viewCamp, kontakte: viewContacts, kontakt: viewContact,
-      'kontakt-bearbeiten': viewContactEdit, 'kontakt-loeschen': viewContactDelete, neu: viewNewBooking, konto: viewAccount,
+      'kontakt-loeschen': viewContactDelete, neu: viewNewBooking, konto: viewAccount,
       heute: viewToday, aufgaben: viewTasks, aufgabe: viewTaskForm, 'aufgabe-neu': viewTaskForm, mehr: viewMore,
       team: viewTeam, person: viewMember, 'person-neu': viewMemberNew, stall: viewStable, pferd: viewHorse, 'pferd-neu': viewHorseNew, import: viewImport, abschluesse: viewDeals, rundmails: viewMailings, rundmail: viewMailing
     };
     app.innerHTML = (views[route] || viewToday)(id);
     if (route === 'rundmail' && mailing(id)) fillPreview(mailing(id));
-    app.classList.toggle('is-wide', route === 'kontakte');
+    app.classList.toggle('is-wide', route === 'kontakte' || route === 'kontakt');
     var tab = TAB_OF[route] || 'heute';
     document.querySelectorAll('.a-tabs a').forEach(function (a) {
       var t = a.getAttribute('data-tab');
@@ -1273,17 +1350,71 @@
     current = hash;
   }
   window.addEventListener('hashchange', function () { if (ready) render(); });
+  /* Column drag & drop: table headers (left/right) and the items in «Spalten» (up/down, grip handle).
+     Pointer events, so mouse, pen and touch behave the same; a short move (< 6px) stays a click. */
+  var colDrag = null;
+  app.addEventListener('pointerdown', function (e) {
+    if (e.button !== 0) return;
+    var grip = e.target.closest('[data-grip]');
+    var el = grip ? grip.closest('.col-item') : e.target.closest('.ctable th[data-col]');
+    if (!el || (!grip && e.pointerType === 'touch')) return; // on touch, headers scroll; use the menu
+    if (grip) e.preventDefault();
+    colDrag = { el: el, key: el.getAttribute('data-col'), vertical: !!grip, x: e.clientX, y: e.clientY, active: false, target: null, id: e.pointerId };
+  });
+  document.addEventListener('pointermove', function (e) {
+    var d = colDrag;
+    if (!d || e.pointerId !== d.id) return;
+    var dx = e.clientX - d.x, dy = e.clientY - d.y;
+    if (!d.active) {
+      if (Math.abs(d.vertical ? dy : dx) < 6) return;
+      d.active = true; d.el.classList.add('is-dragging'); document.body.classList.add('is-col-dragging');
+    }
+    e.preventDefault();
+    d.el.style.transform = d.vertical ? 'translateY(' + dy + 'px)' : 'translateX(' + dx + 'px)';
+    // the other items (the dragged one follows the pointer, so it never counts as a target)
+    var sibs = Array.prototype.slice.call(d.el.parentNode.children).filter(function (n) { return n !== d.el && n.hasAttribute('data-col'); });
+    var pos = d.vertical ? e.clientY : e.clientX, target = sibs.length;
+    for (var i = 0; i < sibs.length; i++) {
+      var r = sibs[i].getBoundingClientRect(), mid = d.vertical ? r.top + r.height / 2 : r.left + r.width / 2;
+      if (pos < mid) { target = i; break; }
+    }
+    sibs.forEach(function (n, i) { n.classList.toggle('drop-before', i === target); n.classList.toggle('drop-after', target === sibs.length && i === sibs.length - 1); });
+    d.target = { before: sibs[target] ? sibs[target].getAttribute('data-col') : null, last: sibs.length ? sibs[sibs.length - 1].getAttribute('data-col') : null };
+  }, { passive: false });
+  function endColDrag(e, cancel) {
+    var d = colDrag;
+    if (!d || e.pointerId !== d.id) return;
+    colDrag = null;
+    if (!d.active) return;
+    document.body.classList.remove('is-col-dragging');
+    d.el.classList.remove('is-dragging'); d.el.style.transform = '';
+    d.el.parentNode.querySelectorAll('.drop-before, .drop-after').forEach(function (n) { n.classList.remove('drop-before', 'drop-after'); });
+    // swallow the click that follows a drag (it would sort the column)
+    function stop(ev) { ev.stopPropagation(); ev.preventDefault(); }
+    document.addEventListener('click', stop, { capture: true, once: true });
+    setTimeout(function () { document.removeEventListener('click', stop, { capture: true }); }, 0);
+    if (cancel || !d.target) return;
+    // Visible headers can be a subset of all columns: place it before the column it was dropped on, or after the last one
+    var all = orderedCols().map(function (c) { return c[0]; });
+    var to = d.target.before ? all.indexOf(d.target.before) : all.indexOf(d.target.last) + 1;
+    if (all.indexOf(d.key) < to) to--;
+    moveCol(d.key, to); refreshColMenu(); refreshContacts();
+  }
+  document.addEventListener('pointerup', function (e) { endColDrag(e, false); });
+  document.addEventListener('pointercancel', function (e) { endColDrag(e, true); });
+
   // Column chooser: close on outside click and Escape (focus back to its button)
   document.addEventListener('click', function (e) {
-    app.querySelectorAll('details.col-menu[open]').forEach(function (d) { if (!d.contains(e.target)) d.open = false; });
+    app.querySelectorAll('details.col-menu[open]').forEach(function (d) { if (document.contains(e.target) && !d.contains(e.target)) d.open = false; /* re-rendered menu items are detached, not outside */ });
   });
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape') return;
+    if (e.target.closest && e.target.closest('[data-form="ie"]')) { e.preventDefault(); ieClose(false); return; }
     var d = app.querySelector('details.col-menu[open]');
     if (d) { d.open = false; d.querySelector('summary').focus(); }
   });
   // Re-render after data changes, but never under someone's fingers in a form.
-  M.onChange(function () { if (ready && !/^#(verfuegbarkeit|kontakt-bearbeiten|kontakt-loeschen|neu|konto|aufgabe|person|pferd|import|rundmail\/)/.test(location.hash)) render(true); });
+  M.onChange(function () { if (ready && !app.querySelector('.ie.is-editing') && !/^#(verfuegbarkeit|kontakt-loeschen|neu|konto|aufgabe|person|pferd|import|rundmail\/)/.test(location.hash)) render(true); });
 
   /* ---------- saving ---------- */
   var toast = document.createElement('div');
@@ -1320,6 +1451,57 @@
     return out;
   }
 
+  /* ---------- inline editing (contact detail) ---------- */
+  function ieRowEl(slot) {
+    return slot && app.querySelector('.ie[data-ie-kind="' + slot.kind + '"][data-ie-key="' + slot.key + '"][data-ie-id="' + (window.CSS && CSS.escape ? CSS.escape(slot.id) : slot.id) + '"]');
+  }
+  function ieOpenRow(el) {
+    if (!el) return;
+    var open = app.querySelector('.ie.is-editing');
+    if (open && open !== el && ieDirty(open.querySelector('form')) && !confirm('Ungespeicherte Änderung verwerfen?')) return;
+    ie = { kind: el.getAttribute('data-ie-kind'), id: el.getAttribute('data-ie-id'), key: el.getAttribute('data-ie-key') };
+    ieSaved = null;
+    render(true);
+    var f = ieRowEl(ie), inp = f && f.querySelector('input:not([type=hidden]), select, textarea');
+    if (inp) {
+      // Name group: start in the first name, not the salutation
+      var first = f.querySelector('[name="firstName"]') || inp;
+      first.focus();
+      if (first.select && first.type !== 'number' && first.tagName !== 'SELECT') first.select();
+      f.scrollIntoView({ block: 'nearest' });
+    }
+  }
+  function ieDirty(form) {
+    return !!form && Array.prototype.some.call(form.elements, function (el) { return el.name && el.value !== (el.tagName === 'SELECT' ? (el.querySelector('option[selected]') || el.options[0]).value : el.defaultValue); });
+  }
+  /** Close the open editor and give focus back to its row. */
+  function ieClose(saved) {
+    var slot = ie;
+    ie = null; ieSaved = saved ? slot : null;
+    render(true);
+    var el = ieRowEl(slot), btn = el && el.querySelector('.ie-edit, .ie-add');
+    if (btn) btn.focus();
+    if (saved) setTimeout(function () { var r = ieRowEl(slot); if (r) r.classList.remove('is-saved'); if (ieSaved === slot) ieSaved = null; }, 1600);
+  }
+  function ieSave(form, v) {
+    var kind = form.getAttribute('data-kind'), id = form.getAttribute('data-id'), key = form.getAttribute('data-key');
+    if (!ieDirty(form)) { ieClose(false); return; }
+    var box = form.querySelector('[data-error]');
+    function fail(msg, name) {
+      box.textContent = msg; box.hidden = false;
+      var el = name && form.querySelector('[name="' + name + '"]');
+      if (el) { el.setAttribute('aria-invalid', 'true'); el.focus(); }
+    }
+    Array.prototype.forEach.call(form.querySelectorAll('[aria-invalid]'), function (el) { el.removeAttribute('aria-invalid'); });
+    if (kind === 'contact' && key === 'name' && !v.firstName.trim() && !v.lastName.trim()) return fail('Bitte gib einen Vor- oder Nachnamen ein.', 'firstName');
+    if (kind === 'contact' && key === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email.trim())) return fail('Bitte gib eine gültige E-Mail-Adresse ein.', 'email');
+    if (kind === 'child' && !v.name.trim()) return fail('Bitte gib den Namen des Kindes ein.', 'name');
+    var p = kind === 'child' ? M.updateChild(id, v) : M.updateContact(id, v);
+    save(p, form, 'Gespeichert').then(function () { ieClose(true); }, function () {
+      var inp = form.querySelector('input, textarea'); if (inp) inp.focus();
+    });
+  }
+
   /* ---------- events ---------- */
   function bookingId() { return decodeURIComponent((location.hash.split('/')[1] || '')); }
 
@@ -1328,6 +1510,11 @@
     if (ds) { dealFilter.status = ds.getAttribute('data-deal-status'); render(true); return; }
     var tf = e.target.closest('[data-task-filter]');
     if (tf) { taskFilter = tf.getAttribute('data-task-filter'); render(true); return; }
+    var ieBtn = e.target.closest('[data-action="ie-open"], [data-action="ie-cancel"]');
+    if (ieBtn) { if (ieBtn.getAttribute('data-action') === 'ie-cancel') ieClose(false); else ieOpenRow(ieBtn.closest('.ie')); return; }
+    // A click on a row's empty space opens it too (not on links, not while selecting text to copy)
+    var ieRowEl = e.target.closest('.ie:not(.is-editing)');
+    if (ieRowEl && !e.target.closest('a, button') && !String(window.getSelection ? window.getSelection() : '')) { ieOpenRow(ieRowEl); return; }
     var t = e.target.closest('[data-action], [data-filter], [data-filter-link]');
     if (!t) return;
     if (t.hasAttribute('data-filter-link')) { inboxFilter = t.getAttribute('data-filter-link'); return; }
@@ -1431,9 +1618,17 @@
     }
     if (a === 'contact-cols-reset') {
       contactCols = CONTACT_COLS.filter(function (c) { return c[2]; }).map(function (c) { return c[0]; });
-      store('hm-crm-contact-cols', contactCols);
-      app.querySelectorAll('[data-contact-col]').forEach(function (i) { i.checked = colOn(i.getAttribute('data-contact-col')); });
-      refreshContacts();
+      contactOrder = [];
+      store('hm-crm-contact-cols', contactCols); store('hm-crm-contact-order', contactOrder);
+      refreshColMenu(); refreshContacts();
+    }
+    if (a === 'contact-col-move') {
+      var mk = t.getAttribute('data-key'), md = +t.getAttribute('data-dir');
+      var idx = orderedCols().map(function (c) { return c[0]; }).indexOf(mk);
+      moveCol(mk, idx + md); refreshColMenu(); refreshContacts();
+      var again = app.querySelector('[data-action="contact-col-move"][data-key="' + mk + '"][data-dir="' + md + '"]');
+      if (again && again.disabled) again = app.querySelector('[data-action="contact-col-move"][data-key="' + mk + '"]:not([disabled])');
+      if (again) again.focus();
     }
     if (a === 'contacts-csv') {
       var rows = [['Anrede', 'Vorname', 'Nachname', 'E-Mail', 'Mobile', 'Strasse', 'PLZ', 'Ort', 'Kinder', 'Anfragen', 'Kontakt seit', 'Letzte Aktivität', 'Aktivität']];
@@ -1513,6 +1708,7 @@
     if (!f) return;
     e.preventDefault();
     var form = e.target, v = values(form);
+    if (f === 'ie') { ieSave(form, v); return; }
     if (f === 'note') {
       if (!v.text.trim()) return;
       save(M.addNote(bookingId(), v.text), form, 'Notiz gespeichert').then(function () { render(true); }, function () {});
@@ -1562,13 +1758,6 @@
         say(r && r.demo ? 'Demo: als gesendet markiert – es wurden keine E-Mails verschickt' : 'Versand gestartet – ' + r.recipients + ' E-Mails, etwa ' + r.hours + ' Std.');
         render(true);
       }, function () {});
-    }
-    if (f === 'contact-edit') {
-      var cid = form.getAttribute('data-id');
-      save(M.updateContact(cid, v), form, 'Kontakt gespeichert').then(function () { location.hash = '#kontakt/' + cid; }, function () {});
-    }
-    if (f === 'child-edit') {
-      save(M.updateChild(form.getAttribute('data-id'), v), form, 'Gespeichert').then(function () { var s2 = form.querySelector('[data-saved]'); if (s2) s2.hidden = false; }, function () {});
     }
     if (f === 'contact-delete') {
       save(M.deleteContact(form.getAttribute('data-id'), v.confirm), form, 'Kontakt gelöscht').then(function () { location.hash = '#kontakte'; render(); }, function () {});
