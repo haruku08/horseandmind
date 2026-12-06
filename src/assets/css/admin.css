@@ -316,7 +316,12 @@ textarea { resize: vertical; width: 100%; }
 .login .card { gap: var(--s3); }
 .login .key { font: 600 16px/1.6 ui-monospace, Menlo, monospace; letter-spacing: .04em; word-break: break-all; background: var(--page); border-radius: 7px; padding: var(--s2) var(--s3); margin: 0; }
 .login .codes { columns: 2; font: 15px/1.9 ui-monospace, Menlo, monospace; margin: 0; }
-body.is-login .a-tabs, body.is-login .a-side-foot, body.is-login .a-top-actions .a-link:not([href="/"]) { display: none; }
+/* Before the login check and on the login screen: only the form, no CRM chrome. */
+body:not(.is-ready) .a-side, body:not(.is-ready) .a-top, body.is-login .a-side, body.is-login .a-top { display: none !important; }
+body:not(.is-ready), body.is-login { padding: 0 !important; }
+body.is-login .a-main { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: var(--s5) var(--s4); }
+body.is-login #app { width: 100%; max-width: 440px; }
+body.is-login .login { margin: 0 auto; width: 100%; }
 
 @media (prefers-reduced-motion: no-preference) {
   .row, .btn, .chip, .steps button, .a-tabs a { transition: background-color .12s, color .12s, border-color .12s; }

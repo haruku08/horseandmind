@@ -671,12 +671,13 @@
   function start() {
     ready = true;
     document.body.classList.remove('is-login');
+    document.body.classList.add('is-ready');
     render();
   }
 
   /* ---------- login (live only) ---------- */
   function showLogin(notice) {
-    document.body.classList.add('is-login');
+    document.body.classList.add('is-login', 'is-ready');
     document.title = 'Anmelden | CRM Horse & Mind';
     app.innerHTML = '<div class="login"><h1 tabindex="-1">Anmelden</h1>' + (notice ? '<p class="a-muted">' + esc(notice) + '</p>' : '') +
       '<form class="card" data-login="password" novalidate>' +
