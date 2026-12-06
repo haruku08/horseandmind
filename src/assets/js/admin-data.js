@@ -67,6 +67,9 @@
       createBooking: later(MOCK.createBooking), deleteContact: later(MOCK.deleteContact),
       resendMail: function () { return Promise.reject(fail('Im Demo-Modus werden keine E-Mails gesendet.')); },
       bulk: sequence,
+      mailings: MOCK.mailings, mailingAudience: MOCK.mailingAudience,
+      createMailing: later(MOCK.createMailing), updateMailing: later(MOCK.updateMailing), deleteMailing: later(MOCK.deleteMailing),
+      testMailing: later(MOCK.testMailing), sendMailing: later(MOCK.sendMailing), cancelMailing: later(MOCK.cancelMailing),
       reset: MOCK.reset, onChange: MOCK.onChange
     };
     return;
@@ -188,6 +191,14 @@
     createBooking: function (fields) { return write('POST', '/admin/bookings', fields); },
     deleteContact: function (id, confirmEmail) { return write('DELETE', '/admin/contacts/' + encodeURIComponent(id), { confirm: confirmEmail }); },
     resendMail: function (id) { return write('POST', '/admin/mails/' + encodeURIComponent(id) + '/resend', {}); },
+    mailings: function () { return (snap && snap.mailings) || []; },
+    mailingAudience: function () { return (snap && snap.mailingAudience) || { recipients: 0, unsubscribed: 0, noEmail: 0 }; },
+    createMailing: function (f) { return write('POST', '/admin/mailings', f); },
+    updateMailing: function (id, f) { return write('PATCH', '/admin/mailings/' + encodeURIComponent(id), f); },
+    deleteMailing: function (id) { return write('DELETE', '/admin/mailings/' + encodeURIComponent(id), {}); },
+    testMailing: function (id) { return write('POST', '/admin/mailings/' + encodeURIComponent(id) + '/test', {}); },
+    sendMailing: function (id, confirmCount) { return write('POST', '/admin/mailings/' + encodeURIComponent(id) + '/send', { confirm: confirmCount }); },
+    cancelMailing: function (id) { return write('POST', '/admin/mailings/' + encodeURIComponent(id) + '/cancel', {}); },
 
     reset: null,
     /** Several writes in a row (bulk edit) with a single reload at the end. */

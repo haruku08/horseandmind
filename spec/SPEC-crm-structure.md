@@ -16,7 +16,7 @@ Principle against Zoho's clutter: **no empty fields on screen.** A contact page 
 | Kontakt-Besitzer | who is responsible | **Zuständig** (team member) on contact, booking and to-do |
 | «Twitter» | name of the child | **Kinder** (own records, linked to the parent) |
 | «Fax» | **the product** (owner, 6 Dec 2026): camp + date, group, coaching, 30-min analysis; «WARTELISTE» prefix for the waitlist | **Buchung** of an Angebot (camp date, group) with **Warteliste** flag |
-| Abschluss (deal) with amount + stage | what was sold, for how much, how far | **Buchung** with **Betrag**, **bezahlt** and status Neu → Kontaktiert → Gebucht → Bezahlt → Abgeschlossen |
+| Abschluss (deal) with amount + stage | what was sold, for how much, how far | **Buchung** with **Betrag**, **bezahlt** and status Neu → Kontaktiert → Gebucht → Bezahlt → Abgeschlossen. **No separate «Abschlüsse» view** (owner, 6 Dec 2026): Zoho deals are Buchungen; «Buchungen» shows Betrag, CHF total of the selection (without pensions and cancelled), Produkt/Jahr filters, search, an «Alle» chip and a CSV with amounts. The word «Abschlüsse» stays only on the Zoho-Import screen. |
 | Offene / geschlossene Aktivitäten, Meetings | calls, tasks with a date | **Aufgaben** (to-dos with due date, type, done/open) |
 | Notizen, E-Mails, Zeitlinie | history | **Zeitlinie** per contact: bookings, notes, sent mails, status changes, done to-dos |
 | Anhänge | documents | later (contracts for boarders) – see open questions |

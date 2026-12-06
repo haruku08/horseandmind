@@ -140,23 +140,77 @@
     ['kontaktiert', 'Kontaktiert', function (b) { return b.status === 'kontaktiert'; }],
     ['gebucht', 'Gebucht', function (b) { return b.status === 'gebucht'; }],
     ['bezahlt', 'Bezahlt', function (b) { return b.status === 'bezahlt'; }],
-    ['erledigt', 'Erledigt', function (b) { return b.status === 'abgeschlossen' || b.status === 'abgesagt'; }]
+    ['erledigt', 'Erledigt', function (b) { return b.status === 'abgeschlossen' || b.status === 'abgesagt'; }],
+    ['alle', 'Alle', function () { return true; }]
   ];
 
+  /* Product and date of a booking – for the Produkt / Jahr filters and the CSV */
+  function productOf(b) {
+    if (b.kind === 'camp' || b.kind === 'group') { var o = b.campId ? M.camp(b.campId) : null; if (o) return o.title + (o.label ? ' ' + o.label : ''); }
+    if (b.kind === 'appointment') return M.serviceLabel(b.service);
+    if (b.kind === 'pension') { var h = horseOf(b.horseId); return 'Pension' + (h ? ' ' + h.name : ''); }
+    if (b.kind === 'interest') return 'Camp-Interesse';
+    return (b.details && b.details.product) || KIND_LABEL[b.kind] || b.kind;
+  }
+  function bookingDate(b) {
+    if ((b.kind === 'camp' || b.kind === 'group') && b.campId) { var o = M.camp(b.campId); if (o && o.start) return o.start; }
+    if (b.kind === 'appointment' && b.start) return b.start.slice(0, 10);
+    if (b.kind === 'pension' && b.from) return b.from;
+    return b.createdAt.slice(0, 10);
+  }
+  /** Sum of the amounts – without pensions (monthly) and cancelled bookings. */
+  function bookingSum(rows) {
+    return rows.reduce(function (n, b) { return b.kind !== 'pension' && b.status !== 'abgesagt' && b.amount > 0 ? n + b.amount : n; }, 0);
+  }
+  var bookingFilter = { product: '', year: '', q: '' };
+  function bookingBase() {
+    var q = bookingFilter.q.trim().toLowerCase();
+    return M.data().bookings.filter(function (b) {
+      if (bookingFilter.product && productOf(b) !== bookingFilter.product) return false;
+      if (bookingFilter.year && bookingDate(b).slice(0, 4) !== bookingFilter.year) return false;
+      if (q && (fullName(M.contact(b.contactId)) + ' ' + productOf(b)).toLowerCase().indexOf(q) === -1) return false;
+      return true;
+    });
+  }
+
   function viewInbox() {
+    var all = M.data().bookings;
+    var years = {}, products = {};
+    all.forEach(function (b) { years[bookingDate(b).slice(0, 4)] = 1; products[productOf(b)] = 1; });
     // reverse first: entries from the same minute keep newest-first order (sort is stable)
-    var all = M.data().bookings.slice().reverse().sort(function (a, b) { return b.createdAt.localeCompare(a.createdAt); });
+    var base = bookingBase().reverse().sort(function (a, b) { return b.createdAt.localeCompare(a.createdAt); });
     var current = FILTERS.filter(function (f) { return f[0] === inboxFilter; })[0] || FILTERS[0];
-    var list = all.filter(current[2]);
+    var list = base.filter(current[2]);
     var chips = FILTERS.map(function (f) {
-      var n = all.filter(f[2]).length;
+      var n = base.filter(f[2]).length;
       return '<button type="button" class="chip" data-filter="' + f[0] + '" aria-pressed="' + (f === current) + '">' + f[1] + ' <span>' + n + '</span></button>';
     }).join('');
-    return header('Buchungen', { action: '<a class="btn btn--sm" href="#neu">' + icon('plus') + 'Buchung</a>' }) +
-      '<div class="chips" role="group" aria-label="Filter">' + chips + '</div>' +
-      (list.length ? '<div class="list list--table"><div class="list-head" aria-hidden="true"><span>Name</span><span>Anfrage</span><span>Eingang</span><span>Status</span></div>' + list.map(function (b) { return row(b); }).join('') + '</div>'
-        : all.length ? '<p class="a-empty-line">Keine Anfragen in dieser Ansicht.</p>'
-        : empty('Noch keine Anfragen', 'Anmeldungen aus den Formularen der Website erscheinen hier. Buchungen per Telefon oder WhatsApp kannst du von Hand erfassen.', ['#neu', 'Buchung erfassen']));
+    var filtered = bookingFilter.product || bookingFilter.year || bookingFilter.q.trim();
+    var html = header('Buchungen', { action: '<span class="v-actions"><button type="button" class="btn btn--ghost btn--sm" data-action="bookings-csv">' + icon('download') + 'CSV</button>' +
+      '<a class="btn btn--sm" href="#neu">' + icon('plus') + 'Buchung</a></span>' }) +
+      '<div class="chips" role="group" aria-label="Status">' + chips + '</div>';
+    if (all.length) {
+      html += '<div class="b-filters"><div class="search">' + icon('search') + '<label class="sr" for="b-q">Suchen</label><input id="b-q" type="search" placeholder="Name oder Produkt" value="' + esc(bookingFilter.q) + '" autocomplete="off"></div>' +
+        '<label class="inline-select"><span>Produkt</span><select data-b-filter="product"><option value="">Alle</option>' +
+        Object.keys(products).sort(function (a, b) { return a.localeCompare(b, 'de'); }).map(function (p) { return '<option' + (bookingFilter.product === p ? ' selected' : '') + '>' + esc(p) + '</option>'; }).join('') + '</select></label>' +
+        '<label class="inline-select"><span>Jahr</span><select data-b-filter="year"><option value="">Alle</option>' +
+        Object.keys(years).sort().reverse().map(function (y) { return '<option' + (bookingFilter.year === y ? ' selected' : '') + '>' + y + '</option>'; }).join('') + '</select></label>' +
+        (filtered ? '<button type="button" class="btn-text" data-action="b-filter-reset">Filter zurücksetzen</button>' : '') + '</div>';
+    }
+    if (!list.length) return html + (all.length ? '<p class="a-empty-line">Keine Buchungen in dieser Auswahl.</p>'
+      : empty('Noch keine Buchungen', 'Anmeldungen aus den Formularen der Website erscheinen hier. Buchungen per Telefon oder WhatsApp kannst du von Hand erfassen.', ['#neu', 'Buchung erfassen']));
+    var thisYear = M.today().slice(0, 4);
+    html += '<div class="list list--table bookings"><div class="list-head" aria-hidden="true"><span>Name</span><span>Buchung</span><span>Betrag</span><span>Eingang</span><span>Status</span></div>' +
+      list.map(function (b) {
+        var amt = b.amount > 0 ? chf(b.amount) + (b.kind === 'pension' ? '/Mt.' : '') : '–';
+        var when = fmtAgo(b.createdAt) + (b.createdAt.slice(0, 4) !== thisYear && dayDiff(M.today(), b.createdAt.slice(0, 10)) >= 7 ? ' ' + b.createdAt.slice(0, 4) : '');
+        return '<a class="row' + (b.status === 'neu' ? ' row--new' : '') + '" href="#anfrage/' + esc(b.id) + '"><span class="row-main"><strong>' + esc(fullName(M.contact(b.contactId))) + '</strong><span>' + esc(summary(b)) + '</span></span>' +
+          '<span class="b-amt">' + esc(amt) + (b.paidAt ? ' <span class="a-muted">bezahlt</span>' : '') + '</span>' +
+          '<span class="row-side"><span class="b-when">' + esc(when) + '</span>' + pill(b.status) + '</span></a>';
+      }).join('') + '</div>' +
+      '<p class="b-total"><strong>' + list.length + (list.length === 1 ? ' Buchung' : ' Buchungen') + ' · ' + esc(chf(bookingSum(list)) || 'CHF 0') + '</strong>' +
+      ' <span class="a-muted">(ohne Pensionen und Abgesagte)</span></p>';
+    return html;
   }
 
   function viewBooking(id) {
@@ -236,7 +290,7 @@
     Object.keys(d).forEach(function (k) {
       if (['agb', 'privacy', 'interest'].indexOf(k) === -1 && d[k] !== '' && d[k] != null) dl.push([esc(k), esc(d[k])]);
     });
-    html += '<section class="card"><h2>Anfrage</h2><dl class="dl">' + dl.map(function (x) { return '<dt>' + x[0] + '</dt><dd>' + x[1] + '</dd>'; }).join('') + '</dl></section>';
+    html += '<section class="card"><h2>Buchung</h2><dl class="dl">' + dl.map(function (x) { return '<dt>' + x[0] + '</dt><dd>' + x[1] + '</dd>'; }).join('') + '</dl></section>';
 
     // E-mails sent for this booking (live only)
     var mails = M.mailsOf(b.id);
@@ -671,6 +725,65 @@
     }
   }
 
+  /* ---------- contact detail: every field edits in place ---------- */
+  var ie = null; // open inline editor: { kind: 'contact'|'child', id, key }
+  var ieSaved = null; // row that was just saved (brief highlight), same shape
+  var SALUTATIONS = [['', '–'], ['Frau', 'Frau'], ['Herr', 'Herr'], ['Familie', 'Familie']];
+  /** Field groups that edit together. inputs: [name, label, opts] */
+  var CONTACT_IE = [
+    { key: 'name', label: 'Name', inputs: [['salutation', 'Anrede', { select: SALUTATIONS }], ['firstName', 'Vorname', { autocomplete: 'off' }], ['lastName', 'Nachname', {}]],
+      show: function (c) { return (c.salutation ? '<span class="a-muted">' + esc(c.salutation) + '</span> ' : '') + esc(fullName(c)); } },
+    { key: 'email', label: 'E-Mail', inputs: [['email', 'E-Mail', { type: 'email', inputmode: 'email' }]],
+      show: function (c) { return c.email ? '<a href="mailto:' + esc(c.email) + '">' + esc(c.email) + '</a>' : ''; } },
+    { key: 'phone', label: 'Mobile', inputs: [['phone', 'Mobile', { type: 'tel', inputmode: 'tel' }]],
+      show: function (c) { return c.phone ? '<a href="tel:' + esc(c.phone.replace(/\s/g, '')) + '">' + esc(c.phone) + '</a>' : ''; } },
+    { key: 'address', label: 'Adresse', inputs: [['street', 'Strasse', { wide: true }], ['zip', 'PLZ', { inputmode: 'numeric', short: true }], ['city', 'Ort', {}]],
+      show: function (c) {
+        var town = [c.zip, c.city].filter(Boolean).join(' ');
+        return c.street || town ? esc(c.street || '') + (c.street && town ? '<br>' : '') + esc(town) : '';
+      } }
+  ];
+  var CHILD_IE = { key: 'child', inputs: [['name', 'Name', {}], ['age', 'Alter', { type: 'number', inputmode: 'numeric', min: 0, max: 25, short: true }], ['notes', 'Hinweise (Allergien, Gesundheit …)', { textarea: true, wide: true }]] };
+  function ieIs(slot, kind, id, key) { return !!slot && slot.kind === kind && slot.id === id && slot.key === key; }
+
+  function ieInput(inp, value, uid) {
+    var name = inp[0], label = inp[1], o = inp[2], id = 'ie-' + uid + '-' + name;
+    var ctl = o.select ? '<select id="' + id + '" name="' + name + '">' + o.select.map(function (s) { return '<option value="' + s[0] + '"' + ((value || '') === s[0] ? ' selected' : '') + '>' + s[1] + '</option>'; }).join('') + '</select>'
+      : o.textarea ? '<textarea id="' + id + '" name="' + name + '" rows="2">' + esc(value || '') + '</textarea>'
+      : '<input id="' + id + '" name="' + name + '" type="' + (o.type || 'text') + '" value="' + esc(value == null ? '' : value) + '" autocomplete="off"' +
+        (o.inputmode ? ' inputmode="' + o.inputmode + '"' : '') + (o.min != null ? ' min="' + o.min + '" max="' + o.max + '"' : '') + '>';
+    return '<div class="field' + (o.wide ? ' ie-wide' : '') + (o.short ? ' ie-short' : '') + '"><label for="' + id + '">' + esc(label) + '</label>' + ctl + '</div>';
+  }
+  function ieForm(kind, id, group, rec) {
+    var uid = (kind + '-' + id + '-' + group.key).replace(/[^a-z0-9-]/gi, '');
+    var one = group.inputs.length === 1;
+    return '<form class="ie-form' + (one ? ' ie-form--one' : '') + '" data-form="ie" data-kind="' + kind + '" data-id="' + esc(id) + '" data-key="' + group.key + '" novalidate>' +
+      '<div class="ie-fields">' + group.inputs.map(function (inp) {
+        var html = ieInput(inp, rec[inp[0]], uid);
+        return one ? html.replace('<label', '<label class="sr"') : html;
+      }).join('') + '</div>' + formError() +
+      '<div class="ie-end"><button class="btn btn--sm" type="submit">' + icon('check') + 'Speichern</button>' +
+      '<button class="btn btn--ghost btn--sm" type="button" data-action="ie-cancel">Abbrechen</button><span class="ie-hint a-muted">Esc bricht ab</span></div></form>';
+  }
+  /** One editable row: label, value (links stay clickable) and a pencil button; empty values offer «Hinzufügen». */
+  function ieRow(kind, id, group, rec, label, valueHtml) {
+    var attrs = ' data-ie-kind="' + kind + '" data-ie-id="' + esc(id) + '" data-ie-key="' + group.key + '"';
+    if (ieIs(ie, kind, id, group.key)) {
+      return '<div class="ie is-editing"' + attrs + '><dt' + (kind === 'child' ? ' class="sr"' : '') + '>' + esc(label) + '</dt><dd>' + ieForm(kind, id, group, rec) + '</dd></div>';
+    }
+    var flash = ieIs(ieSaved, kind, id, group.key) ? ' is-saved' : '';
+    return '<div class="ie' + flash + (kind === 'child' ? ' ie--kid' : '') + '"' + attrs + '><dt>' + esc(label) + '</dt><dd>' +
+      (valueHtml ? '<span class="ie-val">' + valueHtml + '</span>' +
+        '<button type="button" class="ie-edit" data-action="ie-open" aria-label="' + esc(label) + ' bearbeiten">' + icon('edit') + '</button>'
+        : '<button type="button" class="ie-add" data-action="ie-open">' + icon('plus') + esc(label) + ' hinzufügen</button>') +
+      '</dd></div>';
+  }
+  function kidRow(k) {
+    var val = '<strong>' + esc(k.name) + '</strong>' + (k.age != null && k.age !== '' ? '<span class="a-muted">, ' + esc(k.age) + ' Jahre</span>' : '') +
+      (k.notes ? '<span class="note-warn">' + icon('alert') + esc(k.notes) + '</span>' : '');
+    return ieRow('child', k.id, CHILD_IE, k, k.name, val);
+  }
+
   function viewContact(id) {
     var c = M.contact(id);
     if (!c) return header('Nicht gefunden', { back: ['#kontakte', 'Kontakte'] });
@@ -678,44 +791,47 @@
     var sum = all.filter(function (b) { return b.status !== 'abgesagt' && b.kind !== 'pension' && b.amount > 0; }).reduce(function (n, b) { return n + b.amount; }, 0);
     var pensionMonthly = all.filter(function (b) { return b.kind === 'pension' && b.status === 'gebucht' && b.amount > 0; }).reduce(function (n, b) { return n + b.amount; }, 0);
     var open = all.filter(isOpenPayment).reduce(function (n, b) { return n + b.amount; }, 0);
-    var facts = [(c.salutation ? c.salutation + ' · ' : '') + 'Kontakt seit ' + fmtAgo(c.createdAt), all.length + (all.length === 1 ? ' Buchung' : ' Buchungen')];
-    if (sum) facts.push(chf(sum) + (open ? ', davon offen ' + chf(open) : ''));
-    if (pensionMonthly) facts.push('Pension ' + chf(pensionMonthly) + '/Monat');
-    var html = header(fullName(c), { back: ['#kontakte', 'Kontakte'], sub: esc(facts.join(' · ')) + (c.example ? ' · Beispiel' : ''),
-      action: '<a class="btn btn--ghost btn--sm" href="#kontakt-bearbeiten/' + esc(c.id) + '">' + icon('edit') + 'Bearbeiten</a>' });
+    var ev = contactEvents(c.id), last = ev[0];
+    var html = header(fullName(c), { back: ['#kontakte', 'Kontakte'],
+      sub: esc((c.salutation ? c.salutation + ' · ' : '') + 'Kontakt seit ' + fmtAgo(c.createdAt)) + (c.example ? ' · Beispiel' : '') });
     html += '<div class="actions">' + (c.phone ? '<a class="btn" href="tel:' + esc(c.phone.replace(/\s/g, '')) + '">' + icon('phone') + 'Anrufen</a>' : '') +
-      '<a class="btn btn--ghost" href="mailto:' + esc(c.email) + '">' + icon('mail') + 'E-Mail</a>' +
+      (c.email ? '<a class="btn' + (c.phone ? ' btn--ghost' : '') + '" href="mailto:' + esc(c.email) + '">' + icon('mail') + 'E-Mail</a>' : '') +
       '<a class="btn btn--ghost" href="#neu/' + esc(c.id) + '">' + icon('plus') + 'Buchung</a></div>';
-    var addr = [c.street, [c.zip, c.city].filter(Boolean).join(' ')].filter(Boolean).join(', ');
-    html += '<section class="card"><h2>Angaben</h2><dl class="dl">' +
-      '<dt>E-Mail</dt><dd>' + esc(c.email) + '</dd>' +
-      (c.phone ? '<dt>Mobile</dt><dd>' + esc(c.phone) + '</dd>' : '') +
-      (addr ? '<dt>Adresse</dt><dd>' + esc(addr) + '</dd>' : '') + '</dl></section>';
+
+    // Key figures
+    var kpis = [['Buchungen', String(all.length)], ['Umsatz', sum ? chf(sum) : '–']];
+    if (open) kpis.push(['Offen', chf(open), 'warn']);
+    if (pensionMonthly) kpis.push(['Pension', chf(pensionMonthly) + '/Mt.']);
+    kpis.push(['Letzte Aktivität', last ? fmtAgo(last[0]) : fmtAgo(c.createdAt)]);
+    html += '<dl class="kpis">' + kpis.map(function (k) { return '<div class="kpi' + (k[2] ? ' kpi--' + k[2] : '') + '"><dt>' + esc(k[0]) + '</dt><dd>' + esc(k[1]) + '</dd></div>'; }).join('') + '</dl>';
+
+    // Left: who the person is (editable in place). Right: what happens with them.
+    var side = '<section class="card c-profile"><h2>Angaben</h2><dl class="ie-list">' +
+      CONTACT_IE.map(function (g) { return ieRow('contact', c.id, g, c, g.label, g.show(c)); }).join('') + '</dl>' +
+      '<label class="check"><input type="checkbox" data-nomail="' + esc(c.id) + '"' + (c.noMail ? ' checked' : '') + '> Keine Rundmails (abgemeldet)</label></section>';
     var kids = M.childrenOf(c.id);
-    if (kids.length) {
-      html += '<section class="card"><h2>Kinder</h2>' + kids.map(function (k) {
-        return '<div class="kid"><strong>' + esc(k.name) + '</strong>' + (k.age ? ', ' + esc(k.age) + ' Jahre' : '') + (k.notes ? '<div class="note-warn">' + icon('alert') + esc(k.notes) + '</div>' : '') + '</div>';
-      }).join('') + '</section>';
-    }
+    if (kids.length) side += '<section class="card c-kids"><h2>Kinder</h2><dl class="ie-list ie-list--kids">' + kids.map(kidRow).join('') + '</dl></section>';
     var owned = (M.horses ? M.horses() : []).filter(function (h) { return h.ownerId === c.id; });
-    if (owned.length) html += '<section class="card"><div class="card-head"><h2>Pferde</h2><a class="btn btn--ghost btn--sm" href="#pferd-neu/' + esc(c.id) + '">' + icon('plus') + 'Pferd</a></div><div class="list">' + owned.map(horseRow).join('') + '</div></section>';
-    html += tasksCard(M.tasks().filter(function (t) { return t.contactId === c.id; }), c.id);
-    var bookings = all.slice().reverse().sort(function (a, b) { return b.createdAt.localeCompare(a.createdAt); });
-    html += '<h2 class="group">Buchungen</h2><div class="list">' + bookings.map(function (b) { return row(b, { title: KIND_LABEL[b.kind] }); }).join('') + '</div>';
-    html += timeline(c);
-    html += '<p class="danger-line"><a class="btn-text btn-text--danger" href="#kontakt-loeschen/' + esc(c.id) + '">' + icon('trash') + 'Kontakt löschen</a></p>';
-    return html;
+    if (owned.length) side += '<section class="card"><div class="card-head"><h2>Pferde</h2><a class="btn btn--ghost btn--sm" href="#pferd-neu/' + esc(c.id) + '">' + icon('plus') + 'Pferd</a></div><div class="list">' + owned.map(horseRow).join('') + '</div></section>';
+    side += '<p class="danger-line"><a class="btn-text btn-text--danger" href="#kontakt-loeschen/' + esc(c.id) + '">' + icon('trash') + 'Kontakt löschen</a></p>';
+
+    var bookings = all.slice().sort(function (a, b) { return b.createdAt.localeCompare(a.createdAt); });
+    var main = tasksCard(M.tasks().filter(function (t) { return t.contactId === c.id; }), c.id) +
+      '<section class="c-block"><h2 class="group">Buchungen</h2>' + (bookings.length ? '<div class="list">' + bookings.map(function (b) { return row(b, { title: KIND_LABEL[b.kind] }); }).join('') + '</div>'
+        : '<p class="a-empty-line">Noch keine Buchungen. <a href="#neu/' + esc(c.id) + '">Buchung erfassen</a></p>') + '</section>' +
+      timeline(c);
+    return html + '<div class="c-detail"><div class="c-side">' + side + '</div><div class="c-main">' + main + '</div></div>';
   }
 
   /** Everything that happened with this person, newest first (Zoho «Zeitlinie»). */
   function timeline(c) {
     var ev = contactEvents(c.id);
     if (!ev.length) return '';
-    return '<h2 class="group">Zeitlinie</h2><ol class="timeline">' + ev.slice(0, 40).map(function (e) {
+    return '<section class="c-block"><h2 class="group">Zeitlinie</h2><ol class="timeline">' + ev.slice(0, 40).map(function (e) {
       var text = '<span class="tl-text">' + esc(e[2]) + '</span>';
       return '<li><span class="tl-icon">' + icon(e[1]) + '</span><span class="tl-body">' + (e[3] ? '<a href="' + e[3] + '">' + text + '</a>' : text) +
         '<span class="a-muted">' + esc(fmtAgo(e[0])) + '</span></span></li>';
-    }).join('') + '</ol>';
+    }).join('') + '</ol></section>';
   }
 
   function field(name, label, value, opts) {
@@ -729,29 +845,9 @@
   }
   function salutationField(value) {
     return '<div class="field field--wide"><label for="f-salutation">Anrede</label><select id="f-salutation" name="salutation">' +
-      [['', '–'], ['Frau', 'Frau'], ['Herr', 'Herr'], ['Familie', 'Familie']].map(function (o) { return '<option value="' + o[0] + '"' + ((value || '') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>';
+      SALUTATIONS.map(function (o) { return '<option value="' + o[0] + '"' + ((value || '') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>';
   }
   function formError() { return '<p class="form-error" role="alert" data-error hidden></p>'; }
-
-  function viewContactEdit(id) {
-    var c = M.contact(id);
-    if (!c) return header('Nicht gefunden', { back: ['#kontakte', 'Kontakte'] });
-    var html = header('Kontakt bearbeiten', { back: ['#kontakt/' + id, fullName(c)] });
-    html += '<form class="card form-grid" data-form="contact-edit" data-id="' + esc(id) + '" novalidate><h2>Angaben</h2>' +
-      salutationField(c.salutation) +
-      field('firstName', 'Vorname', c.firstName, { required: true }) + field('lastName', 'Nachname', c.lastName, { required: true }) +
-      field('email', 'E-Mail', c.email, { type: 'email', required: true, inputmode: 'email', wide: true }) + field('phone', 'Mobile', c.phone, { type: 'tel', inputmode: 'tel' }) +
-      field('street', 'Strasse', c.street, { wide: true }) + field('zip', 'PLZ', c.zip, { inputmode: 'numeric' }) + field('city', 'Ort', c.city) +
-      formError() + '<div class="form-end"><button class="btn" type="submit">Speichern</button><a class="btn btn--ghost" href="#kontakt/' + esc(id) + '">Abbrechen</a></div></form>';
-    M.childrenOf(id).forEach(function (k) {
-      html += '<form class="card form-grid" data-form="child-edit" data-id="' + esc(k.id) + '" novalidate><h2>Kind</h2>' +
-        field('name', 'Name', k.name, { required: true }) + field('age', 'Alter', k.age, { type: 'number', inputmode: 'numeric', min: 0, max: 25 }) +
-        field('notes', 'Hinweise (Allergien, Gesundheit …)', k.notes, { textarea: true, wide: true }) +
-        formError() + '<div class="form-end"><button class="btn btn--ghost" type="submit">Kind speichern</button><span class="saved" data-saved hidden>Gespeichert</span></div></form>';
-    });
-    return html;
-  }
-
   function viewContactDelete(id) {
     var c = M.contact(id);
     if (!c) return header('Nicht gefunden', { back: ['#kontakte', 'Kontakte'] });
@@ -770,7 +866,7 @@
   function viewNewBooking(contactId) {
     var c = contactId ? M.contact(contactId) : null;
     var camps = M.upcomingCamps();
-    var html = header('Buchung erfassen', { back: c ? ['#kontakt/' + c.id, fullName(c)] : ['#anfragen', 'Anfragen'], sub: 'Für Buchungen per Telefon, WhatsApp oder vor Ort.' });
+    var html = header('Buchung erfassen', { back: c ? ['#kontakt/' + c.id, fullName(c)] : ['#anfragen', 'Buchungen'], sub: 'Für Buchungen per Telefon, WhatsApp oder vor Ort.' });
     html += '<form class="card form-grid" data-form="booking-new" data-contact="' + esc(c ? c.id : '') + '" novalidate>';
     html += '<fieldset class="field field--wide"><legend>Was wurde gebucht?</legend><div class="seg" role="radiogroup">' +
       [['camp', 'Camp'], ['interest', 'Camp-Interesse'], ['appointment', 'Termin']].map(function (k) {
@@ -988,8 +1084,8 @@
   }
 
   function viewMore() {
-    var links = [['#abschluesse', 'download', 'Abschlüsse', 'Alle Buchungen mit Betrag – Summen nach Status'], ['#termine', 'clock', 'Kalender', 'Termine und Verfügbarkeit'], ['#camps', 'tent', 'Camps', 'Daten, Plätze, Teilnehmerlisten'], ['#stall', 'horse', 'Stall', 'Unsere Pferde und Pensionäre'], ['#team', 'user', 'Team', 'Helferinnen, Rollen, Einsätze']];
-    if (LIVE) links.push(['#konto', 'user', 'Konto & Zugänge', 'Passwort, Zwei-Faktor, Personen einladen'], ['#import', 'download', 'Zoho-Import', 'Kontakte und Abschlüsse aus Zoho übernehmen']);
+    var links = [['#termine', 'clock', 'Kalender', 'Termine und Verfügbarkeit'], ['#camps', 'tent', 'Camps', 'Daten, Plätze, Teilnehmerlisten'], ['#stall', 'horse', 'Stall', 'Unsere Pferde und Pensionäre'], ['#team', 'user', 'Team', 'Helferinnen, Rollen, Einsätze'], ['#rundmails', 'mail', 'Rundmails', 'Info-E-Mail an alle Kontakte']];
+    if (LIVE) links.push(['#konto', 'user', 'Konto & Zugänge', 'Passwort, Zwei-Faktor, Personen einladen'], ['#import', 'download', 'Zoho-Import', 'Kontakte und Abschlüsse aus Zoho – werden Buchungen']);
     links.push(['/', 'home', 'Website', 'horseandmind.ch']);
     return header('Mehr') + '<div class="list">' + links.map(function (l) {
       return '<a class="row" href="' + l[0] + '"><span class="row-icon">' + icon(l[1]) + '</span><span class="row-main"><strong>' + l[2] + '</strong><span>' + l[3] + '</span></span>' + icon('next') + '</a>';
@@ -1202,7 +1298,7 @@
   }
 
   function viewImport() {
-    var html = header('Zoho-Import', { sub: 'Kontakte und Abschlüsse aus Zoho einmalig ins CRM übernehmen.' });
+    var html = header('Zoho-Import', { sub: 'Kontakte und Abschlüsse aus Zoho einmalig ins CRM übernehmen. Jeder Abschluss wird eine Buchung.' });
     if (!LIVE) return html + empty('Nur im echten CRM', 'Der Import läuft auf horseandmind.ch – in der Demo gibt es nichts zu importieren.');
     if (!importState.status && !importState.loading && !importState.error) loadImportStatus();
     html += '<section class="card"><h2>So geht’s</h2><ol class="steps-list">' +
@@ -1229,80 +1325,175 @@
   }
 
 
-  /* ---------- Abschlüsse: all deals with totals (like Zoho «Abschlüsse») ---------- */
-  function productOf(b) {
-    if (b.kind === 'camp' || b.kind === 'group') { var o = b.campId ? M.camp(b.campId) : null; if (o) return o.title + (o.label ? ' ' + o.label : ''); }
-    if (b.kind === 'appointment') return M.serviceLabel(b.service);
-    if (b.kind === 'pension') { var h = horseOf(b.horseId); return 'Pension' + (h ? ' ' + h.name : ''); }
-    if (b.kind === 'interest') return 'Camp-Interesse';
-    return (b.details && b.details.product) || KIND_LABEL[b.kind] || b.kind;
+  /* ---------- Rundmails (info mail to all contacts) ---------- */
+  var MAIL_TEMPLATES = [
+    { key: 'umzug', label: 'Vorlage «Umzug»', subject: 'Neue Wege, vertraute Hufe – Horse & Mind zieht um!',
+      preheader: 'Ab dem 4. Januar 2027 findet ihr uns auf dem Svevatoka Hof in Eidberg bei Winterthur.',
+      body: "# Neue Wege, vertraute Hufe – Horse & Mind zieht um!\n\n> Manchmal müssen wir vertraute Wege verlassen, um Raum für Neues zu schaffen.\n\nLiebe Kinder, liebe Eltern, liebe Kundinnen und Kunden\n\nDas Jahr neigt sich dem Ende zu und für Horse & Mind steht eine ganz besondere Veränderung bevor, die ich gerne mit euch teilen möchte.\n\nAm **19. Dezember 2026** verabschieden wir uns vom Binzenloo und ziehen mit unseren Pferden auf den **Svevatoka Hof in Eidberg bei Winterthur**.\n\nMit diesem Schritt geht für mich ein Herzensprojekt in Erfüllung: einen Ort mitzugestalten, an dem sich Menschen und Pferde begegnen, entfalten und gemeinsam wachsen dürfen.\n\n## 🌿 Ein Ort mit neuen Möglichkeiten\n\nMitten in der Natur entsteht ein Ort, der Raum für Entwicklung, Begegnung, Ruhe und Entdeckungen bietet.\n\nDer Svevatoka Hof bietet uns:\n- Grosszügige Weideflächen und naturnahe Umgebung\n- Pferdehaltung im vertrauten Herdenverband\n- Einen Roundpen und einen Schnitzelplatz\n- Neue Möglichkeiten für die Reitpädagogik und das pferdeunterstützte Coaching\n- Viel Raum für individuelle Erfahrungen, Bewegung und persönliche Entwicklung\n\nIch freue mich darauf, diesen Ort Schritt für Schritt mit Leben zu füllen und meine Vision von Horse & Mind weiterzuentwickeln.\n\n## 🐴 Neue Umgebung – vertraute Begleiter\n\nNatürlich ziehen auch unsere geliebten vierbeinigen Begleiter mit. Für sie beginnt ebenfalls ein spannendes neues Kapitel.\n\nDa die Pferde gemeinsam in ihrem vertrauten Herdenverband umziehen, dürfen sie die neue Umgebung miteinander entdecken und sich in ihrem eigenen Tempo einleben.\n\n## 💛 Was bleibt?\n\nAuch wenn sich unser Standort verändert, bleibt das Herz von Horse & Mind dasselbe:\n- Reitpädagogik für Kinder\n- Pferdeunterstütztes Coaching für Kinder, Jugendliche und Erwachsene\n- Individuelle Begleitung von Menschen mit ADHS und Autismus\n- Raum für Selbstvertrauen, Selbstwirksamkeit und emotionale Entwicklung\n- Ein wertschätzender Umgang mit Mensch und Pferd\n\nAuch am neuen Standort steht nicht die Leistung im Vordergrund, sondern der Mensch mit seiner ganz individuellen Persönlichkeit.\n\n## 📍 Die wichtigsten Informationen zum Umzug\n\n**Umzugstag:** Samstag, 19. Dezember 2026\n**Bisheriger Standort:** Binzenloo\n**Neuer Standort:** Svevatoka Hof, Eidberg bei Winterthur\n**Wiederaufnahme aller Angebote:** Montag, 4. Januar 2027\n\nDie Zeit zwischen Weihnachten und Neujahr nutzen wir, um unseren Pferden die nötige Ruhe zum Ankommen und Einleben zu ermöglichen und den neuen Hof für euch vorzubereiten.\n\nAb dem 4. Januar 2027 freue ich mich, euch am neuen Standort begrüssen zu dürfen.\n\nDie genaue Anfahrtsbeschreibung, Parkplatzmöglichkeiten und alle weiteren organisatorischen Informationen erhaltet ihr rechtzeitig vor eurem ersten Besuch am Svevatoka Hof.\n\n## ✨ Abschied, Aufbruch und Vorfreude\n\nVeränderungen brauchen Mut, Vertrauen und manchmal auch ein wenig Geduld. Sie schenken uns aber auch die Möglichkeit, neue Perspektiven einzunehmen und über uns hinauszuwachsen.\n\nGenau das, was uns die Pferde in unserer täglichen Arbeit immer wieder lehren.\n\nIch möchte mich von Herzen für euer Vertrauen, eure Treue und die vielen wertvollen gemeinsamen Momente bedanken.\n\nIch freue mich unglaublich darauf, euch im neuen Jahr am Svevatoka Hof willkommen zu heissen, gemeinsam neue Erinnerungen zu schaffen und dieses besondere Kapitel mit euch zu erleben.\n\nBis dahin wünsche ich euch eine wunderschöne Adventszeit, besinnliche Weihnachten und einen guten Start in ein neues, aufregendes Jahr.\n\nVon Herzen\nManuela & die Pferde von Horse & Mind\n\n> Ein neuer Ort. Vertraute Herzen. Unzählige Möglichkeiten.\n\nManuela Pattynama\nwww.horseandmind.ch\n076 507 78 37" },
+    { key: 'leer', label: 'Leere Rundmail', subject: 'Neuigkeiten von Horse & Mind', preheader: '',
+      body: '# Titel\n\nLiebe Kinder, liebe Eltern, liebe Kundinnen und Kunden\n\nText …\n\nVon Herzen\nManuela' }
+  ];
+  var MAILING_STATUS = { draft: ['Entwurf', 'kontaktiert'], queued: ['Wird gesendet', 'gebucht'], sent: ['Gesendet', 'bezahlt'], cancelled: ['Gestoppt', 'abgesagt'] };
+  function mailing(id) { return M.mailings().filter(function (m) { return m.id === id; })[0] || null; }
+  function mailingPill(m) { var s = MAILING_STATUS[m.status] || [m.status, 'abgeschlossen']; return '<span class="pill pill--' + s[1] + '">' + s[0] + '</span>'; }
+  function audienceLine(a) {
+    return '<strong>' + a.recipients + ' Kontakte</strong> mit E-Mail' + (a.unsubscribed ? ' · ' + a.unsubscribed + ' abgemeldet (bekommen nichts)' : '') + (a.noEmail ? ' · ' + a.noEmail + ' ohne gültige E-Mail' : '');
   }
-  function dealDate(b) {
-    if ((b.kind === 'camp' || b.kind === 'group') && b.campId) { var o = M.camp(b.campId); if (o && o.start) return o.start; }
-    if (b.kind === 'appointment' && b.start) return b.start.slice(0, 10);
-    if (b.kind === 'pension' && b.from) return b.from;
-    return b.createdAt.slice(0, 10);
-  }
-  var dealFilter = { status: '', product: '', year: '', q: '' };
-  function viewDeals() {
-    var all = M.data().bookings.filter(function (b) { return b.kind !== 'contact'; });
-    var years = {}, products = {};
-    all.forEach(function (b) { years[dealDate(b).slice(0, 4)] = 1; products[productOf(b)] = 1; });
-    var q = dealFilter.q.trim().toLowerCase();
-    var base = all.filter(function (b) {
-      if (dealFilter.product && productOf(b) !== dealFilter.product) return false;
-      if (dealFilter.year && dealDate(b).slice(0, 4) !== dealFilter.year) return false;
-      if (q && (fullName(M.contact(b.contactId)) + ' ' + productOf(b)).toLowerCase().indexOf(q) === -1) return false;
-      return true;
+
+  /** Same rules as Mailings::parse() on the server. */
+  function parseMail(body) {
+    var heading = '', blocks = [], group = null, m;
+    function flush() { if (group) blocks.push([group[0], group[0] === 'ul' || group[0] === 'details' ? group[1] : group[1].join('\n')]); group = null; }
+    String(body || '').split(/\r\n|\r|\n/).forEach(function (line) {
+      var t = line.trim(), type, item;
+      if (!t) { flush(); return; }
+      if ((m = /^#\s+(.+)$/.exec(t))) { flush(); if (!heading && !blocks.length) heading = m[1]; else blocks.push(['h2', m[1]]); return; }
+      if ((m = /^##+\s+(.+)$/.exec(t))) { flush(); blocks.push(['h2', m[1]]); return; }
+      if ((m = /^[-*•]\s+(.+)$/.exec(t))) { type = 'ul'; item = m[1]; }
+      else if ((m = /^>\s?(.*)$/.exec(t))) { type = 'quote'; item = m[1]; }
+      else if ((m = /^\*\*([^*]+?)(?::\*\*|\*\*:)\s*(.+)$/.exec(t))) { type = 'details'; item = [m[1].trim(), m[2]]; }
+      else { type = 'p'; item = t; }
+      if (!group || group[0] !== type) { flush(); group = [type, []]; }
+      group[1].push(item);
     });
-    var list = base.filter(function (b) { return !dealFilter.status || b.status === dealFilter.status; })
-      .sort(function (a, b) { return dealDate(b).localeCompare(dealDate(a)); });
-    var sum = function (rows) { return rows.filter(function (b) { return b.kind !== 'pension' && b.status !== 'abgesagt' && b.amount > 0; }).reduce(function (n, b) { return n + b.amount; }, 0); };
-    var html = header('Abschlüsse', { sub: 'Alle Buchungen mit Betrag und Status – wie die Abschlüsse in Zoho.',
-      action: '<button type="button" class="btn btn--ghost btn--sm" data-action="deals-csv">' + icon('download') + 'CSV</button>' });
-    // totals per status (respecting product / year / search)
-    html += '<div class="deal-sums" role="group" aria-label="Summen nach Status">' + [''].concat(PIPELINE).concat(['abgesagt']).map(function (st) {
-      var rows = base.filter(function (b) { return !st || b.status === st; });
-      return '<button type="button" class="deal-sum" data-deal-status="' + st + '" aria-pressed="' + (dealFilter.status === st) + '"><span>' + (st ? STATUS_LABEL[st] : 'Alle') + ' · ' + rows.length + '</span>' +
-        '<strong>' + esc(st === 'abgesagt' ? '–' : chf(sum(rows)) || 'CHF 0') + '</strong></button>';
-    }).join('') + '</div>';
-    html += '<div class="deal-filters"><div class="search">' + icon('search') + '<label class="sr" for="deal-q">Suchen</label><input id="deal-q" type="search" placeholder="Name oder Produkt" value="' + esc(dealFilter.q) + '" autocomplete="off"></div>' +
-      '<label class="inline-select"><span>Produkt</span><select data-deal-filter="product"><option value="">Alle</option>' +
-      Object.keys(products).sort(function (a, b) { return a.localeCompare(b, 'de'); }).map(function (p) { return '<option' + (dealFilter.product === p ? ' selected' : '') + '>' + esc(p) + '</option>'; }).join('') + '</select></label>' +
-      '<label class="inline-select"><span>Jahr</span><select data-deal-filter="year"><option value="">Alle</option>' +
-      Object.keys(years).sort().reverse().map(function (y) { return '<option' + (dealFilter.year === y ? ' selected' : '') + '>' + y + '</option>'; }).join('') + '</select></label></div>';
-    if (!list.length) return html + (all.length ? '<p class="a-empty-line">Keine Abschlüsse in dieser Auswahl.</p>' : empty('Noch keine Abschlüsse', 'Buchungen aus den Formularen, von Hand erfasste Buchungen und der Zoho-Import erscheinen hier.', ['#import', 'Zoho-Import']));
-    html += '<div class="list list--table deals"><div class="list-head" aria-hidden="true"><span>Name</span><span>Produkt</span><span>Datum</span><span>Betrag</span><span>Status</span></div>' +
-      list.map(function (b) {
-        var amt = b.amount > 0 ? chf(b.amount) + (b.kind === 'pension' ? '/Mt.' : '') : '–';
-        return '<a class="row deal" href="#anfrage/' + esc(b.id) + '"><span class="row-main"><strong>' + esc(fullName(M.contact(b.contactId))) + '</strong><span>' + esc(productOf(b)) + (b.waitlist ? ' · Warteliste' : '') + '</span></span>' +
-          '<span class="deal-date a-muted">' + esc(fmtDay(dealDate(b))) + ' ' + dealDate(b).slice(0, 4) + '</span>' +
-          '<span class="deal-amt">' + esc(amt) + (b.paidAt ? ' <span class="a-muted">bezahlt</span>' : '') + '</span><span class="row-side">' + pill(b.status) + '</span></a>';
-      }).join('') + '</div>' +
-      '<p class="deal-total"><strong>' + list.length + (list.length === 1 ? ' Abschluss' : ' Abschlüsse') + ' · ' + esc(chf(sum(list)) || 'CHF 0') + '</strong>' +
-      ' <span class="a-muted">(ohne Pensionen und Abgesagte)</span></p>';
+    flush();
+    return { heading: heading, blocks: blocks };
+  }
+  /** Close to MailLayout::html() – the test mail shows the real thing. */
+  function mailPreview(m) {
+    var SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif", SERIF = "Georgia,'Times New Roman',serif";
+    function inl(s) {
+      return esc(s).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+        .replace(/([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/g, '<a style="color:#94554B;text-decoration:none">$1</a>')
+        .replace(/(^|[^\w+])((?:\+41|0)\s?\d{2}\s?\d{3}(?:\s?\d{2}){2})(?!\d)/g, '$1<a style="color:#94554B;text-decoration:none">$2</a>')
+        .replace(/(^|[^\w.\/])((?:www\.)?horseandmind\.ch(?:\/[^\s<]*)?)/g, '$1<a style="color:#94554B;text-decoration:none">$2</a>')
+        .replace(/\n/g, '<br>');
+    }
+    var p = parseMail(m.body), card = '', P = 'margin:0 0 16px;font:16px/1.6 ' + SANS + ';color:#262318';
+    if (p.heading) card += '<h1 style="margin:0 0 20px;font:400 28px/1.25 ' + SERIF + ';color:#262318">' + esc(p.heading) + '</h1>';
+    p.blocks.forEach(function (b) {
+      if (b[0] === 'h2') card += '<h2 style="margin:28px 0 12px;font:400 21px/1.3 ' + SERIF + ';color:#262318">' + inl(b[1]) + '</h2>';
+      else if (b[0] === 'ul') card += '<ul style="margin:0 0 16px;padding:0 0 0 22px">' + b[1].map(function (i) { return '<li style="margin:0 0 6px;font:16px/1.6 ' + SANS + ';color:#262318">' + inl(i) + '</li>'; }).join('') + '</ul>';
+      else if (b[0] === 'quote') card += '<p style="margin:0 0 20px;padding:2px 0 2px 16px;border-left:3px solid #C2847A;font:italic 18px/1.5 ' + SERIF + ';color:#94554B">' + inl(b[1]) + '</p>';
+      else if (b[0] === 'details') card += '<div style="background:#FBF4F1;border:1px solid #ECDFCE;border-radius:12px;margin:4px 0 20px;padding:6px 20px">' + b[1].map(function (r, i) {
+        return '<div style="padding:12px 0;' + (i ? 'border-top:1px solid #ECDFCE' : '') + '"><div style="font:600 12px/1.4 ' + SANS + ';letter-spacing:.06em;text-transform:uppercase;color:#686869;margin-bottom:2px">' + esc(r[0]) + '</div><div style="font:600 16px/1.5 ' + SANS + ';color:#262318">' + inl(r[1]) + '</div></div>';
+      }).join('') + '</div>';
+      else card += '<p style="' + P + '">' + inl(b[1]) + '</p>';
+    });
+    var logo = (CFG.base || '') + '/assets/img/logo/horseandmind-logo.svg';
+    return '<!doctype html><html lang="de-CH"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;background:#F5EAE8">' +
+      '<div style="max-width:560px;margin:0 auto;padding:24px 12px"><div style="text-align:center;padding:0 0 20px"><img src="' + esc(logo) + '" width="120" alt="Horse &amp; Mind"></div>' +
+      '<div style="background:#FFF;border:1px solid #ECDFCE;border-top:4px solid #C2847A;border-radius:12px;padding:28px 24px">' + card + '</div>' +
+      '<p style="text-align:center;font:13px/1.6 ' + SANS + ';color:#686869;padding:20px 8px 0;margin:0">Horse &amp; Mind · Manuela Pattynama<br>Hegifeldstrasse 6B, 8404 Winterthur · horseandmind.ch<br><br>Du bekommst diese E-Mail, weil du bei Horse &amp; Mind angemeldet warst oder bist. Keine solchen E-Mails mehr? Antworte einfach mit «Abmelden».</p></div></body></html>';
+  }
+  function previewFrame(m) {
+    return '<section class="card mail-preview-card"><div class="card-head"><h2>Vorschau</h2><span class="a-muted">Betreff: ' + esc(m.subject) + '</span></div>' +
+      (m.preheader ? '<p class="a-muted">Vorschauzeile im Posteingang: ' + esc(m.preheader) + '</p>' : '') +
+      '<iframe class="mail-preview" title="Vorschau der Rundmail" sandbox="allow-same-origin" data-preview></iframe></section>';
+  }
+  function fillPreview(m) {
+    var f = app.querySelector('[data-preview]');
+    if (!f) return;
+    f.srcdoc = mailPreview(m);
+    f.onload = function () { try { f.style.height = (f.contentDocument.documentElement.scrollHeight + 4) + 'px'; } catch (e) {} };
+  }
+
+  function viewMailings() {
+    var list = M.mailings(), a = M.mailingAudience();
+    var html = header('Rundmails', { sub: 'Eine Info-E-Mail an alle Kontakte – zum Beispiel zum Umzug. Geht an ' + audienceLine(a) + '.' });
+    html += '<section class="card"><h2>Neue Rundmail</h2><p class="a-muted">Mit einer Vorlage beginnen – den Text kannst du danach anpassen.</p><div class="actions">' +
+      MAIL_TEMPLATES.map(function (t) { return '<button type="button" class="btn' + (t.key === 'leer' ? ' btn--ghost' : '') + '" data-action="mailing-new" data-template="' + t.key + '">' + icon('plus') + esc(t.label) + '</button>'; }).join('') + '</div></section>';
+    if (list.length) {
+      html += '<h2 class="group">Bisher</h2><div class="list">' + list.map(function (m) {
+        var pr = m.progress || {}, info = m.status === 'draft' ? 'Zuletzt geändert ' + fmtAgo(m.updatedAt) : (pr.sent + ' von ' + m.recipients + ' gesendet' + (pr.failed ? ' · ' + pr.failed + ' fehlgeschlagen' : '') + (m.queuedAt ? ' · gestartet ' + fmtAgo(m.queuedAt) : ''));
+        return '<a class="row" href="#rundmail/' + esc(m.id) + '"><span class="row-icon">' + icon('mail') + '</span><span class="row-main"><strong>' + esc(m.subject) + '</strong><span>' + esc(info) + '</span></span>' + mailingPill(m) + icon('next') + '</a>';
+      }).join('') + '</div>';
+    }
     return html;
   }
 
+  function viewMailing(id) {
+    var m = mailing(id);
+    if (!m) return header('Nicht gefunden', { back: ['#rundmails', 'Rundmails'] });
+    var a = M.mailingAudience(), pr = m.progress || {};
+    var html = header(m.status === 'draft' ? 'Rundmail bearbeiten' : m.subject, { back: ['#rundmails', 'Rundmails'], sub: mailingPill(m) });
+    if (m.status !== 'draft') {
+      var done = pr.sent + pr.failed + pr.cancelled, pct = m.recipients ? Math.round(pr.sent / m.recipients * 100) : 0;
+      html += '<section class="card"><h2>Versand</h2><div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="' + m.recipients + '" aria-valuenow="' + pr.sent + '" aria-label="Gesendet"><span style="width:' + pct + '%"></span></div>' +
+        '<dl class="dl"><dt>Empfänger</dt><dd>' + m.recipients + '</dd><dt>Gesendet</dt><dd>' + pr.sent + '</dd>' +
+        (pr.pending ? '<dt>Noch in der Warteschlange</dt><dd>' + pr.pending + ' <span class="a-muted">(etwa 100 pro Stunde, damit der Mailserver nicht blockiert)</span></dd>' : '') +
+        (pr.failed ? '<dt>Fehlgeschlagen</dt><dd>' + pr.failed + ' <span class="a-muted">(Adresse prüfen)</span></dd>' : '') +
+        (pr.cancelled ? '<dt>Gestoppt</dt><dd>' + pr.cancelled + '</dd>' : '') +
+        (m.queuedAt ? '<dt>Gestartet</dt><dd>' + esc(fmtDay(m.queuedAt.slice(0, 10))) + ', ' + esc(m.queuedAt.slice(11, 16)) + '</dd>' : '') + '</dl>' +
+        (m.status === 'queued' ? '<p><button type="button" class="btn btn--ghost" data-action="mailing-cancel" data-id="' + esc(m.id) + '">' + icon('x') + 'Versand stoppen</button></p>' : '') +
+        (done < m.recipients && m.status === 'queued' ? '<p class="a-muted">Du kannst das Fenster schliessen – der Server sendet weiter.</p>' : '') + '</section>';
+      return html + previewFrame(m);
+    }
+    html += '<form class="card form-grid" data-form="mailing" data-id="' + esc(m.id) + '" novalidate><h2 class="field--wide">Inhalt</h2>' +
+      field('subject', 'Betreff', m.subject, { required: true, wide: true }) +
+      field('preheader', 'Vorschauzeile (erscheint im Posteingang nach dem Betreff)', m.preheader, { wide: true }) +
+      '<div class="field field--wide"><label for="f-body">Text <span class="req" aria-hidden="true">*</span></label><textarea id="f-body" name="body" class="mail-body" rows="18" spellcheck="true">' + esc(m.body) + '</textarea></div>' +
+      '<details class="field--wide mail-help"><summary>So formatierst du den Text</summary><ul>' +
+      '<li><code># Titel</code> – Haupttitel (erste Zeile)</li><li><code>## Zwischentitel</code> – neuer Abschnitt, Emojis gehen 🌿</li>' +
+      '<li><code>- Punkt</code> – Aufzählung</li><li><code>&gt; Satz</code> – hervorgehobener Satz</li>' +
+      '<li><code>**Umzugstag:** Samstag, 19. Dezember</code> – Zeilen untereinander werden zur Info-Karte</li><li><code>**fett**</code> – fett</li>' +
+      '<li>Leerzeile = neuer Absatz. Webadresse, E-Mail und Telefonnummer werden automatisch klickbar.</li></ul></details>' +
+      formError() + '<div class="form-end"><button class="btn" type="submit">Speichern</button><span class="saved" data-saved hidden>Gespeichert</span>' +
+      '<button type="button" class="btn-text btn-text--danger" data-action="mailing-delete" data-id="' + esc(m.id) + '">' + icon('trash') + 'Entwurf löschen</button></div></form>';
+    html += previewFrame(m);
+    html += '<section class="card"><h2>1. Testmail an dich</h2><p class="a-muted">So siehst du die E-Mail genau so, wie sie ankommt – am besten auf dem Handy und am Computer anschauen.</p>' +
+      '<p><button type="button" class="btn btn--ghost" data-action="mailing-test" data-id="' + esc(m.id) + '">' + icon('mail') + 'Testmail an mich senden</button>' +
+      (m.tested ? ' <span class="pill pill--bezahlt">Testmail gesendet</span>' : '') + '</p></section>';
+    html += '<form class="card form-grid" data-form="mailing-send" data-id="' + esc(m.id) + '" novalidate><h2 class="field--wide">2. An alle senden</h2>' +
+      '<p class="field--wide">Geht an ' + audienceLine(a) + '. Jede Person bekommt eine eigene E-Mail (niemand sieht die anderen Adressen). Antworten kommen in dein Postfach.</p>' +
+      '<p class="field--wide a-muted">Versand in Etappen, etwa 100 pro Stunde – bei ' + a.recipients + ' Kontakten also rund ' + Math.max(1, Math.ceil(a.recipients / 100)) + ' Stunde(n). Wer mit «Abmelden» antwortet: beim Kontakt «Keine Rundmails» ankreuzen.</p>' +
+      (m.tested ? field('confirm', 'Zur Bestätigung die Anzahl eintippen: ' + a.recipients, '', { inputmode: 'numeric', required: true }) +
+        formError() + '<div class="form-end"><button class="btn" type="submit">' + icon('mail') + 'Jetzt an ' + a.recipients + ' Kontakte senden</button></div>'
+        : '<p class="field--wide a-muted"><strong>Zuerst eine Testmail senden</strong> (nach jeder Änderung neu).</p>') + '</form>';
+    return html;
+  }
+
+  app.addEventListener('change', function (e) {
+    var box = e.target.closest('[data-nomail]');
+    if (!box) return;
+    var on = box.checked;
+    save(M.updateContact(box.getAttribute('data-nomail'), { noMail: on }), null, on ? 'Bekommt keine Rundmails mehr' : 'Bekommt wieder Rundmails').then(function () { render(true); }, function () { box.checked = !on; });
+  });
+  var mailingDirty = false, previewTimer;
+  app.addEventListener('input', function (e) {
+    var form = e.target.closest('[data-form="mailing"]');
+    if (!form) return;
+    mailingDirty = true;
+    var sv = form.querySelector('[data-saved]'); if (sv) sv.hidden = true;
+    clearTimeout(previewTimer);
+    previewTimer = setTimeout(function () { var v = values(form); fillPreview({ subject: v.subject, preheader: v.preheader, body: v.body }); }, 300);
+  });
+
   /* ---------- router ---------- */
   var TAB_OF = { heute: 'heute', anfragen: 'anfragen', anfrage: 'anfragen', neu: 'anfragen', aufgaben: 'aufgaben', aufgabe: 'aufgaben', 'aufgabe-neu': 'aufgaben',
-    termine: 'termine', verfuegbarkeit: 'termine', camps: 'camps', camp: 'camps', kontakte: 'kontakte', kontakt: 'kontakte', 'kontakt-bearbeiten': 'kontakte', 'kontakt-loeschen': 'kontakte', konto: 'konto', mehr: 'mehr', team: 'team', person: 'team', 'person-neu': 'team', stall: 'stall', pferd: 'stall', 'pferd-neu': 'stall', import: 'import', abschluesse: 'abschluesse' };
+    termine: 'termine', verfuegbarkeit: 'termine', camps: 'camps', camp: 'camps', kontakte: 'kontakte', kontakt: 'kontakte', 'kontakt-loeschen': 'kontakte', konto: 'konto', mehr: 'mehr', team: 'team', person: 'team', 'person-neu': 'team', stall: 'stall', pferd: 'stall', 'pferd-neu': 'stall', import: 'import', rundmails: 'rundmails', rundmail: 'rundmails' };
   // On phones these live behind «Mehr»
-  var UNDER_MORE = { termine: 1, camps: 1, konto: 1, mehr: 1, team: 1, stall: 1, import: 1, abschluesse: 1 };
+  var UNDER_MORE = { termine: 1, camps: 1, konto: 1, mehr: 1, team: 1, stall: 1, import: 1, rundmails: 1 };
   var current = '';
   function render(keepFocus) {
     var hash = location.hash.replace(/^#/, '') || 'heute';
     var parts = hash.split('/'), route = parts[0], id = decodeURIComponent(parts[1] || '');
+    if (route === 'kontakt-bearbeiten') { // old edit page: fields now edit in place on the contact
+      route = 'kontakt'; hash = 'kontakt/' + parts[1];
+      history.replaceState(null, '', '#' + hash);
+    }
     if (route !== 'verfuegbarkeit') draft = null;
+    if (hash !== current) { ie = null; ieSaved = null; }
     var views = {
       anfragen: viewInbox, anfrage: viewBooking, termine: viewAppointments, verfuegbarkeit: viewAvailability,
       camps: viewCamps, camp: viewCamp, kontakte: viewContacts, kontakt: viewContact,
-      'kontakt-bearbeiten': viewContactEdit, 'kontakt-loeschen': viewContactDelete, neu: viewNewBooking, konto: viewAccount,
+      'kontakt-loeschen': viewContactDelete, neu: viewNewBooking, konto: viewAccount,
       heute: viewToday, aufgaben: viewTasks, aufgabe: viewTaskForm, 'aufgabe-neu': viewTaskForm, mehr: viewMore,
-      team: viewTeam, person: viewMember, 'person-neu': viewMemberNew, stall: viewStable, pferd: viewHorse, 'pferd-neu': viewHorseNew, import: viewImport, abschluesse: viewDeals
+      team: viewTeam, person: viewMember, 'person-neu': viewMemberNew, stall: viewStable, pferd: viewHorse, 'pferd-neu': viewHorseNew, import: viewImport, rundmails: viewMailings, rundmail: viewMailing
     };
     app.innerHTML = (views[route] || viewToday)(id);
-    app.classList.toggle('is-wide', route === 'kontakte');
+    if (route === 'rundmail' && mailing(id)) fillPreview(mailing(id));
+    app.classList.toggle('is-wide', route === 'kontakte' || route === 'kontakt');
     if (route === 'kontakte') syncSelection(); else if (route !== 'kontakt') contactSel = {};
     var tab = TAB_OF[route] || 'heute';
     document.querySelectorAll('.a-tabs a').forEach(function (a) {
@@ -1382,12 +1573,13 @@
   });
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape') return;
+    if (e.target.closest && e.target.closest('[data-form="ie"]')) { e.preventDefault(); ieClose(false); return; }
     var d = app.querySelector('details.col-menu[open]');
     if (d) { d.open = false; d.querySelector('summary').focus(); return; }
     if ((!bulkDlg || !bulkDlg.open) && selectedIds().length && app.querySelector('[data-bulk]')) bulkAction('clear');
   });
   // Re-render after data changes, but never under someone's fingers in a form.
-  M.onChange(function () { if (ready && !/^#(verfuegbarkeit|kontakt-bearbeiten|kontakt-loeschen|neu|konto|aufgabe|person|pferd|import)/.test(location.hash)) render(true); });
+  M.onChange(function () { if (ready && !app.querySelector('.ie.is-editing') && !/^#(verfuegbarkeit|kontakt-loeschen|neu|konto|aufgabe|person|pferd|import|rundmail\/)/.test(location.hash)) render(true); });
 
   /* ---------- saving ---------- */
   var toast = document.createElement('div');
@@ -1424,6 +1616,57 @@
     return out;
   }
 
+  /* ---------- inline editing (contact detail) ---------- */
+  function ieRowEl(slot) {
+    return slot && app.querySelector('.ie[data-ie-kind="' + slot.kind + '"][data-ie-key="' + slot.key + '"][data-ie-id="' + (window.CSS && CSS.escape ? CSS.escape(slot.id) : slot.id) + '"]');
+  }
+  function ieOpenRow(el) {
+    if (!el) return;
+    var open = app.querySelector('.ie.is-editing');
+    if (open && open !== el && ieDirty(open.querySelector('form')) && !confirm('Ungespeicherte Änderung verwerfen?')) return;
+    ie = { kind: el.getAttribute('data-ie-kind'), id: el.getAttribute('data-ie-id'), key: el.getAttribute('data-ie-key') };
+    ieSaved = null;
+    render(true);
+    var f = ieRowEl(ie), inp = f && f.querySelector('input:not([type=hidden]), select, textarea');
+    if (inp) {
+      // Name group: start in the first name, not the salutation
+      var first = f.querySelector('[name="firstName"]') || inp;
+      first.focus();
+      if (first.select && first.type !== 'number' && first.tagName !== 'SELECT') first.select();
+      f.scrollIntoView({ block: 'nearest' });
+    }
+  }
+  function ieDirty(form) {
+    return !!form && Array.prototype.some.call(form.elements, function (el) { return el.name && el.value !== (el.tagName === 'SELECT' ? (el.querySelector('option[selected]') || el.options[0]).value : el.defaultValue); });
+  }
+  /** Close the open editor and give focus back to its row. */
+  function ieClose(saved) {
+    var slot = ie;
+    ie = null; ieSaved = saved ? slot : null;
+    render(true);
+    var el = ieRowEl(slot), btn = el && el.querySelector('.ie-edit, .ie-add');
+    if (btn) btn.focus();
+    if (saved) setTimeout(function () { var r = ieRowEl(slot); if (r) r.classList.remove('is-saved'); if (ieSaved === slot) ieSaved = null; }, 1600);
+  }
+  function ieSave(form, v) {
+    var kind = form.getAttribute('data-kind'), id = form.getAttribute('data-id'), key = form.getAttribute('data-key');
+    if (!ieDirty(form)) { ieClose(false); return; }
+    var box = form.querySelector('[data-error]');
+    function fail(msg, name) {
+      box.textContent = msg; box.hidden = false;
+      var el = name && form.querySelector('[name="' + name + '"]');
+      if (el) { el.setAttribute('aria-invalid', 'true'); el.focus(); }
+    }
+    Array.prototype.forEach.call(form.querySelectorAll('[aria-invalid]'), function (el) { el.removeAttribute('aria-invalid'); });
+    if (kind === 'contact' && key === 'name' && !v.firstName.trim() && !v.lastName.trim()) return fail('Bitte gib einen Vor- oder Nachnamen ein.', 'firstName');
+    if (kind === 'contact' && key === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email.trim())) return fail('Bitte gib eine gültige E-Mail-Adresse ein.', 'email');
+    if (kind === 'child' && !v.name.trim()) return fail('Bitte gib den Namen des Kindes ein.', 'name');
+    var p = kind === 'child' ? M.updateChild(id, v) : M.updateContact(id, v);
+    save(p, form, 'Gespeichert').then(function () { ieClose(true); }, function () {
+      var inp = form.querySelector('input, textarea'); if (inp) inp.focus();
+    });
+  }
+
   /* ---------- events ---------- */
   function bookingId() { return decodeURIComponent((location.hash.split('/')[1] || '')); }
 
@@ -1442,10 +1685,13 @@
       setSel(visibleIds, e.target.checked);
       return;
     }
-    var ds = e.target.closest('[data-deal-status]');
-    if (ds) { dealFilter.status = ds.getAttribute('data-deal-status'); render(true); return; }
     var tf = e.target.closest('[data-task-filter]');
     if (tf) { taskFilter = tf.getAttribute('data-task-filter'); render(true); return; }
+    var ieBtn = e.target.closest('[data-action="ie-open"], [data-action="ie-cancel"]');
+    if (ieBtn) { if (ieBtn.getAttribute('data-action') === 'ie-cancel') ieClose(false); else ieOpenRow(ieBtn.closest('.ie')); return; }
+    // A click on a row's empty space opens it too (not on links, not while selecting text to copy)
+    var ieRowEl = e.target.closest('.ie:not(.is-editing)');
+    if (ieRowEl && !e.target.closest('a, button') && !String(window.getSelection ? window.getSelection() : '')) { ieOpenRow(ieRowEl); return; }
     var t = e.target.closest('[data-action], [data-filter], [data-filter-link]');
     if (!t) return;
     if (t.hasAttribute('data-filter-link')) { inboxFilter = t.getAttribute('data-filter-link'); return; }
@@ -1455,6 +1701,24 @@
     if (a === 'waitlist') save(M.setWaitlist(bookingId(), t.getAttribute('data-value') === '1'), null, 'Gespeichert').then(function () { render(true); }, function () {});
     if (a === 'import-files-delete' && confirm('Die hochgeladenen Dateien löschen (ohne Import)?')) {
       save(M.importDeleteFiles(), null, 'Dateien entfernt').then(function (st) { importState.status = st; importState.report = null; render(true); }, function () {});
+    }
+    if (a === 'mailing-new') {
+      var tp = MAIL_TEMPLATES.filter(function (x) { return x.key === t.getAttribute('data-template'); })[0];
+      save(M.createMailing({ subject: tp.subject, preheader: tp.preheader, body: tp.body }), null, 'Entwurf angelegt').then(function (r) { location.hash = '#rundmail/' + r.id; }, function () {});
+    }
+    if (a === 'mailing-delete' && confirm('Diesen Entwurf löschen?')) {
+      save(M.deleteMailing(t.getAttribute('data-id')), null, 'Entwurf gelöscht').then(function () { location.hash = '#rundmails'; }, function () {});
+    }
+    if (a === 'mailing-cancel' && confirm('Den Versand stoppen? Wer die E-Mail schon bekommen hat, behält sie.')) {
+      save(M.cancelMailing(t.getAttribute('data-id')), null).then(function (r) { say('Gestoppt – ' + r.notSent + ' E-Mails nicht gesendet'); render(true); }, function () {});
+    }
+    if (a === 'mailing-test') {
+      var mf = app.querySelector('[data-form="mailing"]'), tid = t.getAttribute('data-id');
+      var first = mailingDirty && mf ? (function () { var mv = values(mf); return M.updateMailing(tid, { subject: mv.subject, preheader: mv.preheader, body: mv.body }); })() : Promise.resolve();
+      t.disabled = true;
+      save(first.then(function () { mailingDirty = false; return M.testMailing(tid); }), null).then(function (r) {
+        say(r && r.demo ? 'Demo: im Demo-Modus wird keine E-Mail gesendet' : 'Testmail an ' + r.to + ' gesendet'); render(true);
+      }, function () {}).finally(function () { t.disabled = false; });
     }
     if (a === 'import-refresh') { importState.status = null; importState.report = null; loadImportStatus(); render(true); }
     if (a === 'import-dry') {
@@ -1515,13 +1779,15 @@
       render(true);
     }
     if (a === 'block-del') { draft.blocked = draft.blocked.filter(function (d) { return d !== t.getAttribute('data-date'); }); render(true); }
-    if (a === 'deals-csv') {
+    if (a === 'b-filter-reset') { bookingFilter = { product: '', year: '', q: '' }; render(true); }
+    if (a === 'bookings-csv') {
       var drows = [['Name', 'E-Mail', 'Produkt', 'Art', 'Datum', 'Betrag CHF', 'Bezahlt am', 'Status', 'Warteliste', 'Quelle']];
-      M.data().bookings.filter(function (b) { return b.kind !== 'contact'; }).forEach(function (b) {
+      var curF = FILTERS.filter(function (f) { return f[0] === inboxFilter; })[0] || FILTERS[0];
+      bookingBase().filter(curF[2]).forEach(function (b) {
         var c = M.contact(b.contactId) || {};
-        drows.push([fullName(c), c.email || '', productOf(b), KIND_LABEL[b.kind] || b.kind, dealDate(b), b.amount == null ? '' : b.amount, b.paidAt ? b.paidAt.slice(0, 10) : '', STATUS_LABEL[b.status], b.waitlist ? 'ja' : 'nein', b.source || '']);
+        drows.push([fullName(c), c.email || '', productOf(b), KIND_LABEL[b.kind] || b.kind, bookingDate(b), b.amount == null ? '' : b.amount, b.paidAt ? b.paidAt.slice(0, 10) : '', STATUS_LABEL[b.status], b.waitlist ? 'ja' : 'nein', b.source || '']);
       });
-      downloadCSV('abschluesse-' + M.today() + '.csv', drows);
+      downloadCSV('buchungen-' + M.today() + '.csv', drows);
     }
     if (a === 'contact-sort') {
       var sk = t.getAttribute('data-key');
@@ -1568,8 +1834,8 @@
       var sv = e.target.value.split(':'); contactSort = { key: sv[0], dir: sv[1] };
       store('hm-crm-contact-sort', contactSort); refreshContacts(); return;
     }
-    var dfk = e.target.getAttribute && e.target.getAttribute('data-deal-filter');
-    if (dfk) { dealFilter[dfk] = e.target.value; render(true); return; }
+    var bfk = e.target.getAttribute && e.target.getAttribute('data-b-filter');
+    if (bfk) { bookingFilter[bfk] = e.target.value; render(true); return; }
     var mt = e.target.getAttribute && e.target.getAttribute('data-map-type');
     if (mt && importState.status) {
       var fileInfo = importState.status[mt], cc = fileInfo && fileInfo.columns.filter(function (c) { return c.name === e.target.value; })[0];
@@ -1588,11 +1854,11 @@
     if (e.target.name === 'hkind' && e.target.closest('[data-form="horse-new"]')) { newHorseKind = e.target.value; render(true); }
   });
 
-  var dealSearchTimer;
+  var bookingSearchTimer;
   app.addEventListener('input', function (e) {
-    if (e.target.id === 'deal-q') {
-      dealFilter.q = e.target.value; clearTimeout(dealSearchTimer);
-      dealSearchTimer = setTimeout(function () { render(true); var i = app.querySelector('#deal-q'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 250);
+    if (e.target.id === 'b-q') {
+      bookingFilter.q = e.target.value; clearTimeout(bookingSearchTimer);
+      bookingSearchTimer = setTimeout(function () { render(true); var i = app.querySelector('#b-q'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 250);
       return;
     }
     if (e.target.id === 'q') {
@@ -1611,6 +1877,7 @@
     if (!f) return;
     e.preventDefault();
     var form = e.target, v = values(form);
+    if (f === 'ie') { ieSave(form, v); return; }
     if (f === 'note') {
       if (!v.text.trim()) return;
       save(M.addNote(bookingId(), v.text), form, 'Notiz gespeichert').then(function () { render(true); }, function () {});
@@ -1649,12 +1916,17 @@
     }
     if (f === 'amount') save(M.updateBooking(bookingId(), { amount: v.amount.trim() }), form, 'Betrag gespeichert').then(function () { render(true); }, function () {});
     if (f === 'seats') save(M.setSeats(bookingId(), v.seats), form, 'Plätze gespeichert').then(function () { render(true); }, function () {});
-    if (f === 'contact-edit') {
-      var cid = form.getAttribute('data-id');
-      save(M.updateContact(cid, v), form, 'Kontakt gespeichert').then(function () { location.hash = '#kontakt/' + cid; }, function () {});
+    if (f === 'mailing') {
+      save(M.updateMailing(form.getAttribute('data-id'), { subject: v.subject, preheader: v.preheader, body: v.body }), form, 'Gespeichert').then(function () { mailingDirty = false; render(true); }, function () {});
     }
-    if (f === 'child-edit') {
-      save(M.updateChild(form.getAttribute('data-id'), v), form, 'Gespeichert').then(function () { var s2 = form.querySelector('[data-saved]'); if (s2) s2.hidden = false; }, function () {});
+    if (f === 'mailing-send') {
+      var mid = form.getAttribute('data-id'), n = M.mailingAudience().recipients;
+      if (String(v.confirm).trim() !== String(n)) { var eb = form.querySelector('[data-error]'); eb.textContent = 'Bitte gib zur Bestätigung ' + n + ' ein.'; eb.hidden = false; return; }
+      if (!confirm('Die Rundmail jetzt an ' + n + ' Kontakte senden? Das lässt sich nicht rückgängig machen (nur noch nicht gesendete kannst du stoppen).')) return;
+      save(M.sendMailing(mid, n), form).then(function (r) {
+        say(r && r.demo ? 'Demo: als gesendet markiert – es wurden keine E-Mails verschickt' : 'Versand gestartet – ' + r.recipients + ' E-Mails, etwa ' + r.hours + ' Std.');
+        render(true);
+      }, function () {});
     }
     if (f === 'contact-delete') {
       save(M.deleteContact(form.getAttribute('data-id'), v.confirm), form, 'Kontakt gelöscht').then(function () { location.hash = '#kontakte'; render(); }, function () {});

@@ -9,7 +9,10 @@ declare(strict_types=1);
  * Table layout + inline styles, because that's what mail clients render reliably.
  *
  * Content: ['chip' => [text, tone], 'heading', 'intro' => [paragraphs], 'details' => [[label, value]],
- *           'after' => [paragraphs], 'button' => [label, url], 'signature' => string]
+ *           'after' => [paragraphs], 'button' => [label, url], 'signature' => string,
+ *           'preheader' => string (preview line in the inbox, hidden in the mail),
+ *           'blocks' => [['h2', text] | ['p', text] | ['ul', [items]] | ['quote', text] | ['details', [[label, value]]]]]
+ * Text in blocks may use **bold**; addresses, links and phone numbers become clickable.
  */
 final class MailLayout
 {
@@ -48,6 +51,14 @@ final class MailLayout
         foreach ($c['after'] ?? [] as $p) {
             $parts[] = $p;
         }
+        foreach ($c['blocks'] ?? [] as [$type, $value]) {
+            $parts[] = match ($type) {
+                'h2' => mb_strtoupper(self::plain($value)),
+                'ul' => implode("\n", array_map(fn ($i) => '• ' . self::plain($i), $value)),
+                'details' => implode("\n", array_map(fn ($r) => ($r[0] !== '' ? self::plain($r[0]) . ': ' : '') . self::plain($r[1]), $value)),
+                default => self::plain($value),
+            };
+        }
         if (!empty($c['button']) && !str_starts_with($c['button'][1], 'tel:')) {
             $parts[] = $c['button'][0] . ': ' . $c['button'][1];
         }
@@ -74,20 +85,19 @@ final class MailLayout
         foreach ($c['intro'] ?? [] as $para) {
             $card .= $p($para);
         }
-        $rows = array_values(array_filter($c['details'] ?? [], fn ($r) => trim((string) $r[1]) !== ''));
-        if ($rows) {
-            $card .= '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:separate;background:' . self::DETAIL_BG
-                . ';border:1px solid ' . self::BEIGE . ';border-radius:12px;margin:4px 0 20px"><tr><td style="padding:6px 20px">';
-            foreach ($rows as $i => [$label, $value]) {
-                $border = $i ? 'border-top:1px solid ' . self::BEIGE . ';' : '';
-                $card .= '<div style="padding:12px 0;' . $border . '">'
-                    . ($label !== '' ? '<div style="font:600 12px/1.4 ' . self::SANS . ';letter-spacing:.06em;text-transform:uppercase;color:' . self::GREY . ';margin-bottom:2px">' . $e($label) . '</div>' : '')
-                    . '<div style="font:600 16px/1.5 ' . self::SANS . ';color:' . self::INK . '">' . self::linkify(nl2br($e((string) $value), false)) . '</div></div>';
-            }
-            $card .= '</td></tr></table>';
-        }
+        $card .= self::detailCard($c['details'] ?? [], fn ($v) => self::linkify(nl2br($e((string) $v), false)));
         foreach ($c['after'] ?? [] as $para) {
             $card .= $p($para);
+        }
+        $rich = fn (string $s, string $style = '') => '<p style="margin:0 0 16px;font:16px/1.6 ' . self::SANS . ';color:' . self::INK . ';' . $style . '">' . self::inline($s) . '</p>';
+        foreach ($c['blocks'] ?? [] as [$type, $value]) {
+            $card .= match ($type) {
+                'h2' => '<h2 style="margin:28px 0 12px;font:400 21px/1.3 ' . self::SERIF . ';color:' . self::INK . '">' . self::inline($value) . '</h2>',
+                'ul' => '<ul style="margin:0 0 16px;padding:0 0 0 22px">' . implode('', array_map(fn ($i) => '<li style="margin:0 0 6px;font:16px/1.6 ' . self::SANS . ';color:' . self::INK . '">' . self::inline($i) . '</li>', $value)) . '</ul>',
+                'quote' => '<p style="margin:0 0 20px;padding:2px 0 2px 16px;border-left:3px solid ' . self::ROSE . ';font:italic 18px/1.5 ' . self::SERIF . ';color:' . self::ACCENT . '">' . self::inline($value) . '</p>',
+                'details' => self::detailCard($value, fn ($v) => self::inline((string) $v)),
+                default => $rich($value),
+            };
         }
         if (!empty($c['button'])) {
             $card .= '<table role="presentation" cellpadding="0" cellspacing="0" style="margin:4px 0 ' . (empty($c['signature']) ? '0' : '24px') . '"><tr><td style="border-radius:999px;background:' . self::ACCENT . '">'
@@ -101,12 +111,53 @@ final class MailLayout
         return '<!doctype html><html lang="de-CH"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             . '<meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><title>' . $e((string) ($c['heading'] ?? 'Horse & Mind')) . '</title></head>'
             . '<body style="margin:0;padding:0;background:' . self::TILE . '">'
+            . (!empty($c['preheader']) ? '<div style="display:none;max-height:0;overflow:hidden;mso-hide:all">' . $e($c['preheader']) . str_repeat('&#8199;&#65279;&#847; ', 30) . '</div>' : '')
             . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:' . self::TILE . '"><tr><td align="center" style="padding:32px 16px">'
             . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px">'
             . '<tr><td align="center" style="padding:0 0 24px"><img src="cid:logo" width="120" alt="Horse &amp; Mind – by Manuela Pattynama" style="display:block;width:120px;height:auto;border:0"></td></tr>'
             . '<tr><td style="background:#FFFFFF;border:1px solid ' . self::BEIGE . ';border-top:4px solid ' . self::ROSE . ';border-radius:12px;padding:32px 28px">' . $card . '</td></tr>'
             . '<tr><td align="center" style="padding:24px 8px 0;font:13px/1.6 ' . self::SANS . ';color:' . self::GREY . '">' . self::linkify(nl2br($e($footer), false)) . '</td></tr>'
             . '</table></td></tr></table></body></html>';
+    }
+
+    /** Beige card with label/value rows; $value renders one (already escaped) value. */
+    private static function detailCard(array $details, Closure $value): string
+    {
+        $rows = array_values(array_filter($details, fn ($r) => trim((string) $r[1]) !== ''));
+        if (!$rows) {
+            return '';
+        }
+        $e = fn (string $s) => htmlspecialchars($s, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $html = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:separate;background:' . self::DETAIL_BG
+            . ';border:1px solid ' . self::BEIGE . ';border-radius:12px;margin:4px 0 20px"><tr><td style="padding:6px 20px">';
+        foreach ($rows as $i => [$label, $v]) {
+            $border = $i ? 'border-top:1px solid ' . self::BEIGE . ';' : '';
+            $html .= '<div style="padding:12px 0;' . $border . '">'
+                . ($label !== '' ? '<div style="font:600 12px/1.4 ' . self::SANS . ';letter-spacing:.06em;text-transform:uppercase;color:' . self::GREY . ';margin-bottom:2px">' . $e($label) . '</div>' : '')
+                . '<div style="font:600 16px/1.5 ' . self::SANS . ';color:' . self::INK . '">' . $value($v) . '</div></div>';
+        }
+        return $html . '</td></tr></table>';
+    }
+
+    /** Escaped text with **bold**, line breaks, and clickable addresses, links and phone numbers. */
+    public static function inline(string $s): string
+    {
+        $html = htmlspecialchars($s, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $html = preg_replace('/\*\*(.+?)\*\*/u', '<strong>$1</strong>', $html) ?? $html;
+        $html = self::linkify($html);
+        $html = preg_replace_callback(
+            '/(?<![\w+])((?:\+41|0)\s?\d{2}(?:\s?\d{3})(?:\s?\d{2}){2})(?!\d)/',
+            fn ($m) => '<a href="tel:+41' . substr(preg_replace('/\D/', '', str_starts_with($m[1], '+41') ? substr($m[1], 3) : substr($m[1], 1)), 0, 9) . '" style="color:' . self::ACCENT . ';text-decoration:none">' . $m[1] . '</a>',
+            $html
+        ) ?? $html;
+        $html = preg_replace('/(?<![\w.\/])www\.horseandmind\.ch(\/[^\s<]*)?/', '<a href="https://horseandmind.ch$1" style="color:' . self::ACCENT . ';text-decoration:none">$0</a>', $html) ?? $html;
+        return nl2br($html, false);
+    }
+
+    /** Text version: no ** markers. */
+    public static function plain(string $s): string
+    {
+        return preg_replace('/\*\*(.+?)\*\*/u', '$1', $s) ?? $s;
     }
 
     /** Make e-mail addresses and our domain clickable (input is already escaped). */

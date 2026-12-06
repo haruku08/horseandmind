@@ -30,12 +30,13 @@ final class Admin
             $childIds[$bc['booking_id']][] = 'k_' . $bc['child_id'];
         }
         $taken = new Offers($db);
+        $optedOut = Mailings::optedOut($db);
 
         return [
             'contacts' => array_map(fn ($c) => [
                 'id' => 'c_' . $c['id'], 'salutation' => $c['salutation'], 'firstName' => $c['first_name'], 'lastName' => $c['last_name'], 'email' => $c['email'],
                 'phone' => $c['phone'], 'street' => $c['street'], 'zip' => $c['zip'], 'city' => $c['city'],
-                'source' => $c['source'], 'createdAt' => $this->local($c['created_at']),
+                'source' => $c['source'], 'createdAt' => $this->local($c['created_at']), 'noMail' => isset($optedOut[(int) $c['id']]),
             ], $db->all('SELECT * FROM contacts WHERE deleted_at IS NULL ORDER BY id')),
             'children' => array_map(fn ($k) => [
                 'id' => 'k_' . $k['id'], 'contactId' => 'c_' . $k['contact_id'], 'name' => $k['name'],
@@ -67,7 +68,7 @@ final class Admin
                 'id' => 'm_' . $m['id'], 'bookingId' => $m['booking_id'] === null ? null : 'b_' . $m['booking_id'], 'kind' => $m['kind'],
                 'to' => $m['to_email'], 'status' => $m['status'], 'attempts' => (int) $m['attempts'],
                 'sentAt' => $m['sent_at'] === null ? null : $this->local($m['sent_at']), 'createdAt' => $this->local($m['created_at']),
-            ], $db->all('SELECT id, booking_id, kind, to_email, status, attempts, sent_at, created_at FROM mail_outbox ORDER BY id')),
+            ], $db->all('SELECT id, booking_id, kind, to_email, status, attempts, sent_at, created_at FROM mail_outbox WHERE mailing_id IS NULL ORDER BY id')),
             'tasks' => array_map(fn ($t) => [
                 'id' => 't_' . $t['id'], 'title' => $t['title'], 'type' => $t['type'], 'due' => $t['due_date'], 'time' => $t['due_time'],
                 'doneAt' => $t['done_at'] === null ? null : $this->local($t['done_at']),
@@ -87,7 +88,7 @@ final class Admin
                 'id' => 'u_' . $u['id'], 'name' => $u['name'], 'email' => $u['email'], 'has2fa' => $u['totp_secret'] !== null,
                 'lastLoginAt' => $u['last_login_at'] === null ? null : $this->local($u['last_login_at']),
             ], $db->all('SELECT * FROM users ORDER BY id')),
-        ];
+        ] + Mailings::snapshot($db, fn ($t) => $this->local($t));
     }
 
     /** PATCH /admin/bookings/{id} {status?, waitlist?} */
