@@ -205,7 +205,7 @@ Spec: [`spec/SPEC-notifications.md`](../spec/SPEC-notifications.md), texts + pre
    The `mail` block stays in `config.php` permanently (sender + alert recipients are read for every mail; deploys never overwrite the file). To change who gets alerts: edit `alerts` there.
 3. Live test: `POST /api/_mailtest` with header `X-Deploy-Token` and `{"to": "<address>"}` sends one example of each mail ([Test] in the subject), no bookings created. Check: inbox not spam, «Received-SPF: pass», «dkim=pass», «dmarc=pass» in the headers, logo shows, .ics opens in the calendar.
 
-**Done 6 Dec 2026:** `mail` block in `config.php`, live test with `/_mailtest` to Kim's horseandmind.ch address, Kim's Gmail and Manuela's address – «it all worked» (owner). Still to confirm: cron job `send-mail.php` set up.
+**Done 6 Dec 2026:** `mail` block in `config.php`, live test with `/_mailtest` to Kim's horseandmind.ch address, Kim's Gmail and Manuela's address – «it all worked» (owner). Cron jobs checked 6 Dec 2026: `17 3 * * *` backup.php and `*/10 * * * *` send-mail.php (the every-minute backup test job had been left running since 5 Dec – fixed; extra test backups to delete by hand).
 
 ## Open steps
 
