@@ -19,6 +19,14 @@ return [
     // camps.json as uploaded by the deploy (source: src/data/camps.json)
     'camps_json' => __DIR__ . '/data/camps.json',
     'log_file' => __DIR__ . '/var/api.log',
+    // Emails (notifications): sent by the server's own mail (PHP mail()), no mailbox password needed.
+    // Without 'from' mails are queued but not sent. Addresses only here, never in the repository.
+    'mail' => [
+        'from' => ['email' => 'CHANGE-ME@horseandmind.ch', 'name' => 'Manuela Pattynama · Horse & Mind'],
+        'alerts' => ['CHANGE-ME@horseandmind.ch'],   // staff alerts on every booking
+        'transport' => 'mail',                        // 'mail' (server) | 'file' (dev: .eml files in var/mail)
+    ],
+    'site_url' => 'https://horseandmind.ch',
     // ONLY while setting up admin accounts without shell access: opens /api/setup.html.
     // 32+ random characters (openssl rand -hex 24). Delete this line when all admins are set up.
     // 'setup_code' => 'CHANGE-ME',

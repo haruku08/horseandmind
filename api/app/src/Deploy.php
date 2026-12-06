@@ -46,6 +46,7 @@ final class Deploy
         $c['argon2id'] = defined('PASSWORD_ARGON2ID');
         $c['secret_key'] = !empty($this->app->config['secret_key']);
         $c['ip_salt'] = ($this->app->config['ip_salt'] ?? 'CHANGE-ME') !== 'CHANGE-ME';
+        $c['mail'] = empty($this->app->config['mail']['from']['email']) ? 'not configured' : 'configured, ' . count((array) ($this->app->config['mail']['alerts'] ?? [])) . ' alert address(es)';
         $c['db'] = $this->app->db()->driver . ' ' . $this->app->db()->value($this->app->db()->driver === 'mysql' ? 'SELECT VERSION()' : 'SELECT sqlite_version()');
         return $c;
     }

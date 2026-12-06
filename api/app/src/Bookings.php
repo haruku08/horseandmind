@@ -34,7 +34,7 @@ final class Bookings
         }
         $this->limit($req);
 
-        return $db->transaction(function () use ($db, $offers, $f, $children, $details, $interest, $req) {
+        [$response, $bookingId] = $db->transaction(function () use ($db, $offers, $f, $children, $details, $interest, $req) {
             $wait = false;
             $offerId = null;
             if (!$interest) {
@@ -60,14 +60,17 @@ final class Bookings
                 $db->insert('booking_children', ['booking_id' => $bookingId, 'child_id' => $k['id'], 'age_at_booking' => $k['age']], false);
             }
             $contacts->recordConsents($contactId, $details, $f['source'], $this->ipHash($req));
+            $this->queueMails($bookingId);
             if ($interest) {
-                return new Response(201, ['message' => 'Danke! Wir melden uns, sobald die nächsten Camp-Daten feststehen.']);
+                return [new Response(201, ['message' => 'Danke! Wir melden uns, sobald die nächsten Camp-Daten feststehen.']), $bookingId];
             }
             if ($wait) {
-                return new Response(201, ['message' => 'Danke! Das Camp ist leider voll – du stehst auf der Warteliste. Wir melden uns, sobald ein Platz frei wird.']);
+                return [new Response(201, ['message' => 'Danke! Das Camp ist leider voll – du stehst auf der Warteliste. Wir melden uns, sobald ein Platz frei wird.']), $bookingId];
             }
-            return new Response(201, ['message' => 'Danke! Deine Anmeldung ist angekommen. Wir melden uns mit der Bestätigung.']);
+            return [new Response(201, ['message' => 'Danke! Deine Anmeldung ist angekommen. Wir melden uns mit der Bestätigung.']), $bookingId];
         });
+        $this->app->sendMailsFor($bookingId);
+        return $response;
     }
 
     /** GET /slots?service=&days= */
@@ -100,22 +103,25 @@ final class Bookings
             throw new HttpError(400, 'Bitte wähle einen Termin.');
         }
         $this->limit($req);
-        return $db->withLock('appointments', function () use ($db, $slots, $f, $details, $req, $ok) {
+        [$response, $bookingId] = $db->withLock('appointments', function () use ($db, $slots, $f, $details, $req, $ok) {
             return $db->transaction(function () use ($db, $slots, $f, $details, $req, $ok) {
                 if (!$slots->isFree($f['service'], $f['start'], $this->app->today())) {
                     throw new HttpError(409, 'Diese Zeit ist leider nicht mehr frei. Bitte wähle eine andere.');
                 }
                 $contacts = new Contacts($db);
                 $contactId = $contacts->upsert($f);
-                $db->insert('bookings', [
+                $bookingId = $db->insert('bookings', [
                     'contact_id' => $contactId, 'kind' => 'appointment', 'service' => $f['service'], 'start' => $f['start'],
                     'status' => 'gebucht', 'source' => $f['source'], 'message' => $f['message'],
                     'details' => json_encode($details, JSON_UNESCAPED_UNICODE),
                 ]);
                 $contacts->recordConsents($contactId, $details, $f['source'], $this->ipHash($req));
-                return new Response(201, ['message' => $ok]);
+                $this->queueMails($bookingId);
+                return [new Response(201, ['message' => $ok]), $bookingId];
             });
         });
+        $this->app->sendMailsFor($bookingId);
+        return $response;
     }
 
     /** POST /contact – kept for the contract; no page uses it since 22 Nov 2026. */
@@ -130,16 +136,29 @@ final class Bookings
         $details = Input::details($req->body);
         $this->limit($req);
         $db = $this->app->db();
-        $db->transaction(function () use ($db, $f, $details, $req) {
+        $bookingId = $db->transaction(function () use ($db, $f, $details, $req) {
             $contacts = new Contacts($db);
             $contactId = $contacts->upsert($f);
-            $db->insert('bookings', [
+            $bookingId = $db->insert('bookings', [
                 'contact_id' => $contactId, 'kind' => 'contact', 'status' => 'neu', 'source' => $f['source'],
                 'message' => $f['message'], 'details' => json_encode($details, JSON_UNESCAPED_UNICODE),
             ]);
             $contacts->recordConsents($contactId, $details, $f['source'], $this->ipHash($req));
+            $this->queueMails($bookingId);
+            return $bookingId;
         });
+        $this->app->sendMailsFor($bookingId);
         return new Response(201, ['message' => $ok]);
+    }
+
+    /** Mails are queued with the booking; a bug in a mail text must not lose the booking. */
+    private function queueMails(int $bookingId): void
+    {
+        try {
+            $this->app->notifications()->queueFor($bookingId);
+        } catch (Throwable $e) {
+            $this->app->log('error', 'queue mails for booking #' . $bookingId . ': ' . $e::class . ' ' . $e->getMessage());
+        }
     }
 
     /** Bots get the same answer as people, and nothing is stored. */

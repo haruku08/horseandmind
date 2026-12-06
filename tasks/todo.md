@@ -78,3 +78,12 @@ Plan: [`tasks/plan.md`](plan.md) · Spec: [`spec/SPEC-backend-core.md`](../spec/
   - Files: `docs/backend-setup.md`, `api/app/config.example.php`
 
 Forms stay on Zoho until the owner decides to switch `apiBase` (that switch belongs with `notifications`, so new bookings also send alerts).
+
+# Tasks: notifications (V1 email)
+
+Spec: [`spec/SPEC-notifications.md`](../spec/SPEC-notifications.md) – approved 6 Dec 2026.
+
+- [x] **N1 Outbox + mailer** (6 Dec 2026): migration `003_mail_outbox.sql`, `Mailer` (MIME, RFC 2047, header-injection safe; transports mail()/file/array), `Ics`, `Outbox` (claim, retry 5×, purge 90 days), backup includes `mail_outbox`, `/_deploy` reports mail config.
+- [x] **N2 Texts + hooks** (6 Dec 2026): `Notifications` (camp/waitlist/interest/appointment + staff alert with .ics), queued inside each booking transaction, sent after commit; `jobs/send-mail.php`. Tests `api/tests/unit/mail.php`, `api/tests/api/notifications.php` – 83/83 on SQLite and MySQL; contract 24/24.
+- [ ] **N3 Server**: `mail` block in `config.php` (Manuela's address as from, Manuela + info@ as alerts), cron `*/10 * * * * … jobs/send-mail.php`, deploy (migration 003), live test mail of each kind to Kim (inbox, DKIM/SPF/DMARC pass, .ics opens), mail-tester.com.
+- [ ] **N4 Texts approved by Manuela** ([`docs/mail-texts.md`](../docs/mail-texts.md), 4 open questions) – before the Zoho switch.

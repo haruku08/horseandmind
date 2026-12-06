@@ -11,6 +11,8 @@ $config = getenv('HM_CONFIG') ? hm_config() : (is_file($local) ? require $local 
     'db' => ['dsn' => 'sqlite:' . __DIR__ . '/var/dev.sqlite'],
     'camps_json' => dirname(__DIR__) . '/src/data/camps.json',
     'log_file' => __DIR__ . '/var/api.log',
+    // local mails land as .eml files in api/var/mail/
+    'mail' => ['from' => ['email' => 'test@example.ch', 'name' => 'Horse & Mind (dev)'], 'alerts' => ['alerts@example.ch'], 'transport' => 'file', 'file_dir' => __DIR__ . '/var/mail'],
 ]);
 $app = new App($config);
 $app->migrate();

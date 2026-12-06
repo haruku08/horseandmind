@@ -55,6 +55,42 @@ final class App
         return $this->router = $r;
     }
 
+    /** Null when config.php has no mail.from – then mails stay queued (pending). */
+    public function mailer(): ?Mailer
+    {
+        $cfg = $this->config['mail'] ?? [];
+        if (empty($cfg['from']['email'])) {
+            return null;
+        }
+        $t = $cfg['transport'] ?? 'mail';
+        $transport = match (true) {
+            $t instanceof MailTransport => $t,
+            $t === 'file' => new FileTransport((string) ($cfg['file_dir'] ?? HM_APP . '/var/mail')),
+            default => new PhpMailTransport(),
+        };
+        return new Mailer($transport, $cfg['from']);
+    }
+
+    public function outbox(): Outbox
+    {
+        return new Outbox($this->db(), $this->mailer(), fn (string $level, string $msg) => $this->log($level, $msg));
+    }
+
+    public function notifications(): Notifications
+    {
+        return new Notifications($this, $this->outbox());
+    }
+
+    /** After a booking commit: send its mails now. Never throws – the booking already succeeded. */
+    public function sendMailsFor(int $bookingId): void
+    {
+        try {
+            $this->outbox()->send($bookingId);
+        } catch (Throwable $e) {
+            $this->log('error', 'mail send after booking #' . $bookingId . ': ' . $e->getMessage());
+        }
+    }
+
     public function auth(): Auth
     {
         return new Auth($this);

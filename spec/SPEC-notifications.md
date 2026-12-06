@@ -1,6 +1,6 @@
 # Spec: notifications (V1 = email)
 
-Status: **draft for review** (6 Dec 2026). Module of the [capability map](capability-map.md); builds on [`backend-core`](SPEC-backend-core.md) (live since 5 Dec 2026).
+Status: **approved** (owner, 6 Dec 2026); V1 built 6 Dec 2026 (not live yet – forms still on Zoho). Texts for Manuela's review: [`docs/mail-texts.md`](../docs/mail-texts.md). Module of the [capability map](capability-map.md); builds on [`backend-core`](SPEC-backend-core.md) (live since 5 Dec 2026).
 
 ## Objective
 
@@ -74,7 +74,7 @@ Contact messages (`POST /contact`, no form on the site at the moment) get only t
 ],
 ```
 
-Missing `mail` block → bookings still work, outbox rows stay `pending`, `/_deploy` check reports `mail: not configured`.
+Missing `mail` block → bookings still work, customer mails stay `pending` (staff alerts need `alerts` to be queued at all), `/_deploy` check reports `mail: not configured`.
 
 ## Testing
 
