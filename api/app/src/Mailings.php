@@ -8,7 +8,8 @@ declare(strict_types=1);
  * recipient, spread over time (mail.bulk_per_hour, default 100) so the unaxus mail server isn't flooded.
  * jobs/send-mail.php (cron, every 10 min) sends what is due; failures retry like every outbox mail.
  *
- * Recipients: every contact with a valid e-mail, except those who unsubscribed (withdrawn
+ * Recipients: all contacts, or the ones picked in the CRM (audience = list of contact ids);
+ * either way only those with a valid e-mail and not unsubscribed (withdrawn
  * newsletter consent – from Zoho opt-outs or «Keine Rundmails» on the contact). Replies with
  * «Abmelden» are handled by hand: tick «Keine Rundmails» on the contact.
  */
@@ -43,7 +44,9 @@ final class Mailings
         $row = self::input($req->body, false);
         if ($row) {
             $db = $this->app->db();
-            $db->update('mailings', (int) $m['id'], $row + ['test_sent_at' => null]);
+            // New content needs a new test mail; a changed recipient list doesn't.
+            $content = array_diff_key($row, ['audience' => 1]);
+            $db->update('mailings', (int) $m['id'], $content ? $row + ['test_sent_at' => null] : $row);
             (new Audit($db))->log((int) $user['id'], 'mailing.update', 'mailing', 'ml_' . $m['id'], null, array_keys($row));
         }
         return ['ok' => true];
@@ -91,9 +94,9 @@ final class Mailings
         if (!$this->app->mailer()) {
             throw new HttpError(409, 'Der E-Mail-Versand ist auf dem Server nicht eingerichtet.');
         }
-        $to = self::audience($db)['recipients'];
+        $to = self::audience($db, self::picked($m))['recipients'];
         if (!$to) {
-            throw new HttpError(409, 'Es gibt keine Kontakte mit E-Mail-Adresse.');
+            throw new HttpError(409, $m['audience'] === null ? 'Es gibt keine Kontakte mit E-Mail-Adresse.' : 'Von den ausgewählten Personen hat niemand eine gültige E-Mail-Adresse.');
         }
         $confirm = $req->body['confirm'] ?? null;
         if (!is_numeric($confirm) || (int) $confirm !== count($to)) {
@@ -144,13 +147,17 @@ final class Mailings
     }
 
     /** Who gets a Rundmail: valid e-mail, not unsubscribed, each address once. */
-    public static function audience(Db $db): array
+    public static function audience(Db $db, ?array $pick = null): array
     {
         $out = self::optedOut($db);
+        $only = $pick === null ? null : array_fill_keys($pick, true);
         $recipients = [];
         $seen = [];
         $noEmail = $unsubscribed = 0;
         foreach ($db->all('SELECT id, email, first_name, last_name FROM contacts WHERE deleted_at IS NULL ORDER BY id') as $c) {
+            if ($only !== null && !isset($only[(int) $c['id']])) {
+                continue;
+            }
             $email = mb_strtolower(trim((string) $c['email']));
             if (isset($out[(int) $c['id']])) {
                 $unsubscribed++;
@@ -208,13 +215,17 @@ final class Mailings
         }
         $a = self::audience($db);
         return [
-            'mailings' => array_map(function ($m) use ($counts, $local) {
+            'mailings' => array_map(function ($m) use ($counts, $local, $db, $a) {
                 $c = $counts[$m['id']] ?? [];
+                $pick = self::picked($m);
+                $aud = $pick === null ? $a : self::audience($db, $pick);
                 $pending = ($c['pending'] ?? 0) + ($c['sending'] ?? 0);
                 return [
                     'id' => 'ml_' . $m['id'], 'subject' => $m['subject'], 'preheader' => $m['preheader'], 'body' => $m['body'],
                     'status' => $m['status'] === 'queued' && $pending === 0 ? 'sent' : $m['status'],
                     'recipients' => (int) $m['recipients'],
+                    'audience' => $pick === null ? null : ['contactIds' => array_map(fn ($i) => 'c_' . $i, $pick)],
+                    'reach' => ['recipients' => count($aud['recipients']), 'unsubscribed' => $aud['unsubscribed'], 'noEmail' => $aud['noEmail']],
                     'progress' => ['sent' => $c['sent'] ?? 0, 'pending' => $pending, 'failed' => $c['failed'] ?? 0, 'cancelled' => $c['cancelled'] ?? 0],
                     'tested' => $m['test_sent_at'] !== null,
                     'queuedAt' => $m['queued_at'] === null ? null : $local($m['queued_at']),
@@ -304,6 +315,9 @@ final class Mailings
     private static function input(array $body, bool $all): array
     {
         $row = [];
+        if (array_key_exists('audience', $body)) {
+            $row['audience'] = self::audienceInput($body['audience']);
+        }
         foreach (['subject' => 150, 'preheader' => 200, 'body' => self::MAX_BODY] as $k => $max) {
             if (!$all && !array_key_exists($k, $body)) {
                 continue;
@@ -322,6 +336,37 @@ final class Mailings
             $row[$k] = $v;
         }
         return $row;
+    }
+
+    /** null (all contacts) or {contactIds: ["c_1", …]} → stored JSON list of ints (or null) */
+    private static function audienceInput(mixed $a): ?string
+    {
+        if ($a === null || $a === 'all') {
+            return null;
+        }
+        $ids = is_array($a) ? ($a['contactIds'] ?? null) : null;
+        if (!is_array($ids) || count($ids) > 5000) {
+            throw new HttpError(400, 'Die Empfänger konnten nicht gelesen werden.');
+        }
+        $out = [];
+        foreach ($ids as $id) {
+            if (!is_string($id) || !preg_match('/^c_(\d{1,18})$/', $id, $m)) {
+                throw new HttpError(400, 'Die Empfänger konnten nicht gelesen werden.');
+            }
+            $out[(int) $m[1]] = true;
+        }
+        if (!$out) {
+            throw new HttpError(400, 'Bitte wähle mindestens eine Person aus.');
+        }
+        $keys = array_keys($out);
+        sort($keys);
+        return json_encode($keys);
+    }
+
+    /** @return list<int>|null */
+    private static function picked(array $m): ?array
+    {
+        return $m['audience'] === null ? null : array_map('intval', json_decode((string) $m['audience'], true) ?: []);
     }
 
     private function find(string $id): array

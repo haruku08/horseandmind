@@ -134,3 +134,29 @@ test('«Keine Rundmails» on a contact, and back', function () {
     admin_call($app, $cookies, 'PATCH', '/admin/contacts/c_1', ['noMail' => false], $csrf);
     same(4, admin_call($app, $cookies, 'GET', '/admin/data')->body['mailingAudience']['recipients']);
 });
+
+test('pick recipients: only picked contacts get it (still no unsubscribed), count follows the pick, no new test needed', function () {
+    [$app, $cookies, $csrf] = mailing_ready();
+    $id = mailing_create($app, $cookies, $csrf);
+    admin_call($app, $cookies, 'POST', '/admin/mailings/' . $id . '/test', [], $csrf);
+    $db = $app->db();
+    $petra = 'c_' . $db->value("SELECT id FROM contacts WHERE email = 'petra@example.ch'");
+    $weg = 'c_' . $db->value("SELECT id FROM contacts WHERE email = 'weg@example.ch'");
+    same(400, admin_call($app, $cookies, 'PATCH', '/admin/mailings/' . $id, ['audience' => ['contactIds' => []]], $csrf)->status, 'empty pick');
+    same(400, admin_call($app, $cookies, 'PATCH', '/admin/mailings/' . $id, ['audience' => ['contactIds' => ['x_1']]], $csrf)->status);
+    same(200, admin_call($app, $cookies, 'PATCH', '/admin/mailings/' . $id, ['audience' => ['contactIds' => [$petra, $weg, $petra]]], $csrf)->status);
+    $m = admin_call($app, $cookies, 'GET', '/admin/data')->body['mailings'][0];
+    same([['contactIds' => [$petra, $weg]], ['recipients' => 1, 'unsubscribed' => 1, 'noEmail' => 0], true], [$m['audience'], $m['reach'], $m['tested']]);
+    same(400, admin_call($app, $cookies, 'POST', '/admin/mailings/' . $id . '/send', ['confirm' => 3], $csrf)->status, 'count of all contacts is wrong now');
+    same(200, admin_call($app, $cookies, 'POST', '/admin/mailings/' . $id . '/send', ['confirm' => 1], $csrf)->status);
+    same(['petra@example.ch'], array_column($db->all("SELECT to_email FROM mail_outbox WHERE kind = 'mailing'"), 'to_email'));
+});
+
+test('back to all contacts with audience null', function () {
+    [$app, $cookies, $csrf] = mailing_ready();
+    $id = mailing_create($app, $cookies, $csrf);
+    admin_call($app, $cookies, 'PATCH', '/admin/mailings/' . $id, ['audience' => ['contactIds' => ['c_1']]], $csrf);
+    admin_call($app, $cookies, 'PATCH', '/admin/mailings/' . $id, ['audience' => null], $csrf);
+    $m = admin_call($app, $cookies, 'GET', '/admin/data')->body['mailings'][0];
+    same([null, 3], [$m['audience'], $m['reach']['recipients']]);
+});

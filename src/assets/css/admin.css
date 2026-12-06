@@ -651,3 +651,19 @@ body.is-login .login { margin: 0 auto; width: 100%; }
 .mail-preview { width: 100%; min-height: 480px; border: 1px solid var(--line); border-radius: var(--r); background: #F5EAE8; }
 .progress { height: 10px; border-radius: 999px; background: var(--line); overflow: hidden; }
 .progress span { display: block; height: 100%; background: var(--accent); border-radius: inherit; transition: width .3s; }
+/* Rundmail recipients picker */
+.pick-mode { display: flex; flex-wrap: wrap; gap: 0 var(--s5); }
+.pick-tools { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--s3); }
+@media (max-width: 599px) { .pick-tools { grid-template-columns: minmax(0, 1fr); } }
+.pick-count { margin: 0; font-size: 14px; }
+.pick-list { max-height: 440px; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--r); }
+.pick-row { display: flex; align-items: center; gap: var(--s3); min-height: 52px; padding: 6px var(--s3); border-top: 1px solid var(--line); cursor: pointer; }
+.pick-row:first-child { border-top: 0; }
+.pick-row:hover { background: var(--accent-soft); }
+.pick-row input { width: 20px; height: 20px; flex: none; accent-color: var(--accent); }
+.pick-row.is-off { cursor: default; opacity: .6; }
+.pick-row.is-off:hover { background: none; }
+.pick-main { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.pick-main span { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pick-tags { font-size: 12px; text-align: right; flex: none; max-width: 40%; }
+@media (max-width: 599px) { .pick-tags { display: none; } }

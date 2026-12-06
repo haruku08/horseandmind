@@ -1235,12 +1235,12 @@
 
   function viewMailings() {
     var list = M.mailings(), a = M.mailingAudience();
-    var html = header('Rundmails', { sub: 'Eine Info-E-Mail an alle Kontakte – zum Beispiel zum Umzug. Geht an ' + audienceLine(a) + '.' });
+    var html = header('Rundmails', { sub: 'Eine Info-E-Mail an alle Kontakte oder an ausgewählte Personen – zum Beispiel zum Umzug. Alle: ' + audienceLine(a) + '.' });
     html += '<section class="card"><h2>Neue Rundmail</h2><p class="a-muted">Mit einer Vorlage beginnen – den Text kannst du danach anpassen.</p><div class="actions">' +
       MAIL_TEMPLATES.map(function (t) { return '<button type="button" class="btn' + (t.key === 'leer' ? ' btn--ghost' : '') + '" data-action="mailing-new" data-template="' + t.key + '">' + icon('plus') + esc(t.label) + '</button>'; }).join('') + '</div></section>';
     if (list.length) {
       html += '<h2 class="group">Bisher</h2><div class="list">' + list.map(function (m) {
-        var pr = m.progress || {}, info = m.status === 'draft' ? 'Zuletzt geändert ' + fmtAgo(m.updatedAt) : (pr.sent + ' von ' + m.recipients + ' gesendet' + (pr.failed ? ' · ' + pr.failed + ' fehlgeschlagen' : '') + (m.queuedAt ? ' · gestartet ' + fmtAgo(m.queuedAt) : ''));
+        var pr = m.progress || {}, info = m.status === 'draft' ? (m.audience && m.reach ? m.reach.recipients + ' ausgewählt · ' : '') + 'Zuletzt geändert ' + fmtAgo(m.updatedAt) : (pr.sent + ' von ' + m.recipients + ' gesendet' + (pr.failed ? ' · ' + pr.failed + ' fehlgeschlagen' : '') + (m.queuedAt ? ' · gestartet ' + fmtAgo(m.queuedAt) : ''));
         return '<a class="row" href="#rundmail/' + esc(m.id) + '"><span class="row-icon">' + icon('mail') + '</span><span class="row-main"><strong>' + esc(m.subject) + '</strong><span>' + esc(info) + '</span></span>' + mailingPill(m) + icon('next') + '</a>';
       }).join('') + '</div>';
     }
@@ -1250,7 +1250,7 @@
   function viewMailing(id) {
     var m = mailing(id);
     if (!m) return header('Nicht gefunden', { back: ['#rundmails', 'Rundmails'] });
-    var a = M.mailingAudience(), pr = m.progress || {};
+    var a = m.reach || M.mailingAudience(), pr = m.progress || {};
     var html = header(m.status === 'draft' ? 'Rundmail bearbeiten' : m.subject, { back: ['#rundmails', 'Rundmails'], sub: mailingPill(m) });
     if (m.status !== 'draft') {
       var done = pr.sent + pr.failed + pr.cancelled, pct = m.recipients ? Math.round(pr.sent / m.recipients * 100) : 0;
@@ -1279,8 +1279,10 @@
     html += '<section class="card"><h2>1. Testmail an dich</h2><p class="a-muted">So siehst du die E-Mail genau so, wie sie ankommt – am besten auf dem Handy und am Computer anschauen.</p>' +
       '<p><button type="button" class="btn btn--ghost" data-action="mailing-test" data-id="' + esc(m.id) + '">' + icon('mail') + 'Testmail an mich senden</button>' +
       (m.tested ? ' <span class="pill pill--bezahlt">Testmail gesendet</span>' : '') + '</p></section>';
-    html += '<form class="card form-grid" data-form="mailing-send" data-id="' + esc(m.id) + '" novalidate><h2 class="field--wide">2. An alle senden</h2>' +
-      '<p class="field--wide">Geht an ' + audienceLine(a) + '. Jede Person bekommt eine eigene E-Mail (niemand sieht die anderen Adressen). Antworten kommen in dein Postfach.</p>' +
+    html += pickerCard(m);
+    html += '<form class="card form-grid" data-form="mailing-send" data-id="' + esc(m.id) + '" novalidate><h2 class="field--wide">3. Senden</h2>' +
+      (pickState && pickState.dirty ? '<p class="field--wide form-error">Die Auswahl der Empfänger ist noch nicht gespeichert.</p>' : '') +
+      '<p class="field--wide">Geht an ' + (m.audience ? 'die ausgewählten Personen: ' : '') + audienceLine(a) + '. Jede Person bekommt eine eigene E-Mail (niemand sieht die anderen Adressen). Antworten kommen in dein Postfach.</p>' +
       '<p class="field--wide a-muted">Versand in Etappen, etwa 100 pro Stunde – bei ' + a.recipients + ' Kontakten also rund ' + Math.max(1, Math.ceil(a.recipients / 100)) + ' Stunde(n). Wer mit «Abmelden» antwortet: beim Kontakt «Keine Rundmails» ankreuzen.</p>' +
       (m.tested ? field('confirm', 'Zur Bestätigung die Anzahl eintippen: ' + a.recipients, '', { inputmode: 'numeric', required: true }) +
         formError() + '<div class="form-end"><button class="btn" type="submit">' + icon('mail') + 'Jetzt an ' + a.recipients + ' Kontakte senden</button></div>'
@@ -1294,6 +1296,117 @@
     var on = box.checked;
     save(M.updateContact(box.getAttribute('data-nomail'), { noMail: on }), null, on ? 'Bekommt keine Rundmails mehr' : 'Bekommt wieder Rundmails').then(function () { render(true); }, function () { box.checked = !on; });
   });
+
+  /* Recipients of one Rundmail: all contacts, or picked by hand (search + filter by what they booked). */
+  var pickState = null; // { id, mode: 'all'|'pick', ids: {c_1: true}, q, filter, dirty }
+  function pickFor(m) {
+    if (!pickState || pickState.id !== m.id) {
+      var ids = {};
+      ((m.audience && m.audience.contactIds) || []).forEach(function (x) { ids[x] = true; });
+      pickState = { id: m.id, mode: m.audience ? 'pick' : 'all', ids: ids, q: '', filter: '', dirty: false };
+    }
+    return pickState;
+  }
+  var EMAIL_OK = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  function pickFilters() {
+    var kinds = {}, camps = {};
+    M.data().bookings.forEach(function (b) { kinds[b.kind] = 1; if (b.campId) camps[b.campId] = 1; });
+    var opts = [['', 'Alle Kontakte'], ['kids', 'Mit Kindern']];
+    Object.keys(KIND_LABEL).forEach(function (k) { if (kinds[k]) opts.push(['kind:' + k, 'Gebucht: ' + KIND_LABEL[k]]); });
+    Object.keys(camps).forEach(function (cid) { var c = M.camp(cid); opts.push(['camp:' + cid, 'Camp: ' + (c ? c.title + (c.label ? ' (' + c.label + ')' : '') : cid)]); });
+    return opts;
+  }
+  function pickMatches(c, st) {
+    if (st.q) {
+      var hay = (fullName(c) + ' ' + (c.email || '') + ' ' + (c.city || '')).toLowerCase();
+      if (st.q.toLowerCase().split(/\s+/).some(function (w) { return w && hay.indexOf(w) === -1; })) return false;
+    }
+    if (!st.filter) return true;
+    if (st.filter === 'kids') return M.childrenOf(c.id).length > 0;
+    var f = st.filter.split(':'), bs = M.bookingsOf(c.id);
+    return bs.some(function (b) { return f[0] === 'kind' ? b.kind === f[1] : b.campId === f[1]; });
+  }
+  function reachable(c) { return !c.noMail && EMAIL_OK.test(String(c.email || '').trim()); }
+  function pickVisible(st) {
+    return M.data().contacts.filter(function (c) { return pickMatches(c, st); })
+      .sort(function (a, b) { return (a.lastName + a.firstName).localeCompare(b.lastName + b.firstName, 'de'); });
+  }
+  function pickCount(st) {
+    var n = 0, r = 0;
+    M.data().contacts.forEach(function (c) { if (st.ids[c.id]) { n++; if (reachable(c)) r++; } });
+    return [n, r];
+  }
+  function pickListHtml(st) {
+    var list = pickVisible(st), cnt = pickCount(st);
+    var rows = list.map(function (c) {
+      var ok = reachable(c), why = c.noMail ? 'abgemeldet' : !ok ? 'keine gültige E-Mail' : '';
+      var tags = M.bookingsOf(c.id).map(function (b) { return KIND_LABEL[b.kind] || b.kind; }).filter(function (x, i, a) { return a.indexOf(x) === i; }).join(' · ');
+      return '<label class="pick-row' + (ok ? '' : ' is-off') + '"><input type="checkbox" data-pick-id="' + esc(c.id) + '"' + (st.ids[c.id] ? ' checked' : '') + (ok ? '' : ' disabled') + '>' +
+        '<span class="pick-main"><strong>' + esc(fullName(c)) + '</strong><span class="a-muted">' + esc(c.email || '–') + (why ? ' · ' + why : '') + '</span></span>' +
+        (tags ? '<span class="pick-tags a-muted">' + esc(tags) + '</span>' : '') + '</label>';
+    }).join('');
+    return '<p class="pick-count" aria-live="polite"><strong>' + cnt[1] + ' ausgewählt</strong>' + (cnt[0] > cnt[1] ? ' <span class="a-muted">(+' + (cnt[0] - cnt[1]) + ' ohne E-Mail oder abgemeldet – bekommen nichts)</span>' : '') +
+      ' · <span class="a-muted">' + list.length + ' angezeigt</span></p>' +
+      (rows ? '<div class="pick-list">' + rows + '</div>' : '<p class="a-empty-line">Niemand passt zu Suche und Filter.</p>');
+  }
+  function pickerCard(m) {
+    var st = pickFor(m), all = M.mailingAudience();
+    var html = '<section class="card" data-picker data-id="' + esc(m.id) + '"><div class="card-head"><h2>2. Empfänger</h2>' +
+      (st.dirty ? '<span class="pill pill--kontaktiert">nicht gespeichert</span>' : '') + '</div>' +
+      '<div class="pick-mode" role="radiogroup" aria-label="Wer bekommt die Rundmail?">' +
+      '<label class="check"><input type="radio" name="pick-mode" value="all"' + (st.mode === 'all' ? ' checked' : '') + '> Alle Kontakte <span class="a-muted">(' + all.recipients + ' mit E-Mail)</span></label>' +
+      '<label class="check"><input type="radio" name="pick-mode" value="pick"' + (st.mode === 'pick' ? ' checked' : '') + '> Personen auswählen</label></div>';
+    if (st.mode === 'pick') {
+      html += '<div class="pick-tools"><div class="field"><label for="pick-q">Suchen</label><input id="pick-q" type="search" data-pick-search value="' + esc(st.q) + '" placeholder="Name, E-Mail, Ort" autocomplete="off"></div>' +
+        '<div class="field"><label for="pick-f">Filter</label><select id="pick-f" data-pick-filter>' + pickFilters().map(function (o) { return '<option value="' + esc(o[0]) + '"' + (o[0] === st.filter ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select></div></div>' +
+        '<div class="actions"><button type="button" class="btn btn--ghost btn--sm" data-action="pick-all" aria-label="Alle angezeigten auswählen">' + icon('check') + 'Alle wählen</button>' +
+        '<button type="button" class="btn btn--ghost btn--sm" data-action="pick-none">' + icon('x') + 'Alle angezeigten abwählen</button></div>' +
+        '<div data-pick-list>' + pickListHtml(st) + '</div>';
+    }
+    html += '<div class="form-end"><button type="button" class="btn' + (st.dirty ? '' : ' btn--ghost') + '" data-action="pick-save" data-id="' + esc(m.id) + '">Empfänger speichern</button></div></section>';
+    return html;
+  }
+  function refreshPick(full) {
+    if (full) { render(true); return; }
+    var box = app.querySelector('[data-pick-list]');
+    if (box) box.innerHTML = pickListHtml(pickState);
+    var save = app.querySelector('[data-action="pick-save"]');
+    if (save) save.classList.toggle('btn--ghost', !pickState.dirty);
+  }
+  app.addEventListener('input', function (e) {
+    if (!pickState) return;
+    if (e.target.matches('[data-pick-search]')) { pickState.q = e.target.value; refreshPick(); }
+  });
+  app.addEventListener('change', function (e) {
+    if (!pickState) return;
+    var t = e.target;
+    if (t.matches('[data-pick-filter]')) { pickState.filter = t.value; refreshPick(); }
+    else if (t.matches('input[name="pick-mode"]')) { pickState.mode = t.value; pickState.dirty = true; refreshPick(true); }
+    else if (t.matches('[data-pick-id]')) {
+      if (t.checked) pickState.ids[t.getAttribute('data-pick-id')] = true; else delete pickState.ids[t.getAttribute('data-pick-id')];
+      pickState.dirty = true;
+      // only the counter and the save button change – the list stays, so focus stays on this checkbox
+      var cnt = app.querySelector('.pick-count'); if (cnt) cnt.outerHTML = pickListHtml(pickState).match(/^<p class="pick-count"[\s\S]*?<\/p>/)[0];
+      var sv = app.querySelector('[data-action="pick-save"]'); if (sv) sv.classList.remove('btn--ghost');
+    }
+  });
+  app.addEventListener('click', function (e) {
+    var t = e.target.closest('[data-action^="pick-"]');
+    if (!t || !pickState) return;
+    var a = t.getAttribute('data-action');
+    if (a === 'pick-all' || a === 'pick-none') {
+      pickVisible(pickState).forEach(function (c) { if (a === 'pick-none') delete pickState.ids[c.id]; else if (reachable(c)) pickState.ids[c.id] = true; });
+      pickState.dirty = true; refreshPick();
+    }
+    if (a === 'pick-save') {
+      var ids = Object.keys(pickState.ids).filter(function (id) { return M.contact(id); });
+      if (pickState.mode === 'pick' && !ids.length) { say('Bitte wähle mindestens eine Person aus.', true); return; }
+      var st = pickState;
+      save(M.updateMailing(t.getAttribute('data-id'), { audience: st.mode === 'all' ? null : { contactIds: ids } }), null, 'Empfänger gespeichert')
+        .then(function () { st.dirty = false; render(true); }, function () {});
+    }
+  });
+
   var mailingDirty = false, previewTimer;
   app.addEventListener('input', function (e) {
     var form = e.target.closest('[data-form="mailing"]');
@@ -1749,7 +1862,8 @@
       save(M.updateMailing(form.getAttribute('data-id'), { subject: v.subject, preheader: v.preheader, body: v.body }), form, 'Gespeichert').then(function () { mailingDirty = false; render(true); }, function () {});
     }
     if (f === 'mailing-send') {
-      var mid = form.getAttribute('data-id'), n = M.mailingAudience().recipients;
+      var mid = form.getAttribute('data-id'), mm = mailing(mid), n = (mm && mm.reach ? mm.reach : M.mailingAudience()).recipients;
+      if (pickState && pickState.dirty) { var eb0 = form.querySelector('[data-error]'); eb0.textContent = 'Bitte zuerst die Auswahl der Empfänger speichern.'; eb0.hidden = false; return; }
       if (String(v.confirm).trim() !== String(n)) { var eb = form.querySelector('[data-error]'); eb.textContent = 'Bitte gib zur Bestätigung ' + n + ' ein.'; eb.hidden = false; return; }
       if (!confirm('Die Rundmail jetzt an ' + n + ' Kontakte senden? Das lässt sich nicht rückgängig machen (nur noch nicht gesendete kannst du stoppen).')) return;
       save(M.sendMailing(mid, n), form).then(function (r) {

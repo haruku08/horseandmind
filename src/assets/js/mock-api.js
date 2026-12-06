@@ -307,9 +307,10 @@
   }
 
   /* ---------- Rundmails ---------- */
-  function mailingAudience(db) {
+  function mailingAudience(db, pick) {
     var seen = {}, n = 0, out = 0, none = 0;
     db.contacts.forEach(function (c) {
+      if (pick && pick.indexOf(c.id) === -1) return;
       var e = String(c.email || '').trim().toLowerCase();
       if (c.noMail) { out++; return; }
       if (!EMAIL.test(e)) { none++; return; }
@@ -559,7 +560,12 @@
     },
     deleteTask: function (id) { change(function (db) { db.tasks = db.tasks.filter(function (x) { return x.id !== id; }); }); },
     /* Rundmails (demo: nothing is sent) */
-    mailings: function () { return read().mailings.slice().reverse(); },
+    mailings: function () {
+      var db = read();
+      return db.mailings.slice().reverse().map(function (m) {
+        return Object.assign({}, m, { audience: m.audience || null, reach: mailingAudience(db, m.audience ? m.audience.contactIds : null) });
+      });
+    },
     mailingAudience: function () { return mailingAudience(read()); },
     createMailing: function (f) {
       return change(function (db) {
@@ -568,12 +574,25 @@
         return { id: m.id };
       });
     },
-    updateMailing: function (id, f) { change(function (db) { mailingInput(draftMailing(db, id), f, false).tested = false; }); },
+    updateMailing: function (id, f) {
+      change(function (db) {
+        var m = draftMailing(db, id);
+        if (f.audience !== undefined) {
+          if (f.audience === null) m.audience = null;
+          else {
+            var ids = (f.audience.contactIds || []).filter(function (x, i, a) { return a.indexOf(x) === i; });
+            if (!ids.length) throw userError('Bitte wähle mindestens eine Person aus.');
+            m.audience = { contactIds: ids };
+          }
+        }
+        if (f.subject !== undefined || f.preheader !== undefined || f.body !== undefined) mailingInput(m, f, false).tested = false;
+      });
+    },
     deleteMailing: function (id) { change(function (db) { draftMailing(db, id); db.mailings = db.mailings.filter(function (m) { return m.id !== id; }); }); },
     testMailing: function (id) { return change(function (db) { draftMailing(db, id).tested = true; return { ok: true, to: 'demo@example.ch', demo: true }; }); },
     sendMailing: function (id, confirmCount) {
       return change(function (db) {
-        var m = draftMailing(db, id), n = mailingAudience(db).recipients;
+        var m = draftMailing(db, id), n = mailingAudience(db, m.audience ? m.audience.contactIds : null).recipients;
         if (!m.tested) throw userError('Bitte schick dir zuerst eine Testmail und schau sie an.');
         if (+confirmCount !== n) throw userError('Zur Bestätigung bitte die Anzahl Empfängerinnen und Empfänger eingeben (' + n + ').');
         m.status = 'sent'; m.recipients = n; m.queuedAt = nowStamp(); m.progress = { sent: n, pending: 0, failed: 0, cancelled: 0 };
