@@ -1,0 +1,86 @@
+# Spec: CRM structure v2 (Heute, Buchungen, Aufgaben, Stall, Team)
+
+Status: **draft for review** (6 Dec 2026). Follows [`crm-admin`](SPEC-crm-admin.md) (live since 6 Dec 2026). Input: UI review of 6 Dec 2026 (frontend-ui-engineering), the owner's Zoho contact screen (screenshot 6 Dec 2026, not stored), Zoho field usage in [`docs/old-site.md`](../docs/old-site.md).
+
+## Objective
+
+Everything Zoho can track – but easier and clearer: **one list of people, one list of everything they book, and a to-do list with due dates** (calls, e-mails, camp preparation). Plus two new areas: **boarding horses (Pensionäre) in the stable** and **team management**. Usable on the phone in the stable, not only at the desk.
+
+Principle against Zoho's clutter: **no empty fields on screen.** A contact page shows what is known (name, phone, children, horses, bookings, open to-dos, timeline); everything else stays hidden until filled in. No «Fax», «Skype-ID», «Abteilung», «Sekretär(in)» – each piece of information gets a real field with a real name.
+
+## What Zoho does today → where it goes
+
+| Zoho | Used for (Manuela) | New CRM |
+|---|---|---|
+| Kontakt + Lead-Quelle | the person, first touch | **Kontakt** (source kept) |
+| Kontakt-Besitzer | who is responsible | **Zuständig** (team member) on contact, booking and to-do |
+| «Twitter» | name of the child | **Kinder** (own records, linked to the parent) |
+| «Fax» | camp date / group / WARTELISTE | **Buchung** of an Angebot (camp date, group) with **Warteliste** flag |
+| Abschluss (deal) with amount + stage | what was sold, for how much, how far | **Buchung** with **Betrag**, **bezahlt** and status Neu → Kontaktiert → Gebucht → Bezahlt → Abgeschlossen |
+| Offene / geschlossene Aktivitäten, Meetings | calls, tasks with a date | **Aufgaben** (to-dos with due date, type, done/open) |
+| Notizen, E-Mails, Zeitlinie | history | **Zeitlinie** per contact: bookings, notes, sent mails, status changes, done to-dos |
+| Anhänge | documents | later (contracts for boarders) – see open questions |
+| Kampagnen | newsletters | `newsletter` module (Odoo) |
+
+## Information architecture
+
+| Area | Job of the screen | Primary action |
+|---|---|---|
+| **Heute** (start) | what needs me today: overdue + due to-dos, new requests, today's appointments and camp days, stable reminders (vet, farrier), unpaid bookings | tick off a to-do |
+| **Buchungen** (today «Anfragen») | everything booked or requested – camp, group, 1:1 appointment, boarding, message – filterable by type and status | + Buchung |
+| **Aufgaben** | all to-dos: overdue / today / this week / later / done; per person (Manuela, Kim, …) | + Aufgabe |
+| **Kalender** (today «Termine») | appointments, camp days, groups, stable dates in one agenda; opening hours | — |
+| **Angebote** (today «Camps») | camp dates, weekly groups, 1:1 services, boarding places – seats/places, waitlist, participant list, CSV | — |
+| **Stall** | boarding horses: horse, owner, box, since, monthly fee, care notes, next vet/farrier date | + Pensionär |
+| **Kontakte** | people (parents, clients, horse owners) with children and horses | + Kontakt |
+| **Team** | team members, role, contact, what they're assigned to; who has a CRM login | + Person |
+| **Einstellungen** | own account, 2FA, mail recipients | — |
+
+Navigation: **phone** bottom bar = Heute · Buchungen · Aufgaben · Kontakte · **Mehr** (Kalender, Angebote, Stall, Team, Einstellungen, Website). **Desktop** sidebar in three groups: *Arbeit* (Heute, Buchungen, Aufgaben, Kalender) · *Betrieb* (Angebote, Stall, Team) · *Verwaltung* (Kontakte, Einstellungen).
+
+## Data model additions
+
+| Table | Fields | Notes |
+|---|---|---|
+| `tasks` | id, title, type (`anruf`, `email`, `aufgabe`, `treffen`), due_at (date, optional time), done_at, contact_id?, booking_id?, offer_id?, horse_id?, assignee (team member), notes, created_by | «when should it be done»: due date drives Heute + Aufgaben; overdue highlighted |
+| `team_members` | id, name, role (`leitung`, `camp`, `stall`, `admin`, free text), email, phone, active, user_id? (CRM login, optional) | a CRM user is a team member with a login; helpers without login are possible |
+| `assignments` | team_member_id, offer_id? / horse_id?, role | who leads/helps at which camp/group, who cares for which horse |
+| `horses` | id, name, owner_contact_id?, kind (`eigen` = our horse, `pension` = boarder), born_year, breed, notes (feeding, character, health), active | Starlett + Zappa as own horses; boarders with owner |
+| `boarding` (Pensionsvertrag) | horse_id, box, start, end?, monthly_chf, services (JSON: Weide, Futter, Bewegung …), notes | could also be a booking kind `pension` – see open questions |
+| `horse_events` | horse_id, type (`tierarzt`, `hufschmied`, `impfung`, `entwurmung`, other), date, next_due, notes | next_due creates a reminder in Heute |
+| `bookings` | + `amount_chf`, `paid_at`, `assignee_id` | the «deal» amount; price defaults from the offer |
+| `contacts` | + `salutation` (Herr/Frau/Familie), `assignee_id` | as used in Zoho |
+
+Status pipeline stays (Neu → Kontaktiert → Gebucht → Bezahlt → Abgeschlossen, + Abgesagt); each status change can suggest a to-do (e.g. «Kontaktiert» → «Nachfassen in 3 Tagen»), never automatic without a click.
+
+## UI fixes from the review (do first, independent of the rest)
+
+1. **Horizontal scroll at 320 px** on every view – the phone top bar (logo + Demo + Zurücksetzen + Website) is wider than the screen → phone top bar = logo + «Mehr»/menu only.
+2. **Touch targets under 44 px:** back link «‹ Anfragen» (28 px), logo link, one 18 px link → larger hit areas.
+3. **Status control on phones** breaks into 3 + 2 with a hole → one scrollable row (or a compact select) with the same labels.
+4. Skip link «Zum Inhalt» for keyboard users; empty states with a next step («Noch keine Aufgaben – + Aufgabe»); loading skeleton instead of «Wird geladen …».
+
+## Design contract (per screen)
+
+- Same look as today (`admin.css`, owner 13 Nov 2026): dark sidebar / bottom bar, brand colours, status pills with text (never colour only), tables from 900 px, cards for detail views.
+- Detail pages: **header** (name, key facts, 1–2 actions: Anrufen, E-Mail) → **open to-dos** → **bookings** → **timeline**; editing in place, no separate «Bearbeiten» mode for single fields where possible.
+- No empty fields shown; no Zoho-style two-column field dumps.
+- Lists: max. 4 columns on desktop, two lines on phones; filters as tabs with counts.
+- Every screen: loading, empty, error state; works at 320 / 768 / 1024 / 1440; keyboard + screen reader (labels, landmarks, focus after navigation).
+
+## Phasing (proposal)
+
+1. **UI fixes 1–4** (small, now).
+2. **Navigation + Heute + Aufgaben** (to-dos with due dates on contacts/bookings/camps; assignee) – the biggest win from Zoho's «Aktivitäten».
+3. **Buchungen v2**: amount + paid, salutation, timeline per contact.
+4. **Team** (members, roles, assignments; logins stay as today).
+5. **Stall** (horses, boarders, horse events with reminders).
+6. Zoho import (`zoho-import`) maps into all of this.
+
+## Open questions (owner)
+
+1. **Boarders:** only horse + owner + box + monthly price, or also feeding/care plan, vet/farrier dates with reminders, contracts (PDF upload), monthly invoices (bexio)?
+2. **Boarding = a booking?** Proposal: yes – kind `pension` with a monthly amount, so it shows in Buchungen, the contact's timeline and later bexio. OK?
+3. **Team:** only people with a CRM login, or also helpers without login (camp helpers, stable help) with roles and assignments? Should helpers see anything (e.g. their own camp list)?
+4. **To-dos:** reminders only in the CRM («Heute»), or also an e-mail each morning with today's to-dos?
+5. **Zoho columns:** header row of the contacts and deals export (no personal data) – to make sure nothing is lost in the mapping.
