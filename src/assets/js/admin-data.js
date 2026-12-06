@@ -33,6 +33,13 @@
     return a[2] + '. ' + MONTHS[a[1] - 1] + ' ' + a[0] + ' – ' + b[2] + '. ' + MONTHS[b[1] - 1] + ' ' + b[0];
   }
   function fail(message) { var e = new Error(message); e.userMessage = message; return e; }
+  /** Run writes one after another; never rejects. → [{ ok: true } | { ok: false, error: 'German message' }] */
+  function sequence(fns) {
+    var out = [];
+    return fns.reduce(function (p, fn) {
+      return p.then(function () { return Promise.resolve().then(fn).then(function () { out.push({ ok: true }); }, function (e) { out.push({ ok: false, error: (e && e.userMessage) || 'Etwas ist schiefgelaufen.' }); }); });
+    }, Promise.resolve()).then(function () { return out; });
+  }
 
   /* ---------- demo: the in-browser mock ---------- */
   if (MOCK) {
@@ -59,6 +66,7 @@
       updateContact: later(MOCK.updateContact), updateChild: later(MOCK.updateChild),
       createBooking: later(MOCK.createBooking), deleteContact: later(MOCK.deleteContact),
       resendMail: function () { return Promise.reject(fail('Im Demo-Modus werden keine E-Mails gesendet.')); },
+      bulk: sequence,
       reset: MOCK.reset, onChange: MOCK.onChange
     };
     return;
@@ -85,7 +93,8 @@
   function load() {
     return api('GET', '/admin/data').then(function (d) { snap = d; listeners.forEach(function (fn) { fn(); }); return d; });
   }
-  function write(method, path, body) { return api(method, path, body).then(function (r) { return load().then(function () { return r; }); }); }
+  var batching = 0; // inside bulk(): no reload after each write, one at the end
+  function write(method, path, body) { return api(method, path, body).then(function (r) { return batching ? r : load().then(function () { return r; }); }); }
   function byId(list, id) { return (list || []).filter(function (x) { return x.id === id; })[0] || null; }
   function offer(id) { return snap ? byId(snap.offers, id) : null; }
 
@@ -181,6 +190,11 @@
     resendMail: function (id) { return write('POST', '/admin/mails/' + encodeURIComponent(id) + '/resend', {}); },
 
     reset: null,
+    /** Several writes in a row (bulk edit) with a single reload at the end. */
+    bulk: function (fns) {
+      batching++;
+      return sequence(fns).then(function (res) { batching--; return load().catch(function () {}).then(function () { return res; }); });
+    },
     onChange: function (fn) { listeners.push(fn); }
   };
 })();
