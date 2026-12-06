@@ -20,8 +20,8 @@ final class Notifications
 
     public function __construct(private App $app, private Outbox $outbox) {}
 
-    /** Queue the customer mail (if any) and the staff alerts for one booking. */
-    public function queueFor(int $bookingId): void
+    /** Queue the customer mail (if any) and/or the staff alerts for one booking. */
+    public function queueFor(int $bookingId, bool $customerMail = true, bool $staffAlerts = true): void
     {
         $db = $this->app->db();
         $b = $db->one('SELECT * FROM bookings WHERE id = ?', [$bookingId]) ?? throw new InvalidArgumentException('no booking');
@@ -39,7 +39,7 @@ final class Notifications
             default => null,
         };
         $from = $this->app->config['mail']['from'] ?? [];
-        if ($customer) {
+        if ($customer && $customerMail) {
             $this->outbox->queue([
                 'kind' => $customer['kind'],
                 'booking_id' => $bookingId,
@@ -51,6 +51,9 @@ final class Notifications
                 'body_html' => MailLayout::html($customer, self::FOOTER),
                 'attachments' => $customer['attachments'] ?? [],
             ]);
+        }
+        if (!$staffAlerts) {
+            return;
         }
         $alert = $this->alert($b, $c, $offer, $kids);
         foreach ((array) ($this->app->config['mail']['alerts'] ?? []) as $to) {

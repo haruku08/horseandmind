@@ -49,6 +49,12 @@ final class App
         $r->add('PUT', '/admin/availability', fn (Request $q) => $admin->setAvailability($q));
         $r->add('POST', '/admin/users/{id}/reset-2fa', fn (Request $q, array $p) => $admin->reset2fa($q, $p['id']));
         $r->add('POST', '/admin/password', fn (Request $q) => $admin->changePassword($q));
+        $records = new AdminRecords($this);
+        $r->add('PATCH', '/admin/contacts/{id}', fn (Request $q, array $p) => $records->updateContact($q, $p['id']));
+        $r->add('DELETE', '/admin/contacts/{id}', fn (Request $q, array $p) => $records->deleteContact($q, $p['id']));
+        $r->add('PATCH', '/admin/children/{id}', fn (Request $q, array $p) => $records->updateChild($q, $p['id']));
+        $r->add('POST', '/admin/bookings', fn (Request $q) => $records->createBooking($q));
+        $r->add('POST', '/admin/mails/{id}/resend', fn (Request $q, array $p) => $records->resendMail($q, $p['id']));
         $r->add('POST', '/_deploy', fn (Request $q) => (new Deploy($this))->run($q));
         $r->add('POST', '/_mailtest', fn (Request $q) => (new Deploy($this))->mailTest($q));
         $r->add('POST', '/_setup/admin', fn (Request $q) => (new Setup($this))->admin($q));

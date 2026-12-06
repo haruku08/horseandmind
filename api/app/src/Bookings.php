@@ -34,12 +34,18 @@ final class Bookings
         }
         $this->limit($req);
 
-        [$response, $bookingId] = $db->transaction(function () use ($db, $offers, $f, $children, $details, $interest, $req) {
+        [$response, $bookingId] = $db->withLock('contact:' . sha1($f['email']), fn () => $db->transaction(function () use ($db, $offers, $f, $children, $details, $interest, $req) {
             $wait = false;
             $offerId = null;
             if (!$interest) {
                 $offer = $db->one('SELECT * FROM offers WHERE slug = ?' . $db->forUpdate(), [$f['date']]);
                 $offerId = (int) $offer['id'];
+            }
+            $dup = $this->recentDuplicate('camp', $f, $children, $details, $f['email'], $interest ? 'interest' : null, $offerId, null);
+            if ($dup) {
+                return [new Response(201, ['message' => $dup['waitlist'] ? 'Danke! Das Camp ist leider voll – du stehst auf der Warteliste. Wir melden uns, sobald ein Platz frei wird.' : ($interest ? 'Danke! Wir melden uns, sobald die nächsten Camp-Daten feststehen.' : 'Danke! Deine Anmeldung ist angekommen. Wir melden uns mit der Bestätigung.')]), null];
+            }
+            if (!$interest) {
                 $full = $offer['seats'] !== null && $offers->seatsTaken($offerId) + count($children) > (int) $offer['seats'];
                 $wait = $full || in_array($offer['status'], ['waitlist', 'full'], true);
             }
@@ -68,8 +74,10 @@ final class Bookings
                 return [new Response(201, ['message' => 'Danke! Das Camp ist leider voll – du stehst auf der Warteliste. Wir melden uns, sobald ein Platz frei wird.']), $bookingId];
             }
             return [new Response(201, ['message' => 'Danke! Deine Anmeldung ist angekommen. Wir melden uns mit der Bestätigung.']), $bookingId];
-        });
-        $this->app->sendMailsFor($bookingId);
+        }));
+        if ($bookingId !== null) {
+            $this->app->sendMailsFor($bookingId);
+        }
         return $response;
     }
 
@@ -105,6 +113,9 @@ final class Bookings
         $this->limit($req);
         [$response, $bookingId] = $db->withLock('appointments', function () use ($db, $slots, $f, $details, $req, $ok) {
             return $db->transaction(function () use ($db, $slots, $f, $details, $req, $ok) {
+                if ($this->recentDuplicate('appointment', $f, [], $details, $f['email'], 'appointment', null, $f['start'])) {
+                    return [new Response(201, ['message' => $ok]), null];
+                }
                 if (!$slots->isFree($f['service'], $f['start'], $this->app->today())) {
                     throw new HttpError(409, 'Diese Zeit ist leider nicht mehr frei. Bitte wähle eine andere.');
                 }
@@ -120,7 +131,9 @@ final class Bookings
                 return [new Response(201, ['message' => $ok]), $bookingId];
             });
         });
-        $this->app->sendMailsFor($bookingId);
+        if ($bookingId !== null) {
+            $this->app->sendMailsFor($bookingId);
+        }
         return $response;
     }
 
@@ -149,6 +162,45 @@ final class Bookings
         });
         $this->app->sendMailsFor($bookingId);
         return new Response(201, ['message' => $ok]);
+    }
+
+    /** Seconds within which the same submit (same e-mail, same camp/date/slot) counts as a double click. */
+    public const DEDUPE_SECONDS = 600;
+
+    /**
+     * The exact same form sent again within a few minutes (double click, flaky network, browser retry)
+     * → don't store it twice. A corrected re-submit (any field different) is a new booking as before.
+     * Fingerprint of the whole normalised form, remembered in rate_limits for DEDUPE_SECONDS.
+     */
+    private function recentDuplicate(string $route, array $f, array $children, array $details, string $email, ?string $kind, ?int $offerId, ?string $start): ?array
+    {
+        $db = $this->app->db();
+        $bucket = 'dup:' . hash('sha256', json_encode([$route, $f, $children, $details], JSON_UNESCAPED_UNICODE));
+        $cutoff = gmdate('Y-m-d\TH:i:s\Z', time() - self::DEDUPE_SECONDS);
+        $seen = $db->one('SELECT id, window_start FROM rate_limits WHERE bucket = ?', [$bucket]);
+        if (!$seen || $seen['window_start'] < $cutoff) {
+            if ($seen) {
+                $db->update('rate_limits', (int) $seen['id'], ['window_start' => Db::now(), 'hits' => 1]);
+            } else {
+                $db->insert('rate_limits', ['bucket' => $bucket, 'window_start' => Db::now(), 'hits' => 1]);
+            }
+            return null;
+        }
+        // Same answer as the first time: find that booking.
+        $sql = 'SELECT b.id, b.waitlist FROM bookings b JOIN contacts c ON c.id = b.contact_id WHERE c.email = ? AND b.created_at >= ?';
+        $params = [$email, $cutoff];
+        if ($offerId !== null) {
+            $sql .= ' AND b.offer_id = ?';
+            $params[] = $offerId;
+        } elseif ($start !== null) {
+            $sql .= " AND b.kind = 'appointment' AND b.start = ?";
+            $params[] = $start;
+        } else {
+            $sql .= ' AND b.kind = ?';
+            $params[] = $kind;
+        }
+        $row = $db->one($sql . ' ORDER BY b.id DESC LIMIT 1', $params);
+        return $row ? ['id' => (int) $row['id'], 'waitlist' => (bool) $row['waitlist']] : null;
     }
 
     /** Mails are queued with the booking; a bug in a mail text must not lose the booking. */

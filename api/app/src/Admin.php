@@ -59,6 +59,12 @@ final class Admin
             ], $offers),
             'campSeats' => (object) array_filter(array_column(array_map(fn ($o) => ['k' => $o['slug'], 'v' => $o['seats'] === null ? null : (int) $o['seats']], $offers), 'v', 'k'), fn ($v) => $v !== null),
             'availability' => $this->availabilityData(),
+            // Mail status per booking (no bodies, no addresses of staff alerts needed in the UI).
+            'mails' => array_map(fn ($m) => [
+                'id' => 'm_' . $m['id'], 'bookingId' => $m['booking_id'] === null ? null : 'b_' . $m['booking_id'], 'kind' => $m['kind'],
+                'to' => $m['to_email'], 'status' => $m['status'], 'attempts' => (int) $m['attempts'],
+                'sentAt' => $m['sent_at'] === null ? null : $this->local($m['sent_at']), 'createdAt' => $this->local($m['created_at']),
+            ], $db->all('SELECT id, booking_id, kind, to_email, status, attempts, sent_at, created_at FROM mail_outbox ORDER BY id')),
             'users' => array_map(fn ($u) => [
                 'id' => 'u_' . $u['id'], 'name' => $u['name'], 'email' => $u['email'], 'has2fa' => $u['totp_secret'] !== null,
                 'lastLoginAt' => $u['last_login_at'] === null ? null : $this->local($u['last_login_at']),
