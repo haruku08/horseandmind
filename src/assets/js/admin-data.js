@@ -141,6 +141,8 @@
     updateHorse: function (id, f) { return write('PATCH', '/admin/horses/' + encodeURIComponent(id), f); },
     deleteHorse: function (id) { return write('DELETE', '/admin/horses/' + encodeURIComponent(id), {}); },
     setStablePlaces: function (n) { return write('PATCH', '/admin/stable', { places: n }); },
+    importStatus: function () { return api('GET', '/admin/import/zoho'); },
+    importRun: function (mode) { return mode === 'run' ? write('POST', '/admin/import/zoho', { mode: 'run' }) : api('POST', '/admin/import/zoho', { mode: 'dry' }); },
     createMember: function (f) { return write('POST', '/admin/team', f); },
     updateMember: function (id, f) { return write('PATCH', '/admin/team/' + encodeURIComponent(id), f); },
     deleteMember: function (id) { return write('DELETE', '/admin/team/' + encodeURIComponent(id), {}); },

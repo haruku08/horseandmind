@@ -58,6 +58,9 @@ final class App
         $r->add('POST', '/admin/invitations', fn (Request $q) => $inv->invite($q));
         $r->add('POST', '/admin/invitations/{id}/resend', fn (Request $q, array $p) => $inv->resend($q, $p['id']));
         $r->add('DELETE', '/admin/invitations/{id}', fn (Request $q, array $p) => $inv->revoke($q, $p['id']));
+        $zoho = new ZohoImportEndpoint($this);
+        $r->add('GET', '/admin/import/zoho', fn (Request $q) => $zoho->status($q));
+        $r->add('POST', '/admin/import/zoho', fn (Request $q) => $zoho->run($q));
         $stable = new Stable($this);
         $r->add('POST', '/admin/horses', fn (Request $q) => $stable->create($q));
         $r->add('PATCH', '/admin/horses/{id}', fn (Request $q, array $p) => $stable->update($q, $p['id']));

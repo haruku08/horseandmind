@@ -211,6 +211,13 @@ Spec: [`spec/SPEC-notifications.md`](../spec/SPEC-notifications.md), texts + pre
 
 CRM → Konto & Zugänge → «Person einladen» (name + e-mail). The person gets an e-mail «Einladung ins Horse & Mind CRM» with a personal link (`/api/setup.html#invite=…`, valid 7 days, one person, single use; only a hash of the token is stored; the token is in the URL fragment, so it never reaches server logs). They choose their password and connect the authenticator app themselves – **no `setup_code` needed any more**. Open invitations: «Neu senden» (new link, old one stops working) or «Zurückziehen». If the mail can't be sent, the CRM shows the link once to pass on by hand. The `setup_code` in `config.php` still works as a fallback but can stay commented out.
 
+## 14. Zoho import (built 6 Dec 2026)
+
+1. In Zoho: export **Kontakte** and **Abschlüsse** as CSV (Setup → Datenadministration → Export).
+2. cPanel → File Manager → `app/var/import/` (created automatically the first time the import page is opened; outside the web root): upload both files, names unchanged.
+3. CRM → Konto & Zugänge → «Zum Import» → **Probelauf**: report (contacts new/merged/skipped, children, notes, opt-outs, bookings by kind and status, offers linked/created, «Bitte prüfen» list). Nothing is stored.
+4. **Import starten** – needs a backup younger than 26 h (nightly 03:17); the CSV files are deleted afterwards. Running it again only adds what is new.
+
 ## Open steps
 
 - [x] Fix the first-deploy error, re-run the workflow, `/api/offers` returns `{"offers": …}` (5 Dec 2026)

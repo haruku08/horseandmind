@@ -1,0 +1,6 @@
+﻿Eintrag-ID,Abschluss-Besitzer.id,Abschluss-Besitzer,Betrag,Abschluss-Name,Abschlussdatum,Stufe,Typ,Wahrscheinlichkeit,Erwartete Einnahmen,Nächster Schritt,Lead-Quelle,Kampagne-Quelle.id,Kampagne-Quelle,Kontakt-Name.id,Kontakt-Name,Zeitpunkt der Erstellung,Beschreibung
+zd_1,o1,Test,270,Beta Test,2023-10-12,Closed Won,Web: Kids Mini Camp,100,270,,Web From,k1,Mini-Camp Herbst 09.10. - 12.10.23,zcrm_2,Beta Test,2023-06-01 10:05:00,Kommt mit Freundin
+zd_2,o1,Test,40,Beta Test,,Lead,Web: Reitpädagogik,10,4,,Web From,,,zcrm_2,Beta Test,2024-02-01 10:05:00,
+zd_3,o1,Test,0,Carl Xaver,,Closed Lost,Web: Pferdegestütztes Coaching,0,0,,,k2,Coaching Erwachsene,zcrm_3,Carl Xaver,2019-03-01 10:05:00,
+zd_4,o1,Test,360,Niemand,,Lead,Web: Kids Mini Camp,10,36,,,,,zcrm_99,Niemand,2024-02-01 10:05:00,
+zd_5,o1,Test,280,Uli Abmelder,,Waiting List,Web: Kids Mini Camp (Warteliste),20,56,,,k3,Mini-Camp Frühling,zcrm_8,Uli Abmelder,2022-02-01 10:05:00,

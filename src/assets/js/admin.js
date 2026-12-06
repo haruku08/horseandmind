@@ -72,7 +72,7 @@
 
   var STATUS_LABEL = { neu: 'Neu', kontaktiert: 'Kontaktiert', gebucht: 'Gebucht', bezahlt: 'Bezahlt', abgeschlossen: 'Abgeschlossen', abgesagt: 'Abgesagt' };
   var PIPELINE = ['neu', 'kontaktiert', 'gebucht', 'bezahlt', 'abgeschlossen'];
-  var KIND_LABEL = { camp: 'Camp', interest: 'Camp-Interesse', appointment: 'Termin', contact: 'Nachricht', pension: 'Pension' };
+  var KIND_LABEL = { camp: 'Camp', interest: 'Camp-Interesse', appointment: 'Termin', contact: 'Nachricht', pension: 'Pension', group: 'Gruppe', service: 'Angebot' };
   var INTEREST_LABEL = { coaching: 'Coaching für Erwachsene', kids: 'Begleitung für Kinder', camp: 'Kids Camp', reitpaedagogik: 'Reitpädagogik', wingwave: 'Wingwave', epigenetik: 'Epigenetik', anderes: 'Etwas anderes' };
   function pill(status) { return '<span class="pill pill--' + status + '">' + STATUS_LABEL[status] + '</span>'; }
 
@@ -81,9 +81,10 @@
     var kidsText = kids === 1 ? '1 Kind' : kids + ' Kinder';
     if (b.kind === 'camp') {
       var c = M.camp(b.campId);
-      return (c ? c.label : 'Camp') + ' · ' + kidsText + (b.waitlist ? ' · Warteliste' : '');
+      return (c ? (c.label || c.title) : 'Camp') + ' · ' + kidsText + (b.waitlist ? ' · Warteliste' : '');
     }
     if (b.kind === 'interest') return 'Interesse am nächsten Camp · ' + kidsText;
+    if (b.kind === 'service' || b.kind === 'group') { var gc = b.campId ? M.camp(b.campId) : null; return (gc ? gc.title + (gc.label ? ' ' + gc.label : '') : (b.details && b.details.product) || KIND_LABEL[b.kind]) + (b.waitlist ? ' · Warteliste' : ''); }
     if (b.kind === 'pension') { var h = horseOf(b.horseId); return 'Pension ' + (h ? h.name : '') + (b.box ? ' · ' + b.box : '') + (b.amount ? ' · ' + chf(b.amount) + '/Monat' : '') + (b.to ? ' · bis ' + fmtDay(b.to) : ''); }
     if (b.kind === 'appointment') return M.serviceLabel(b.service) + ' · ' + fmtDay(b.start.slice(0, 10)) + ', ' + b.start.slice(11);
     var interest = b.details && INTEREST_LABEL[b.details.interest];
@@ -551,6 +552,7 @@
         field('code', 'Dein Code aus der App', '', { inputmode: 'numeric', autocomplete: 'one-time-code', required: true }) +
         formError() + '<div class="form-end"><button class="btn btn--ghost" type="submit">Zurücksetzen</button><span class="saved" data-saved hidden></span></div></form>';
     });
+    html += '<section class="card"><div class="card-head"><h2>Daten aus Zoho</h2><a class="btn btn--ghost btn--sm" href="#import">Zum Import</a></div><p class="a-muted">Kontakte und Abschlüsse einmalig übernehmen – mit Probelauf vorher.</p></section>';
     html += '<p><button type="button" class="btn btn--ghost" data-action="logout">' + icon('logout') + 'Abmelden</button></p>';
     return html;
   }
@@ -866,9 +868,60 @@
     return html;
   }
 
+
+  /* ---------- Zoho import (live only) ---------- */
+  var importState = { status: null, report: null, loading: false, error: '' };
+  function loadImportStatus() {
+    importState.loading = true;
+    M.importStatus().then(function (st) { importState.status = st; }, function (e) { importState.error = e.userMessage || 'Status nicht lesbar.'; })
+      .then(function () { importState.loading = false; if (/^#import/.test(location.hash)) render(true); });
+  }
+  function reportHtml(r) {
+    var b = r.bookings, c = r.contacts;
+    var dl = [
+      ['Zeilen gelesen', r.rows.contacts + ' Kontakte, ' + r.rows.deals + ' Abschlüsse'],
+      ['Kontakte', c.new + ' neu · ' + c.merged + ' zusammengeführt (gleiche E-Mail)' + (c.alreadyImported ? ' · ' + c.alreadyImported + ' schon importiert' : '') + (c.skipped ? ' · ' + c.skipped + ' übersprungen' : '')],
+      ['Kinder', String(r.children)], ['Notizen', String(r.notes)], ['Abgemeldet (keine Werbung)', String(r.optedOut)],
+      ['Buchungen', (b.fromDeals + b.fromProductField) + ' (' + b.fromDeals + ' aus Abschlüssen, ' + b.fromProductField + ' aus dem Produktfeld «Fax»)' + (b.alreadyImported ? ' · ' + b.alreadyImported + ' schon importiert' : '')],
+      ['Nach Art', Object.keys(b.byKind).map(function (k) { return (KIND_LABEL[k] || (k === 'service' ? 'Angebot' : k)) + ' ' + b.byKind[k]; }).join(' · ') || '–'],
+      ['Nach Status', Object.keys(b.byStatus).map(function (k) { return (STATUS_LABEL[k] || k) + ' ' + b.byStatus[k]; }).join(' · ') || '–'],
+      ['Warteliste', String(b.waitlist)],
+      ['Camps verknüpft', r.offers.linked.join(', ') || '–'],
+    ];
+    var html = '<section class="card"><h2>' + (r.dryRun ? 'Probelauf – nichts gespeichert' : 'Import abgeschlossen') + '</h2><dl class="dl">' +
+      dl.map(function (x) { return '<dt>' + esc(x[0]) + '</dt><dd>' + esc(x[1]) + '</dd>'; }).join('') + '</dl></section>';
+    if (r.offers.created.length) html += '<section class="card"><h2>Frühere Angebote (' + r.offers.created.length + ', nur im CRM sichtbar)</h2><ul class="people">' +
+      r.offers.created.map(function (o) { return '<li><span><strong>' + esc(o.title) + '</strong><span class="a-muted">' + esc((o.from ? fmtDay(o.from) + ' ' + o.from.slice(0, 4) : 'ohne Datum') + ' · ' + (o.kind === 'group' ? 'Gruppe' : 'Camp')) + '</span></span></li>'; }).join('') + '</ul></section>';
+    if (r.check.length) html += '<section class="card"><h2>Bitte prüfen (' + r.check.length + ')</h2><ul class="people">' +
+      r.check.map(function (x) { return '<li><span><strong>' + esc(x.who) + '</strong><span class="a-muted">' + esc(x.what) + '</span></span></li>'; }).join('') + '</ul></section>';
+    return html;
+  }
+  function viewImport() {
+    var html = header('Zoho-Import', { back: ['#konto', 'Konto & Zugänge'], sub: 'Kontakte und Abschlüsse aus Zoho einmalig ins CRM übernehmen.' });
+    if (!LIVE) return html + empty('Nur im echten CRM', 'Der Import läuft auf horseandmind.ch – in der Demo gibt es nichts zu importieren.');
+    if (!importState.status && !importState.loading && !importState.error) loadImportStatus();
+    html += '<section class="card"><h2>So geht’s</h2><ol class="steps-list">' +
+      '<li>In Zoho <strong>Kontakte</strong> und <strong>Abschlüsse</strong> als CSV exportieren (Einstellungen → Datenadministration → Export).</li>' +
+      '<li>In cPanel → Dateimanager in den Ordner <code>app/var/import</code> hochladen (Dateinamen nicht ändern). Der Ordner liegt ausserhalb der Website.</li>' +
+      '<li><strong>Probelauf</strong> starten und den Bericht prüfen. Dabei wird nichts gespeichert.</li>' +
+      '<li><strong>Import starten</strong>. Danach werden die Dateien automatisch gelöscht. Ein zweiter Import legt nichts doppelt an.</li></ol></section>';
+    var st = importState.status;
+    if (importState.error) html += '<p class="form-error">' + esc(importState.error) + '</p>';
+    if (!st) return html + '<div class="skeleton" role="status"><span class="sr">Wird geladen …</span><span class="sk sk--list"></span></div>';
+    var file = function (f, label) { return '<li><span><strong>' + label + '</strong><span class="a-muted">' + (f ? esc(f.name) + ' · ' + Math.round(f.size / 1024) + ' KB · ' + esc(fmtAgo(f.uploadedAt)) : 'noch nicht hochgeladen') + '</span></span>' +
+      (f ? '<span class="pill pill--bezahlt">bereit</span>' : '<span class="pill pill--kontaktiert">fehlt</span>') + '</li>'; };
+    html += '<section class="card"><div class="card-head"><h2>Dateien</h2><button type="button" class="btn btn--ghost btn--sm" data-action="import-refresh">' + icon('reset') + 'Neu prüfen</button></div><ul class="people">' +
+      file(st.contacts, 'Kontakte') + file(st.deals, 'Abschlüsse') + '</ul>' +
+      (st.imported.contacts ? '<p class="a-muted">Bisher importiert: ' + st.imported.contacts + ' Kontakte, ' + st.imported.bookings + ' Buchungen.</p>' : '') +
+      '<div class="form-end"><button type="button" class="btn" data-action="import-dry"' + (st.contacts ? '' : ' disabled') + '>Probelauf</button>' +
+      (importState.report && importState.report.dryRun ? '<button type="button" class="btn btn--danger" data-action="import-run">Import starten</button>' : '') + '</div></section>';
+    if (importState.report) html += reportHtml(importState.report);
+    return html;
+  }
+
   /* ---------- router ---------- */
   var TAB_OF = { heute: 'heute', anfragen: 'anfragen', anfrage: 'anfragen', neu: 'anfragen', aufgaben: 'aufgaben', aufgabe: 'aufgaben', 'aufgabe-neu': 'aufgaben',
-    termine: 'termine', verfuegbarkeit: 'termine', camps: 'camps', camp: 'camps', kontakte: 'kontakte', kontakt: 'kontakte', 'kontakt-bearbeiten': 'kontakte', 'kontakt-loeschen': 'kontakte', konto: 'konto', mehr: 'mehr', team: 'team', person: 'team', 'person-neu': 'team', stall: 'stall', pferd: 'stall', 'pferd-neu': 'stall' };
+    termine: 'termine', verfuegbarkeit: 'termine', camps: 'camps', camp: 'camps', kontakte: 'kontakte', kontakt: 'kontakte', 'kontakt-bearbeiten': 'kontakte', 'kontakt-loeschen': 'kontakte', konto: 'konto', mehr: 'mehr', team: 'team', person: 'team', 'person-neu': 'team', stall: 'stall', pferd: 'stall', 'pferd-neu': 'stall', import: 'konto' };
   // On phones these live behind «Mehr»
   var UNDER_MORE = { termine: 1, camps: 1, konto: 1, mehr: 1, team: 1, stall: 1 };
   var current = '';
@@ -881,7 +934,7 @@
       camps: viewCamps, camp: viewCamp, kontakte: viewContacts, kontakt: viewContact,
       'kontakt-bearbeiten': viewContactEdit, 'kontakt-loeschen': viewContactDelete, neu: viewNewBooking, konto: viewAccount,
       heute: viewToday, aufgaben: viewTasks, aufgabe: viewTaskForm, 'aufgabe-neu': viewTaskForm, mehr: viewMore,
-      team: viewTeam, person: viewMember, 'person-neu': viewMemberNew, stall: viewStable, pferd: viewHorse, 'pferd-neu': viewHorseNew
+      team: viewTeam, person: viewMember, 'person-neu': viewMemberNew, stall: viewStable, pferd: viewHorse, 'pferd-neu': viewHorseNew, import: viewImport
     };
     app.innerHTML = (views[route] || viewToday)(id);
     var tab = TAB_OF[route] || 'heute';
@@ -904,7 +957,7 @@
   }
   window.addEventListener('hashchange', function () { if (ready) render(); });
   // Re-render after data changes, but never under someone's fingers in a form.
-  M.onChange(function () { if (ready && !/^#(verfuegbarkeit|kontakt-bearbeiten|kontakt-loeschen|neu|konto|aufgabe|person|pferd)/.test(location.hash)) render(true); });
+  M.onChange(function () { if (ready && !/^#(verfuegbarkeit|kontakt-bearbeiten|kontakt-loeschen|neu|konto|aufgabe|person|pferd|import)/.test(location.hash)) render(true); });
 
   /* ---------- saving ---------- */
   var toast = document.createElement('div');
@@ -954,6 +1007,15 @@
     var a = t.getAttribute('data-action');
     if (a === 'status') save(M.setStatus(bookingId(), t.getAttribute('data-status')), null, 'Status gespeichert').then(function () { render(true); }, function () {});
     if (a === 'waitlist') save(M.setWaitlist(bookingId(), t.getAttribute('data-value') === '1'), null, 'Gespeichert').then(function () { render(true); }, function () {});
+    if (a === 'import-refresh') { importState.status = null; importState.report = null; loadImportStatus(); render(true); }
+    if (a === 'import-dry') {
+      t.disabled = true; t.textContent = 'Probelauf läuft …';
+      save(M.importRun('dry'), null).then(function (r) { importState.report = r; render(true); }, function () { render(true); });
+    }
+    if (a === 'import-run' && confirm('Jetzt importieren? Die Daten werden gespeichert, die hochgeladenen Dateien danach gelöscht.')) {
+      t.disabled = true; t.textContent = 'Import läuft …';
+      save(M.importRun('run'), null, 'Import abgeschlossen').then(function (r) { importState.report = r; importState.status = null; loadImportStatus(); render(true); }, function () { render(true); });
+    }
     if (a === 'horse-active') {
       var hv = t.getAttribute('data-value') === '1', hh2 = horseOf(t.getAttribute('data-id'));
       var change = hv ? { active: true } : (hh2 && hh2.kind === 'pension' && boardingOf(hh2.id) ? { to: M.today() } : { active: false });

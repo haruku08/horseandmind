@@ -1,0 +1,9 @@
+﻿Eintrag-ID,Kontakt-Besitzer.id,Kontakt-Besitzer,Lead-Quelle,Vorname,Nachname,Contact Name,E-Mail,Titel,Tel.,Telefon privat,Fax,Mobil,Geburtsdatum,E-Mail-Kündigungsoption,Zeitpunkt der Erstellung,Zeitpunkt der Änderung,Anrede,Twitter,Postadresse Straße,Postadresse Stadt,Postadresse PLZ,Beschreibung,Abgemeldet-Modus,Abgemeldet-Zeit
+zcrm_1,o1,Test,Web: Kids Mini Camp,Anna,Muster,Anna Muster,anna@example.ch,,,,Land der Gefühle 05.-08.10.26,079 100 00 01,,false,2026-05-01 10:00:00,2026-05-02 10:00:00,Frau,"Lia, Ben",Weg 1,Winterthur,8400,Lieber vormittags,,
+zcrm_2,o1,Test,Web From,Beta,Test,Beta Test,beta@example.ch,,,,,079 100 00 02,,false,2023-06-01 10:00:00,2023-06-01 10:00:00,Ms.,,,,,,,
+zcrm_3,o1,Test,Web: Pferdegestütztes Coaching,Carl,Xaver,Carl Xaver,carl@example.ch,,,,,,,true,2019-03-01 10:00:00,2019-03-01 10:00:00,Herr,,,,,,,
+zcrm_4,o1,Test,Web From,Beta,Test-Familie,Beta Test-Familie,BETA@example.ch,,,,,,,false,2024-01-01 10:00:00,2024-01-01 10:00:00,Familie,,Gasse 2,Seuzach,8472,,,
+zcrm_5,o1,Test,Web From,Ohne,Mail,Ohne Mail,,,,,,079 100 00 05,,false,2021-01-01 10:00:00,2021-01-01 10:00:00,Frau,,,,,,,
+zcrm_6,o1,Test,Web: Kids Mini Camp,Paula,Produkt,Paula Produkt,paula@example.ch,,,,Product Name,,,false,2025-05-01 10:00:00,2025-05-01 10:00:00,Frau,Mo,,,,,,
+zcrm_7,o1,Test,Web: Kids Mini Camp (Warteliste),Wanda,Warte,Wanda Warte,wanda@example.ch,,,,WARTELISTE Land der Gefühle 20.-23.04.26,,,false,2026-01-10 10:00:00,2026-01-10 10:00:00,Frau,Ella,,,,,,
+zcrm_8,o1,Test,Web From,Uli,Abmelder,Uli Abmelder,uli@example.ch,,,,,,,false,2022-01-01 10:00:00,2022-01-01 10:00:00,Herr,,,,,,Unsubscribe link,2026-12-05 11:39:32
