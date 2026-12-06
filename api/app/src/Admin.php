@@ -21,6 +21,7 @@ final class Admin
     {
         $this->app->auth()->require($req, false);
         $db = $this->db();
+        Tasks::ensureTeamForUsers($db);
         $year = (int) substr($this->app->today(), 0, 4);
         $offers = $db->all('SELECT * FROM offers ORDER BY date_from, weekday, time_from');
         $slugById = array_column($offers, 'slug', 'id');
@@ -65,6 +66,17 @@ final class Admin
                 'to' => $m['to_email'], 'status' => $m['status'], 'attempts' => (int) $m['attempts'],
                 'sentAt' => $m['sent_at'] === null ? null : $this->local($m['sent_at']), 'createdAt' => $this->local($m['created_at']),
             ], $db->all('SELECT id, booking_id, kind, to_email, status, attempts, sent_at, created_at FROM mail_outbox ORDER BY id')),
+            'tasks' => array_map(fn ($t) => [
+                'id' => 't_' . $t['id'], 'title' => $t['title'], 'type' => $t['type'], 'due' => $t['due_date'], 'time' => $t['due_time'],
+                'doneAt' => $t['done_at'] === null ? null : $this->local($t['done_at']),
+                'contactId' => $t['contact_id'] === null ? null : 'c_' . $t['contact_id'], 'bookingId' => $t['booking_id'] === null ? null : 'b_' . $t['booking_id'],
+                'offerId' => $t['offer_id'] === null ? null : ($slugById[$t['offer_id']] ?? null), 'assigneeId' => $t['assignee_id'] === null ? null : 'tm_' . $t['assignee_id'],
+                'notes' => (string) $t['notes'], 'createdAt' => $this->local($t['created_at']),
+            ], $db->all('SELECT * FROM tasks ORDER BY due_date, due_time, id')),
+            'team' => array_map(fn ($m) => [
+                'id' => 'tm_' . $m['id'], 'name' => $m['name'], 'role' => $m['role'], 'email' => $m['email'], 'phone' => $m['phone'],
+                'active' => (bool) $m['active'], 'userId' => $m['user_id'] === null ? null : 'u_' . $m['user_id'],
+            ], $db->all('SELECT * FROM team_members ORDER BY active DESC, name')),
             'users' => array_map(fn ($u) => [
                 'id' => 'u_' . $u['id'], 'name' => $u['name'], 'email' => $u['email'], 'has2fa' => $u['totp_secret'] !== null,
                 'lastLoginAt' => $u['last_login_at'] === null ? null : $this->local($u['last_login_at']),

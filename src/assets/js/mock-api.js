@@ -47,12 +47,33 @@
   function read() {
     try {
       var raw = localStorage.getItem(KEY);
-      if (raw) { var parsed = JSON.parse(raw); if (parsed && parsed.v === 1) return parsed; }
+      if (raw) { var parsed = JSON.parse(raw); if (parsed && parsed.v === 1) return upgrade(parsed); }
     } catch (e) { /* fall through */ }
     if (memory) return memory;
-    var fresh = seed();
+    var fresh = upgrade(seed());
     write(fresh);
     return fresh;
+  }
+  // Demo data saved before the to-do module (Dec 2026) gets the new lists.
+  function upgrade(db) {
+    if (!db.team) db.team = demoTeam();
+    if (!db.tasks) db.tasks = demoTasks(db);
+    return db;
+  }
+  function demoTeam() {
+    return [
+      { id: 'tm_demo1', name: 'Manuela', role: 'Leitung', email: '', phone: '', active: true, userId: 'u_demo' },
+      { id: 'tm_demo2', name: 'Lena', role: 'Camp-Helferin', email: '', phone: '', active: true, userId: null }
+    ];
+  }
+  function demoTasks(db) {
+    var b = db.bookings || [];
+    var c1 = b.filter(function (x) { return x.kind === 'contact'; })[0] || {}, c2 = b.filter(function (x) { return x.kind === 'camp' && x.status === 'neu'; })[0] || {};
+    return [
+      { id: uid('t'), title: 'Zurückrufen wegen Wingwave', type: 'anruf', due: addDays(today(), -1), time: null, doneAt: null, contactId: c1.contactId || null, bookingId: c1.id || null, offerId: null, assigneeId: 'tm_demo1', notes: '', createdAt: stamp(2) },
+      { id: uid('t'), title: 'Anmeldung bestätigen', type: 'email', due: today(), time: '10:00', doneAt: null, contactId: c2.contactId || null, bookingId: c2.id || null, offerId: null, assigneeId: 'tm_demo1', notes: '', createdAt: stamp(1) },
+      { id: uid('t'), title: 'Material fürs Camp einkaufen', type: 'aufgabe', due: addDays(today(), 4), time: null, doneAt: null, contactId: null, bookingId: null, offerId: (CFG.camps || [])[0] ? CFG.camps[0].id : null, assigneeId: 'tm_demo2', notes: 'Malsachen, Pferdebürsten', createdAt: stamp(1) }
+    ];
   }
   function write(db) {
     memory = db;
@@ -352,6 +373,31 @@
         return { id: b.id, contactId: c.id, waitlist: wait };
       });
     },
+    tasks: function () { return read().tasks; },
+    team: function () { return read().team; },
+    createTask: function (f) {
+      return change(function (db) {
+        if (!String(f.title || '').trim()) throw userError('Was ist zu tun? Bitte gib einen Titel ein.');
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(f.due || '')) throw userError('Bitte gib ein Datum an, bis wann es erledigt sein soll.');
+        var b = f.bookingId ? db.bookings.filter(function (x) { return x.id === f.bookingId; })[0] : null;
+        var t = { id: uid('t'), title: String(f.title).trim(), type: f.type || 'aufgabe', due: f.due, time: f.time || null, doneAt: null,
+          contactId: f.contactId || (b ? b.contactId : null), bookingId: f.bookingId || null, offerId: f.offerId || null,
+          assigneeId: f.assigneeId || null, notes: f.notes || '', createdAt: nowStamp() };
+        db.tasks.push(t);
+        return { id: t.id };
+      });
+    },
+    updateTask: function (id, f) {
+      change(function (db) {
+        var t = db.tasks.filter(function (x) { return x.id === id; })[0];
+        if (!t) throw userError('Diese Aufgabe gibt es nicht.');
+        if (f.title !== undefined) { if (!String(f.title).trim()) throw userError('Was ist zu tun? Bitte gib einen Titel ein.'); t.title = String(f.title).trim(); }
+        ['type', 'due', 'notes', 'contactId', 'bookingId', 'offerId', 'assigneeId'].forEach(function (k) { if (f[k] !== undefined) t[k] = f[k] || (k === 'notes' ? '' : null); });
+        if (f.time !== undefined) t.time = f.time || null;
+        if (f.done !== undefined) t.doneAt = f.done ? (t.doneAt || nowStamp()) : null;
+      });
+    },
+    deleteTask: function (id) { change(function (db) { db.tasks = db.tasks.filter(function (x) { return x.id !== id; }); }); },
     deleteContact: function (id, confirmEmail) {
       change(function (db) {
         var c = db.contacts.filter(function (x) { return x.id === id; })[0];
@@ -362,6 +408,7 @@
         db.bookings = db.bookings.filter(function (b) { return b.contactId !== id; });
         db.children = db.children.filter(function (k) { return k.contactId !== id; });
         db.contacts = db.contacts.filter(function (x) { return x.id !== id; });
+        db.tasks = db.tasks.filter(function (t) { return t.contactId !== id && bookingIds.indexOf(t.bookingId) === -1; });
       });
     },
     reset: function () { try { localStorage.removeItem(KEY); } catch (e) { /* ignore */ } memory = null; return read(); },

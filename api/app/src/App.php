@@ -54,6 +54,10 @@ final class App
         $r->add('DELETE', '/admin/contacts/{id}', fn (Request $q, array $p) => $records->deleteContact($q, $p['id']));
         $r->add('PATCH', '/admin/children/{id}', fn (Request $q, array $p) => $records->updateChild($q, $p['id']));
         $r->add('POST', '/admin/bookings', fn (Request $q) => $records->createBooking($q));
+        $tasks = new Tasks($this);
+        $r->add('POST', '/admin/tasks', fn (Request $q) => $tasks->create($q));
+        $r->add('PATCH', '/admin/tasks/{id}', fn (Request $q, array $p) => $tasks->update($q, $p['id']));
+        $r->add('DELETE', '/admin/tasks/{id}', fn (Request $q, array $p) => $tasks->delete($q, $p['id']));
         $r->add('POST', '/admin/mails/{id}/resend', fn (Request $q, array $p) => $records->resendMail($q, $p['id']));
         $r->add('POST', '/_deploy', fn (Request $q) => (new Deploy($this))->run($q));
         $r->add('POST', '/_mailtest', fn (Request $q) => (new Deploy($this))->mailTest($q));

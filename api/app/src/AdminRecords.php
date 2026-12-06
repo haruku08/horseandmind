@@ -180,13 +180,15 @@ final class AdminRecords
             $bookingIds = array_map('intval', array_column($db->all('SELECT id FROM bookings WHERE contact_id = ?', [$cid]), 'id'));
             $childIds = array_map('intval', array_column($db->all('SELECT id FROM children WHERE contact_id = ?', [$cid]), 'id'));
             $in = fn (array $ids) => $ids ? implode(',', array_fill(0, count($ids), '?')) : 'NULL';
-            $n = ['mails' => 0, 'notes' => 0];
+            $n = ['mails' => 0, 'notes' => 0, 'tasks' => 0];
             if ($bookingIds) {
+                $n['tasks'] += $db->run('DELETE FROM tasks WHERE booking_id IN (' . $in($bookingIds) . ')', $bookingIds)->rowCount();
                 $n['mails'] = $db->run('DELETE FROM mail_outbox WHERE booking_id IN (' . $in($bookingIds) . ')', $bookingIds)->rowCount();
                 $n['notes'] = $db->run('DELETE FROM notes WHERE booking_id IN (' . $in($bookingIds) . ')', $bookingIds)->rowCount();
                 $db->run('DELETE FROM booking_children WHERE booking_id IN (' . $in($bookingIds) . ')', $bookingIds);
             }
             $n['notes'] += $db->run('DELETE FROM notes WHERE contact_id = ?', [$cid])->rowCount();
+            $n['tasks'] += $db->run('DELETE FROM tasks WHERE contact_id = ?', [$cid])->rowCount();
             $n['bookings'] = $db->run('DELETE FROM bookings WHERE contact_id = ?', [$cid])->rowCount();
             $n['children'] = $db->run('DELETE FROM children WHERE contact_id = ?', [$cid])->rowCount();
             $db->run('DELETE FROM consents WHERE contact_id = ?', [$cid]);

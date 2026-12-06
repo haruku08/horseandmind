@@ -81,11 +81,12 @@ test('delete a contact on request: everything about the person is gone', functio
     admin_call($app, $cookies, 'PATCH', '/admin/children/k_1', ['notes' => 'Asthma'], $csrf);
     $db->insert('mail_outbox', ['kind' => 'staff.alert', 'booking_id' => 1, 'to_email' => 'team@example.ch', 'subject' => 'Sandra Keller', 'body_text' => 'Keller', 'body_html' => 'h', 'next_at' => Db::now()]);
 
+    same(201, admin_call($app, $cookies, 'POST', '/admin/tasks', ['title' => 'Sandra zurückrufen', 'due' => '2027-03-02', 'bookingId' => 'b_1'], $csrf)->status);
     same(400, admin_call($app, $cookies, 'DELETE', '/admin/contacts/c_1', ['confirm' => 'falsch@example.ch'], $csrf)->status);
     $r = admin_call($app, $cookies, 'DELETE', '/admin/contacts/c_1', ['confirm' => 'Sandra.Keller@example.ch'], $csrf);
     same(200, $r->status, json_encode($r->body));
-    same(['mails' => 2, 'notes' => 1, 'bookings' => 1, 'children' => 2], $r->body['deleted'], 'the queued confirmation + the extra test mail');
-    foreach (['contacts', 'children', 'bookings', 'booking_children', 'notes', 'consents', 'mail_outbox'] as $t) {
+    same(['mails' => 2, 'notes' => 1, 'tasks' => 1, 'bookings' => 1, 'children' => 2], $r->body['deleted'], 'the queued confirmation + the extra test mail');
+    foreach (['contacts', 'children', 'bookings', 'booking_children', 'notes', 'consents', 'mail_outbox', 'tasks'] as $t) {
         $all = json_encode($db->all("SELECT * FROM $t"));
         check(!str_contains($all, 'Keller') && !str_contains($all, 'sandra') && !str_contains($all, 'Asthma'), "$t still mentions the person: $all");
     }

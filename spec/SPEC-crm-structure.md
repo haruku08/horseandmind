@@ -84,7 +84,7 @@ Status pipeline stays (Neu → Kontaktiert → Gebucht → Bezahlt → Abgeschlo
 ## Phasing (proposal)
 
 1. **UI fixes 1–4** – done 6 Dec 2026 (no horizontal scroll at 320–1440 px; phone top bar = icon buttons 44 px with labels for screen readers; back link + status buttons 44 px; status = one scrollable row on phones, chosen status kept in view; skip link; empty states with a next step; loading skeleton).
-2. **Navigation + Heute + Aufgaben** (to-dos with due dates on contacts/bookings/camps; assignee) – the biggest win from Zoho's «Aktivitäten».
+2. **Navigation + Heute + Aufgaben** – built 6 Dec 2026 (migration `004_tasks_team.sql`: `team_members` + `tasks`; every CRM user is a team member; to-dos with type, due date/time, assignee, link to booking/contact/camp; Heute start page; Aufgaben grouped Überfällig/Heute/Morgen/Diese Woche/Später, filter Offen/Erledigt and per person; «Nachfassen in 3 Tagen» on a booking; phone nav Heute · Buchungen · Aufgaben · Kontakte · Mehr, desktop sidebar grouped; «Anfragen» renamed «Buchungen») (to-dos with due dates on contacts/bookings/camps; assignee) – the biggest win from Zoho's «Aktivitäten».
 3. **Buchungen v2**: amount + paid, salutation, timeline per contact.
 4. **Team** (members, roles, assignments; logins stay as today).
 5. **Stall** (own horses + boarders as bookings of kind `pension`, basics only).

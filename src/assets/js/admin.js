@@ -28,7 +28,10 @@
     edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
     trash: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>',
     user: '<circle cx="12" cy="8" r="4"/><path d="M4 21v-1a7 7 0 0 1 14 0v1"/>',
-    logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>'
+    logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
+    check: '<path d="M20 6 9 17l-5-5"/>',
+    tent: '<path d="M3.5 21 14 3M20.5 21 10 3M15.5 21 12 15l-3.5 6M2 21h20"/>',
+    home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/>'
   };
   function icon(name) { return '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + ICON[name] + '</svg>'; }
   function esc(s) {
@@ -136,7 +139,7 @@
       var n = all.filter(f[2]).length;
       return '<button type="button" class="chip" data-filter="' + f[0] + '" aria-pressed="' + (f === current) + '">' + f[1] + ' <span>' + n + '</span></button>';
     }).join('');
-    return header('Anfragen', { action: '<a class="btn btn--sm" href="#neu">' + icon('plus') + 'Buchung</a>' }) +
+    return header('Buchungen', { action: '<a class="btn btn--sm" href="#neu">' + icon('plus') + 'Buchung</a>' }) +
       '<div class="chips" role="group" aria-label="Filter">' + chips + '</div>' +
       (list.length ? '<div class="list list--table"><div class="list-head" aria-hidden="true"><span>Name</span><span>Anfrage</span><span>Eingang</span><span>Status</span></div>' + list.map(function (b) { return row(b); }).join('') + '</div>'
         : all.length ? '<p class="a-empty-line">Keine Anfragen in dieser Ansicht.</p>'
@@ -145,10 +148,10 @@
 
   function viewBooking(id) {
     var b = M.booking(id);
-    if (!b) return header('Nicht gefunden', { back: ['#anfragen', 'Anfragen'] });
+    if (!b) return header('Nicht gefunden', { back: ['#anfragen', 'Buchungen'] });
     var c = M.contact(b.contactId) || {};
     var html = header(fullName(c), {
-      back: ['#anfragen', 'Anfragen'],
+      back: ['#anfragen', 'Buchungen'],
       sub: esc(KIND_LABEL[b.kind]) + ' · eingegangen ' + fmtAgo(b.createdAt) + ' · <a href="#kontakt/' + esc(c.id) + '">Kontakt</a>'
     });
 
@@ -160,6 +163,10 @@
           return '<button type="button" data-action="status" data-status="' + s + '" aria-pressed="' + (b.status === s) + '">' + STATUS_LABEL[s] + '</button>';
         }).join('') + '</div><button type="button" class="btn-text btn-text--danger" data-action="status" data-status="abgesagt">Absagen</button>') +
       '</section>';
+
+    // To-dos for this booking + one-tap follow-up
+    html += tasksCard(M.tasks().filter(function (t) { return t.bookingId === b.id; }), b.id,
+      '<button type="button" class="btn-text" data-action="followup">' + icon('clock') + 'Nachfassen in 3 Tagen</button>');
 
     // Contact actions
     var subject = encodeURIComponent('Horse & Mind – ' + KIND_LABEL[b.kind]);
@@ -295,6 +302,7 @@
       action: '<button type="button" class="btn btn--ghost btn--sm" data-action="camp-csv" data-id="' + esc(id) + '">' + icon('download') + 'Liste</button>'
     });
     html += '<form class="card inline" data-form="seats"><label for="seats">Plätze</label><input id="seats" name="seats" type="number" min="0" max="40" value="' + (total == null ? '' : total) + '" inputmode="numeric"><button class="btn btn--sm" type="submit">Speichern</button><span class="a-muted">' + taken + ' belegt</span></form>';
+    html += tasksCard(M.tasks().filter(function (t) { return t.offerId === id; }), id);
     function people(rows) {
       var out = [];
       rows.forEach(function (b) {
@@ -359,8 +367,9 @@
         return '<div class="kid"><strong>' + esc(k.name) + '</strong>' + (k.age ? ', ' + esc(k.age) + ' Jahre' : '') + (k.notes ? '<div class="note-warn">' + icon('alert') + esc(k.notes) + '</div>' : '') + '</div>';
       }).join('') + '</section>';
     }
+    html += tasksCard(M.tasks().filter(function (t) { return t.contactId === c.id; }), c.id);
     var bookings = M.bookingsOf(c.id).slice().reverse().sort(function (a, b) { return b.createdAt.localeCompare(a.createdAt); });
-    html += '<h2 class="group">Anfragen</h2><div class="list">' + bookings.map(function (b) { return row(b, { title: KIND_LABEL[b.kind] }); }).join('') + '</div>';
+    html += '<h2 class="group">Buchungen</h2><div class="list">' + bookings.map(function (b) { return row(b, { title: KIND_LABEL[b.kind] }); }).join('') + '</div>';
     html += '<p class="danger-line"><a class="btn-text btn-text--danger" href="#kontakt-loeschen/' + esc(c.id) + '">' + icon('trash') + 'Kontakt löschen</a></p>';
     return html;
   }
@@ -463,22 +472,169 @@
     return html;
   }
 
+
+  /* ---------- to-dos (crm-structure step 1) ---------- */
+  var TYPE_LABEL = { anruf: 'Anruf', email: 'E-Mail', aufgabe: 'Aufgabe', treffen: 'Treffen' };
+  function teamName(id) { var m = M.team().filter(function (x) { return x.id === id; })[0]; return m ? m.name : ''; }
+  function myTeamId() {
+    var me = (M.me && M.me()) || {}, uid = me.user && me.user.id;
+    var m = M.team().filter(function (x) { return x.userId === uid; })[0];
+    return m ? m.id : '';
+  }
+  function openTasks() { return M.tasks().filter(function (t) { return !t.doneAt; }); }
+  function dueInfo(t) {
+    var diff = dayDiff(t.due, M.today()), time = t.time ? ', ' + t.time : '';
+    if (diff < 0) return ['over', 'Überfällig · ' + fmtDay(t.due)];
+    if (diff === 0) return ['today', 'Heute' + time];
+    if (diff === 1) return ['soon', 'Morgen' + time];
+    return ['later', fmtDay(t.due) + time];
+  }
+  function taskContext(t) {
+    if (t.bookingId) { var b = M.booking(t.bookingId); if (b) return fullName(M.contact(b.contactId)) + ' · ' + KIND_LABEL[b.kind]; }
+    if (t.contactId) { var c = M.contact(t.contactId); if (c) return fullName(c); }
+    if (t.offerId) { var o = M.camp(t.offerId); if (o) return o.title + ' ' + o.label; }
+    return '';
+  }
+  function taskRow(t) {
+    var d = t.doneAt ? ['done', 'Erledigt ' + fmtAgo(t.doneAt)] : dueInfo(t);
+    var meta = [TYPE_LABEL[t.type], taskContext(t), teamName(t.assigneeId)].filter(Boolean).join(' · ');
+    return '<div class="task' + (t.doneAt ? ' task--done' : '') + '">' +
+      '<button type="button" class="task-check" data-action="task-done" data-id="' + esc(t.id) + '" aria-pressed="' + !!t.doneAt + '" aria-label="' + (t.doneAt ? 'Wieder öffnen: ' : 'Erledigt: ') + esc(t.title) + '">' + icon('check') + '</button>' +
+      '<a class="task-main" href="#aufgabe/' + esc(t.id) + '"><strong>' + esc(t.title) + '</strong>' + (meta ? '<span>' + esc(meta) + '</span>' : '') + '</a>' +
+      '<span class="due due--' + d[0] + '">' + (d[0] === 'over' ? icon('alert') : '') + esc(d[1]) + '</span></div>';
+  }
+  function taskList(list) { return '<div class="list tasks">' + list.map(taskRow).join('') + '</div>'; }
+  function byDue(a, b) { return (a.due + (a.time || '99')).localeCompare(b.due + (b.time || '99')); }
+  /** "Aufgaben" card for a booking / contact / camp page. ctx = 'b_..' | 'c_..' | camp slug */
+  function tasksCard(list, ctx, extra) {
+    var open = list.filter(function (t) { return !t.doneAt; }).sort(byDue);
+    return '<section class="card"><div class="card-head"><h2>Aufgaben</h2><a class="btn btn--ghost btn--sm" href="#aufgabe-neu/' + esc(ctx) + '">' + icon('plus') + 'Aufgabe</a></div>' +
+      (open.length ? taskList(open) : '<p class="a-muted">Keine offenen Aufgaben.</p>') + (extra || '') + '</section>';
+  }
+
+  function viewToday() {
+    var today = M.today(), d = new Date(today + 'T12:00:00Z');
+    var due = openTasks().filter(function (t) { return t.due <= today; }).sort(byDue);
+    var week = openTasks().filter(function (t) { var x = dayDiff(t.due, today); return x > 0 && x <= 7; }).length;
+    var fresh = M.data().bookings.filter(function (b) { return b.status === 'neu'; })
+      .sort(function (a, b) { return b.createdAt.localeCompare(a.createdAt); });
+    var appts = M.data().bookings.filter(function (b) { return b.kind === 'appointment' && b.status !== 'abgesagt' && b.start && b.start.slice(0, 10) === today; })
+      .sort(function (a, b) { return a.start.localeCompare(b.start); });
+    var camps = M.upcomingCamps().filter(function (c) { return c.start <= today && (c.end || c.start) >= today; });
+    var html = header('Heute', { sub: WD_LONG[d.getUTCDay()] + ', ' + d.getUTCDate() + '. ' + MON[d.getUTCMonth()] + ' ' + d.getUTCFullYear(),
+      action: '<a class="btn btn--sm" href="#aufgabe-neu">' + icon('plus') + 'Aufgabe</a>' });
+    html += '<section class="today-block"><h2 class="group">Fällig</h2>' +
+      (due.length ? taskList(due) : '<p class="a-empty-line">Nichts fällig.' + (week ? ' <a href="#aufgaben">' + week + (week === 1 ? ' Aufgabe' : ' Aufgaben') + ' diese Woche</a>' : '') + '</p>') + '</section>';
+    if (appts.length || camps.length) {
+      html += '<section class="today-block"><h2 class="group">Heute im Kalender</h2><div class="list">' +
+        camps.map(function (c) {
+          return '<a class="row" href="#camp/' + esc(c.id) + '"><span class="row-time">Camp</span><span class="row-main"><strong>' + esc(c.title) + '</strong><span>' + esc(c.label + (c.time ? ' · ' + c.time : '')) + '</span></span><span class="row-side">' + M.seatsTaken(c.id) + ' Kinder</span></a>';
+        }).join('') +
+        appts.map(function (b) {
+          var t = b.start.slice(11);
+          return '<a class="row" href="#anfrage/' + esc(b.id) + '"><span class="row-time">' + esc(t) + '<span>' + esc(addMin(t, M.minutesOf(b.service))) + '</span></span>' +
+            '<span class="row-main"><strong>' + esc(fullName(M.contact(b.contactId))) + '</strong><span>' + esc(M.serviceLabel(b.service)) + '</span></span><span class="row-side">' + pill(b.status) + '</span></a>';
+        }).join('') + '</div></section>';
+    }
+    html += '<section class="today-block"><h2 class="group">Neue Buchungen</h2>' +
+      (fresh.length ? '<div class="list">' + fresh.slice(0, 5).map(function (b) { return row(b); }).join('') + '</div>' +
+        (fresh.length > 5 ? '<p><a href="#anfragen" data-filter-link="neu">Alle ' + fresh.length + ' neuen ansehen</a></p>' : '')
+        : '<p class="a-empty-line">Keine neuen Buchungen.</p>') + '</section>';
+    return html;
+  }
+
+  var taskFilter = 'offen', taskPerson = '';
+  function viewTasks() {
+    var all = M.tasks().filter(function (t) { return !taskPerson || t.assigneeId === taskPerson; });
+    var open = all.filter(function (t) { return !t.doneAt; }).sort(byDue), done = all.filter(function (t) { return t.doneAt; })
+      .sort(function (a, b) { return b.doneAt.localeCompare(a.doneAt); });
+    var html = header('Aufgaben', { action: '<a class="btn btn--sm" href="#aufgabe-neu">' + icon('plus') + 'Aufgabe</a>' });
+    var team = M.team().filter(function (m) { return m.active; });
+    html += '<div class="toolbar"><div class="chips" role="group" aria-label="Filter">' +
+      [['offen', 'Offen', open.length], ['erledigt', 'Erledigt', done.length]].map(function (f) {
+        return '<button type="button" class="chip" data-task-filter="' + f[0] + '" aria-pressed="' + (taskFilter === f[0]) + '">' + f[1] + ' <span>' + f[2] + '</span></button>';
+      }).join('') + '</div>' +
+      (team.length > 1 ? '<label class="inline-select"><span>Für</span><select data-task-person><option value="">Alle</option>' + team.map(function (m) {
+        return '<option value="' + esc(m.id) + '"' + (taskPerson === m.id ? ' selected' : '') + '>' + esc(m.name) + '</option>';
+      }).join('') + '</select></label>' : '') + '</div>';
+    if (taskFilter === 'erledigt') {
+      return html + (done.length ? taskList(done.slice(0, 50)) : '<p class="a-empty-line">Noch nichts erledigt.</p>');
+    }
+    if (!open.length) return html + empty('Keine offenen Aufgaben', 'Anrufe, E-Mails und To-dos mit Datum – zum Beispiel «Familie Keller zurückrufen» oder «Camp-Material einkaufen».', ['#aufgabe-neu', 'Aufgabe erfassen']);
+    var groups = [['Überfällig', function (x) { return x < 0; }], ['Heute', function (x) { return x === 0; }], ['Morgen', function (x) { return x === 1; }],
+      ['Diese Woche', function (x) { return x > 1 && x <= 7; }], ['Später', function (x) { return x > 7; }]];
+    groups.forEach(function (g) {
+      var list = open.filter(function (t) { return g[1](dayDiff(t.due, M.today())); });
+      if (list.length) html += '<h2 class="group">' + g[0] + ' <span class="a-muted">' + list.length + '</span></h2>' + taskList(list);
+    });
+    return html;
+  }
+
+  var newTaskType = 'aufgabe';
+  function viewTaskForm(param) {
+    var t = /^t_/.test(param || '') ? M.tasks().filter(function (x) { return x.id === param; })[0] : null;
+    if (param && /^t_/.test(param) && !t) return header('Nicht gefunden', { back: ['#aufgaben', 'Aufgaben'] });
+    var ctx = t ? (t.bookingId || t.contactId || t.offerId || '') : (param || '');
+    var back = ['#aufgaben', 'Aufgaben'];
+    if (/^b_/.test(ctx)) back = ['#anfrage/' + ctx, 'Buchung']; else if (/^c_/.test(ctx)) back = ['#kontakt/' + ctx, 'Kontakt']; else if (ctx) back = ['#camp/' + ctx, 'Camp'];
+    var type = t ? t.type : newTaskType;
+    var html = header(t ? 'Aufgabe bearbeiten' : 'Neue Aufgabe', { back: back, sub: ctx ? 'Zu: ' + esc((function () {
+      if (/^b_/.test(ctx)) { var b = M.booking(ctx); return b ? fullName(M.contact(b.contactId)) + ' · ' + KIND_LABEL[b.kind] : ''; }
+      if (/^c_/.test(ctx)) return fullName(M.contact(ctx));
+      var o = M.camp(ctx); return o ? o.title + ' ' + o.label : '';
+    })()) : '' });
+    html += '<form class="card form-grid" data-form="task" data-id="' + esc(t ? t.id : '') + '" data-ctx="' + esc(ctx) + '" novalidate>';
+    html += field('title', 'Was ist zu tun?', t ? t.title : '', { required: true, wide: true });
+    html += '<fieldset class="field field--wide"><legend>Art</legend><div class="seg" role="radiogroup">' +
+      ['anruf', 'email', 'aufgabe', 'treffen'].map(function (k) { return '<label><input type="radio" name="type" value="' + k + '"' + (type === k ? ' checked' : '') + '><span>' + TYPE_LABEL[k] + '</span></label>'; }).join('') + '</div></fieldset>';
+    html += field('due', 'Bis wann', t ? t.due : M.today(), { type: 'date', required: true }) + field('time', 'Zeit (optional)', t && t.time ? t.time : '', { type: 'time' });
+    html += '<div class="field field--wide quick" role="group" aria-label="Datum schnell wählen">' +
+      [['0', 'Heute'], ['1', 'Morgen'], ['3', 'In 3 Tagen'], ['7', 'In einer Woche']].map(function (q) { return '<button type="button" class="chip-btn" data-action="due-in" data-days="' + q[0] + '">' + q[1] + '</button>'; }).join('') + '</div>';
+    var team = M.team().filter(function (m) { return m.active || (t && t.assigneeId === m.id); });
+    var who = t ? (t.assigneeId || '') : myTeamId();
+    html += '<div class="field field--wide"><label for="f-assignee">Wer</label><select id="f-assignee" name="assigneeId"><option value="">Niemand bestimmt</option>' +
+      team.map(function (m) { return '<option value="' + esc(m.id) + '"' + (who === m.id ? ' selected' : '') + '>' + esc(m.name + (m.role ? ' · ' + m.role : '')) + '</option>'; }).join('') + '</select></div>';
+    html += field('notes', 'Notiz', t ? t.notes : '', { textarea: true, wide: true });
+    html += formError() + '<div class="form-end"><button class="btn" type="submit">' + (t ? 'Speichern' : 'Aufgabe speichern') + '</button>' +
+      (t ? '<button type="button" class="btn btn--ghost" data-action="task-toggle" data-id="' + esc(t.id) + '">' + (t.doneAt ? 'Wieder öffnen' : 'Erledigt') + '</button>' +
+        '<button type="button" class="btn-text btn-text--danger" data-action="task-delete" data-id="' + esc(t.id) + '">Löschen</button>' : '') + '</div></form>';
+    return html;
+  }
+
+  function viewMore() {
+    var links = [['#termine', 'clock', 'Kalender', 'Termine und Verfügbarkeit'], ['#camps', 'tent', 'Camps', 'Daten, Plätze, Teilnehmerlisten']];
+    if (LIVE) links.push(['#konto', 'user', 'Konto', 'Passwort, Zwei-Faktor, Abmelden']);
+    links.push(['/', 'home', 'Website', 'horseandmind.ch']);
+    return header('Mehr') + '<div class="list">' + links.map(function (l) {
+      return '<a class="row" href="' + l[0] + '"><span class="row-icon">' + icon(l[1]) + '</span><span class="row-main"><strong>' + l[2] + '</strong><span>' + l[3] + '</span></span>' + icon('next') + '</a>';
+    }).join('') + '</div>';
+  }
+
   /* ---------- router ---------- */
-  var TAB_OF = { anfragen: 'anfragen', anfrage: 'anfragen', neu: 'anfragen', termine: 'termine', verfuegbarkeit: 'termine', camps: 'camps', camp: 'camps', kontakte: 'kontakte', kontakt: 'kontakte', 'kontakt-bearbeiten': 'kontakte', 'kontakt-loeschen': 'kontakte', konto: 'konto' };
+  var TAB_OF = { heute: 'heute', anfragen: 'anfragen', anfrage: 'anfragen', neu: 'anfragen', aufgaben: 'aufgaben', aufgabe: 'aufgaben', 'aufgabe-neu': 'aufgaben',
+    termine: 'termine', verfuegbarkeit: 'termine', camps: 'camps', camp: 'camps', kontakte: 'kontakte', kontakt: 'kontakte', 'kontakt-bearbeiten': 'kontakte', 'kontakt-loeschen': 'kontakte', konto: 'konto', mehr: 'mehr' };
+  // On phones these live behind «Mehr»
+  var UNDER_MORE = { termine: 1, camps: 1, konto: 1, mehr: 1 };
   var current = '';
   function render(keepFocus) {
-    var hash = location.hash.replace(/^#/, '') || 'anfragen';
+    var hash = location.hash.replace(/^#/, '') || 'heute';
     var parts = hash.split('/'), route = parts[0], id = decodeURIComponent(parts[1] || '');
     if (route !== 'verfuegbarkeit') draft = null;
     var views = {
       anfragen: viewInbox, anfrage: viewBooking, termine: viewAppointments, verfuegbarkeit: viewAvailability,
       camps: viewCamps, camp: viewCamp, kontakte: viewContacts, kontakt: viewContact,
-      'kontakt-bearbeiten': viewContactEdit, 'kontakt-loeschen': viewContactDelete, neu: viewNewBooking, konto: viewAccount
+      'kontakt-bearbeiten': viewContactEdit, 'kontakt-loeschen': viewContactDelete, neu: viewNewBooking, konto: viewAccount,
+      heute: viewToday, aufgaben: viewTasks, aufgabe: viewTaskForm, 'aufgabe-neu': viewTaskForm, mehr: viewMore
     };
-    app.innerHTML = (views[route] || viewInbox)(id);
+    app.innerHTML = (views[route] || viewToday)(id);
+    var tab = TAB_OF[route] || 'heute';
     document.querySelectorAll('.a-tabs a').forEach(function (a) {
-      if (a.getAttribute('data-tab') === (TAB_OF[route] || 'anfragen')) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+      var t = a.getAttribute('data-tab');
+      if (t === tab || (t === 'mehr' && UNDER_MORE[tab])) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
+    var dueN = openTasks().filter(function (t) { return t.due <= M.today(); }).length;
+    var dueBadge = document.querySelector('[data-count-due]');
+    if (dueBadge) { dueBadge.hidden = !dueN; dueBadge.textContent = dueN; dueBadge.setAttribute('aria-label', dueN + ' fällig'); }
     var n = M.data().bookings.filter(function (b) { return b.status === 'neu'; }).length;
     var badge = document.querySelector('[data-count-new]');
     badge.hidden = !n; badge.textContent = n;
@@ -491,7 +647,7 @@
   }
   window.addEventListener('hashchange', function () { if (ready) render(); });
   // Re-render after data changes, but never under someone's fingers in a form.
-  M.onChange(function () { if (ready && !/^#(verfuegbarkeit|kontakt-bearbeiten|kontakt-loeschen|neu|konto)/.test(location.hash)) render(true); });
+  M.onChange(function () { if (ready && !/^#(verfuegbarkeit|kontakt-bearbeiten|kontakt-loeschen|neu|konto|aufgabe)/.test(location.hash)) render(true); });
 
   /* ---------- saving ---------- */
   var toast = document.createElement('div');
@@ -532,6 +688,8 @@
   function bookingId() { return decodeURIComponent((location.hash.split('/')[1] || '')); }
 
   app.addEventListener('click', function (e) {
+    var tf = e.target.closest('[data-task-filter]');
+    if (tf) { taskFilter = tf.getAttribute('data-task-filter'); render(true); return; }
     var t = e.target.closest('[data-action], [data-filter], [data-filter-link]');
     if (!t) return;
     if (t.hasAttribute('data-filter-link')) { inboxFilter = t.getAttribute('data-filter-link'); return; }
@@ -539,6 +697,22 @@
     var a = t.getAttribute('data-action');
     if (a === 'status') save(M.setStatus(bookingId(), t.getAttribute('data-status')), null, 'Status gespeichert').then(function () { render(true); }, function () {});
     if (a === 'waitlist') save(M.setWaitlist(bookingId(), t.getAttribute('data-value') === '1'), null, 'Gespeichert').then(function () { render(true); }, function () {});
+    if (a === 'task-done' || a === 'task-toggle') {
+      var tk = M.tasks().filter(function (x) { return x.id === t.getAttribute('data-id'); })[0];
+      if (tk) save(M.updateTask(tk.id, { done: !tk.doneAt }), null, tk.doneAt ? 'Wieder offen' : 'Erledigt ✓').then(function () { render(true); }, function () {});
+    }
+    if (a === 'task-delete' && confirm('Diese Aufgabe löschen?')) {
+      save(M.deleteTask(t.getAttribute('data-id')), null, 'Aufgabe gelöscht').then(function () { history.length > 1 ? history.back() : (location.hash = '#aufgaben'); }, function () {});
+    }
+    if (a === 'due-in') {
+      var input = app.querySelector('#f-due');
+      if (input) { var dt = new Date(M.today() + 'T12:00:00Z'); dt.setUTCDate(dt.getUTCDate() + +t.getAttribute('data-days')); input.value = dt.toISOString().slice(0, 10); }
+    }
+    if (a === 'followup') {
+      var bk = M.booking(bookingId()), due3 = new Date(M.today() + 'T12:00:00Z'); due3.setUTCDate(due3.getUTCDate() + 3);
+      save(M.createTask({ title: 'Nachfassen: ' + fullName(M.contact(bk.contactId)), type: 'anruf', due: due3.toISOString().slice(0, 10), bookingId: bk.id, assigneeId: myTeamId() }),
+        null, 'Aufgabe in 3 Tagen erstellt').then(function () { render(true); }, function () {});
+    }
     if (a === 'resend') save(M.resendMail(t.getAttribute('data-id')), null, 'E-Mail erneut gesendet').then(function () { render(true); }, function () {});
     if (a === 'logout') { M.logout().then(function () { ready = false; showLogin('Du bist abgemeldet.'); }); }
     if (a === 'range-add') {
@@ -579,6 +753,7 @@
 
   app.addEventListener('change', function (e) {
     if (e.target.name === 'kind' && e.target.closest('[data-form="booking-new"]')) { newKind = e.target.value; render(true); }
+    if (e.target.hasAttribute('data-task-person')) { taskPerson = e.target.value; render(true); }
   });
 
   app.addEventListener('input', function (e) {
@@ -632,6 +807,16 @@
       save(M.createBooking(body), form, 'Buchung gespeichert').then(function (r) {
         location.hash = r && r.id ? '#anfrage/' + r.id : '#anfragen';
         if (r && r.waitlist) say('Gespeichert – das Camp ist voll, die Buchung steht auf der Warteliste.');
+      }, function () {});
+    }
+    if (f === 'task') {
+      var tid = form.getAttribute('data-id'), ctx = form.getAttribute('data-ctx');
+      var body2 = { title: v.title, type: v.type || 'aufgabe', due: v.due, time: v.time || '', assigneeId: v.assigneeId || '', notes: v.notes || '' };
+      if (!tid && ctx) { if (/^b_/.test(ctx)) body2.bookingId = ctx; else if (/^c_/.test(ctx)) body2.contactId = ctx; else body2.offerId = ctx; }
+      if (!v.title.trim()) { var eb = form.querySelector('[data-error]'); eb.textContent = 'Was ist zu tun? Bitte gib einen Titel ein.'; eb.hidden = false; return; }
+      save(tid ? M.updateTask(tid, body2) : M.createTask(body2), form, tid ? 'Aufgabe gespeichert' : 'Aufgabe erstellt').then(function () {
+        newTaskType = 'aufgabe';
+        location.hash = /^b_/.test(ctx) ? '#anfrage/' + ctx : /^c_/.test(ctx) ? '#kontakt/' + ctx : ctx ? '#camp/' + ctx : '#aufgaben';
       }, function () {});
     }
     if (f === 'password') {
