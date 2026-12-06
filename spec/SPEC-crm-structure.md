@@ -22,6 +22,20 @@ Principle against Zoho's clutter: **no empty fields on screen.** A contact page 
 | Anhänge | documents | later (contracts for boarders) – see open questions |
 | Kampagnen | newsletters | `newsletter` module (Odoo) |
 
+## What the Zoho export shows (6 Dec 2026, structure only – no personal data kept)
+
+Exports «Kontakte» (359 rows, 50 columns) and «Abschlüsse» (333 rows, 31 columns), read for column use and value types only; files deleted from the session afterwards.
+
+- **Contacts:** 359, 3 e-mail addresses twice. Actually used: Anrede (Frau 282, Familie 36, Herr 29, Ms./Mrs. 9), Vorname, Nachname, E-Mail, Mobil (348), postal address (≈335), Lead-Quelle (8 values: «Web From» 155, «Web: Kids Mini Camp» 100, «Web: Reitpädagogik» 38, «Web: Pferdegestütztes Coaching» 35, «… (Warteliste)» 24, …), Beschreibung = message (281), **Fax = camp/group** (190; 31 values like «Land der Gefühle 13.-16.07.26», «Reitpädagogik», «Warteliste Mittwoch Gr1: 13.30», and 10× the form bug «Product Name»), **Twitter = child** (68, always together with Fax), Geburtsdatum (8), Telefon privat (6). Unused: 25 of 50 columns (Titel, Abteilung, Tel., Fax-as-fax, Skype, Sekretär, alternative addresses …). E-Mail-Kündigungsoption: 1 contact opted out; 1 contact unsubscribed via an unsubscribe link on 5 Dec 2026 – both must stay opted out after the import.
+- **Deals (Abschlüsse):** 333 for 250 contacts (199 contacts 1 deal, 51 contacts 2–6); 109 contacts have no deal. Deals were created 2018–2024 only (2023: 185); **since 2025 Manuela only uses the contact's «Fax» field** – so each contact shows only the latest camp, earlier ones are overwritten. Our CRM fixes that: every sign-up is its own booking.
+  - Stufe: Lead 188, Closed Won 134, Waiting List 4, Closed Lost 3, Offer 3, Negotiation/Review 1.
+  - Typ (offer kind): Web: Kids Mini Camp 81, Web: Reitpädagogik 50, Web: Kids Mini Camp (Warteliste) 38, Web From 35, Web: Pferdegestütztes Coaching 29, Kids Workshop, 30-Minuten Call, New Business.
+  - Kampagne-Quelle = **the concrete offer** (13 values: camp dates, «Kids Intensiv Coaching», «Coaching Erwachsene», «30-Minute Call» …).
+  - Betrag = price (270, 0, 360, 40, 280, 220, 110, 250 …); Wahrscheinlichkeit / Erwartete Einnahmen are Zoho's automatic forecast – not needed. Abschlussdatum 128×. «Nächster Schritt» never used, Zoho activities not exported → to-dos are new, keep them simple.
+  - Owners: 2 people (Manuela, Kim).
+
+**Mapping for the import (`zoho-import`):** Zoho contact → Kontakt (Anrede → salutation; Ms./Mrs. → Frau); Twitter → Kind; each deal → Buchung (Kampagne-Quelle/Typ → Angebot, Betrag → amount, Stufe: Lead → Neu, Offer/Negotiation → Kontaktiert, Waiting List → Warteliste, Closed Won → Abgeschlossen (past) / Gebucht (future), Closed Lost → Abgesagt; Beschreibung → message); contacts with «Fax» but no deal (2025–26) → one Buchung from the Fax value (parsed camp/date, «Warteliste» → waitlist flag, «Product Name» → unknown offer, flagged in the dry-run report). Old offers (Mini-Camp 2021–2023 etc.) become past Angebote so the history stays readable.
+
 ## Information architecture
 
 | Area | Job of the screen | Primary action |
