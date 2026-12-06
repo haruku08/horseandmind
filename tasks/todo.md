@@ -98,4 +98,4 @@ Spec: [`spec/SPEC-crm-admin.md`](../spec/SPEC-crm-admin.md) – approved 6 Dec 2
 - [x] **C3 New screens** (6 Dec 2026): edit contact/child, + Buchung, delete contact (confirm with e-mail), mail status + «Erneut senden».
 - [x] **C4 Live build** (6 Dec 2026; config as JSON block + `admin-config.js`, no inline script): `/admin/` in all builds (same-origin `/api`), `.htaccess` headers (CSP, frame deny, no-store), robots disallow.
 - [x] **C5 Browser test** (6 Dec 2026): demo (phone + desktop: + Buchung, edit, delete) and live against `php -S` + built site (login incl. wrong password/code, reload, status, note, mail status, + Buchung, camp seats, contact edit, reset other admin's 2FA, delete, logout, re-setup after reset) – no console errors, no PHP warnings.
-- [ ] **C6 Deploy + live check** with Kim; Manuela tries it → Zoho switch (separate go).
+- [ ] **C6 Deploy + live check** (6 Dec 2026: deployed `cc32a48`, all checks green; /admin/ sends CSP, X-Frame-Options DENY, no-store, noindex; robots disallows /admin/ + /api/; login page loads in Chromium without CSP errors) – still: Kim logs in; Manuela tries it → Zoho switch (separate go).
