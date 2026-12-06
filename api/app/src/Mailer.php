@@ -6,7 +6,8 @@ declare(strict_types=1);
  * Production: PHP mail() → the server's own Exim (DKIM-signed for the domain, no mailbox password).
  *
  * A message is an array: to_email, to_name, reply_to, subject, body_text, body_html,
- * attachments (list of {name, type, content}), auto (true for staff alerts).
+ * attachments (list of {name, type, content}), auto (true for staff alerts),
+ * bulk (true for Rundmails: List-Unsubscribe by reply to reply_to, Precedence: bulk – no auto-replies).
  */
 final class Mailer
 {
@@ -44,6 +45,10 @@ final class Mailer
         $h[] = 'MIME-Version: 1.0';
         if (!empty($m['auto'])) {
             $h[] = 'Auto-Submitted: auto-generated';
+        }
+        if (!empty($m['bulk'])) {
+            $h[] = 'Precedence: bulk';
+            $h[] = 'List-Unsubscribe: <mailto:' . ($reply !== '' ? self::email($reply) : $fromEmail) . '?subject=Abmelden>';
         }
 
         $alt = 'alt-' . bin2hex(random_bytes(8));

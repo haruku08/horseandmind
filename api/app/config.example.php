@@ -25,6 +25,7 @@ return [
         'from' => ['email' => 'CHANGE-ME@horseandmind.ch', 'name' => 'Manuela Pattynama · Horse & Mind'],
         'alerts' => ['CHANGE-ME@horseandmind.ch'],   // staff alerts on every booking
         'transport' => 'mail',                        // 'mail' (server) | 'file' (dev: .eml files in var/mail)
+        // 'bulk_per_hour' => 100,                    // Rundmails: at most this many per hour (default 100, ask unaxus for their limit)
     ],
     'site_url' => 'https://horseandmind.ch',
     // ONLY while setting up admin accounts without shell access: opens /api/setup.html.
