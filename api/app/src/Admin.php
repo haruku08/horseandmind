@@ -76,8 +76,9 @@ final class Admin
             ], $db->all('SELECT * FROM tasks ORDER BY due_date, due_time, id')),
             'team' => array_map(fn ($m) => [
                 'id' => 'tm_' . $m['id'], 'name' => $m['name'], 'role' => $m['role'], 'email' => $m['email'], 'phone' => $m['phone'],
-                'active' => (bool) $m['active'], 'userId' => $m['user_id'] === null ? null : 'u_' . $m['user_id'],
+                'active' => (bool) $m['active'], 'userId' => $m['user_id'] === null ? null : 'u_' . $m['user_id'], 'notes' => (string) $m['notes'],
             ], $db->all('SELECT * FROM team_members ORDER BY active DESC, name')),
+            'assignments' => Team::assignments($db, $slugById),
             'invitations' => Invitations::pending($db, fn ($t) => $this->local($t)),
             'users' => array_map(fn ($u) => [
                 'id' => 'u_' . $u['id'], 'name' => $u['name'], 'email' => $u['email'], 'has2fa' => $u['totp_secret'] !== null,

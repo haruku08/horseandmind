@@ -316,6 +316,7 @@
       action: '<button type="button" class="btn btn--ghost btn--sm" data-action="camp-csv" data-id="' + esc(id) + '">' + icon('download') + 'Liste</button>'
     });
     html += '<form class="card inline" data-form="seats"><label for="seats">Plätze</label><input id="seats" name="seats" type="number" min="0" max="40" value="' + (total == null ? '' : total) + '" inputmode="numeric"><button class="btn btn--sm" type="submit">Speichern</button><span class="a-muted">' + taken + ' belegt</span></form>';
+    html += campTeamCard(id);
     html += tasksCard(M.tasks().filter(function (t) { return t.offerId === id; }), id);
     function people(rows) {
       var out = [];
@@ -655,8 +656,9 @@
   function viewTaskForm(param) {
     var t = /^t_/.test(param || '') ? M.tasks().filter(function (x) { return x.id === param; })[0] : null;
     if (param && /^t_/.test(param) && !t) return header('Nicht gefunden', { back: ['#aufgaben', 'Aufgaben'] });
-    var ctx = t ? (t.bookingId || t.contactId || t.offerId || '') : (param || '');
-    var back = ['#aufgaben', 'Aufgaben'];
+    var presetWho = /^tm_/.test(param || '') ? param : '';
+    var ctx = t ? (t.bookingId || t.contactId || t.offerId || '') : (presetWho ? '' : (param || ''));
+    var back = presetWho ? ['#person/' + presetWho, 'Team'] : ['#aufgaben', 'Aufgaben'];
     if (/^b_/.test(ctx)) back = ['#anfrage/' + ctx, 'Buchung']; else if (/^c_/.test(ctx)) back = ['#kontakt/' + ctx, 'Kontakt']; else if (ctx) back = ['#camp/' + ctx, 'Camp'];
     var type = t ? t.type : newTaskType;
     var html = header(t ? 'Aufgabe bearbeiten' : 'Neue Aufgabe', { back: back, sub: ctx ? 'Zu: ' + esc((function () {
@@ -664,7 +666,7 @@
       if (/^c_/.test(ctx)) return fullName(M.contact(ctx));
       var o = M.camp(ctx); return o ? o.title + ' ' + o.label : '';
     })()) : '' });
-    html += '<form class="card form-grid" data-form="task" data-id="' + esc(t ? t.id : '') + '" data-ctx="' + esc(ctx) + '" novalidate>';
+    html += '<form class="card form-grid" data-form="task" data-id="' + esc(t ? t.id : '') + '" data-ctx="' + esc(ctx) + '" data-back="' + esc(back[0]) + '" novalidate>';
     html += field('title', 'Was ist zu tun?', t ? t.title : '', { required: true, wide: true });
     html += '<fieldset class="field field--wide"><legend>Art</legend><div class="seg" role="radiogroup">' +
       ['anruf', 'email', 'aufgabe', 'treffen'].map(function (k) { return '<label><input type="radio" name="type" value="' + k + '"' + (type === k ? ' checked' : '') + '><span>' + TYPE_LABEL[k] + '</span></label>'; }).join('') + '</div></fieldset>';
@@ -672,7 +674,7 @@
     html += '<div class="field field--wide quick" role="group" aria-label="Datum schnell wählen">' +
       [['0', 'Heute'], ['1', 'Morgen'], ['3', 'In 3 Tagen'], ['7', 'In einer Woche']].map(function (q) { return '<button type="button" class="chip-btn" data-action="due-in" data-days="' + q[0] + '">' + q[1] + '</button>'; }).join('') + '</div>';
     var team = M.team().filter(function (m) { return m.active || (t && t.assigneeId === m.id); });
-    var who = t ? (t.assigneeId || '') : myTeamId();
+    var who = t ? (t.assigneeId || '') : (presetWho || myTeamId());
     html += '<div class="field field--wide"><label for="f-assignee">Wer</label><select id="f-assignee" name="assigneeId"><option value="">Niemand bestimmt</option>' +
       team.map(function (m) { return '<option value="' + esc(m.id) + '"' + (who === m.id ? ' selected' : '') + '>' + esc(m.name + (m.role ? ' · ' + m.role : '')) + '</option>'; }).join('') + '</select></div>';
     html += field('notes', 'Notiz', t ? t.notes : '', { textarea: true, wide: true });
@@ -683,7 +685,7 @@
   }
 
   function viewMore() {
-    var links = [['#termine', 'clock', 'Kalender', 'Termine und Verfügbarkeit'], ['#camps', 'tent', 'Camps', 'Daten, Plätze, Teilnehmerlisten']];
+    var links = [['#termine', 'clock', 'Kalender', 'Termine und Verfügbarkeit'], ['#camps', 'tent', 'Camps', 'Daten, Plätze, Teilnehmerlisten'], ['#team', 'user', 'Team', 'Helferinnen, Rollen, Einsätze']];
     if (LIVE) links.push(['#konto', 'user', 'Konto', 'Passwort, Zwei-Faktor, Abmelden']);
     links.push(['/', 'home', 'Website', 'horseandmind.ch']);
     return header('Mehr') + '<div class="list">' + links.map(function (l) {
@@ -691,11 +693,91 @@
     }).join('') + '</div>';
   }
 
+
+  /* ---------- team (crm-structure step 3) ---------- */
+  function memberOpenTasks(id) { return openTasks().filter(function (t) { return t.assigneeId === id; }); }
+  function memberAssignments(id) { return M.assignments().filter(function (a) { return a.memberId === id; }); }
+  function memberRow(m) {
+    var as = memberAssignments(m.id).length, ts = memberOpenTasks(m.id).length;
+    var meta = [m.role, m.phone].filter(Boolean).join(' · ');
+    var side = [as ? as + (as === 1 ? ' Einsatz' : ' Einsätze') : '', ts ? ts + (ts === 1 ? ' Aufgabe' : ' Aufgaben') : ''].filter(Boolean).join(' · ');
+    return '<a class="row" href="#person/' + esc(m.id) + '"><span class="row-main"><strong>' + esc(m.name) +
+      (m.userId ? ' <span class="pill pill--gebucht">CRM-Zugang</span>' : '') + (m.active ? '' : ' <span class="pill pill--abgeschlossen">Inaktiv</span>') + '</strong>' +
+      (meta ? '<span>' + esc(meta) + '</span>' : '') + '</span><span class="row-side"><span class="a-muted">' + esc(side) + '</span>' + icon('next') + '</span></a>';
+  }
+  function viewTeam() {
+    var all = M.team().slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'de'); });
+    var active = all.filter(function (m) { return m.active; }), inactive = all.filter(function (m) { return !m.active; });
+    var html = header('Team', { action: '<a class="btn btn--sm" href="#person-neu">' + icon('plus') + 'Person</a>',
+      sub: 'Alle, die mitarbeiten – mit oder ohne CRM-Zugang. Einladen ins CRM: unter Konto &amp; Zugänge.' });
+    html += active.length ? '<div class="list">' + active.map(memberRow).join('') + '</div>'
+      : empty('Noch kein Team', 'Erfasse Camp-Helferinnen, Stallhilfe und alle, die mitarbeiten – auch ohne CRM-Zugang.', ['#person-neu', 'Person erfassen']);
+    if (inactive.length) html += '<h2 class="group">Inaktiv</h2><div class="list">' + inactive.map(memberRow).join('') + '</div>';
+    return html;
+  }
+  function memberForm(m) {
+    m = m || {};
+    return field('name', 'Name', m.name, { required: true }) + field('role', 'Rolle (z. B. Camp-Helferin, Stallhilfe)', m.role) +
+      field('phone', 'Mobile', m.phone, { type: 'tel', inputmode: 'tel' }) + field('email', 'E-Mail', m.email, { type: 'email', inputmode: 'email' }) +
+      field('notes', 'Notiz', m.notes, { textarea: true, wide: true });
+  }
+  function viewMemberNew() {
+    return header('Person erfassen', { back: ['#team', 'Team'] }) +
+      '<form class="card form-grid" data-form="member-new" novalidate>' + memberForm() + formError() +
+      '<div class="form-end"><button class="btn" type="submit">Speichern</button></div></form>';
+  }
+  function viewMember(id) {
+    var m = M.team().filter(function (x) { return x.id === id; })[0];
+    if (!m) return header('Nicht gefunden', { back: ['#team', 'Team'] });
+    var html = header(m.name, { back: ['#team', 'Team'], sub: esc([m.role, m.userId ? 'CRM-Zugang' : 'ohne CRM-Zugang', m.active ? '' : 'inaktiv'].filter(Boolean).join(' · ')) });
+    if (m.phone || m.email) html += '<div class="actions">' + (m.phone ? '<a class="btn" href="tel:' + esc(m.phone.replace(/\s/g, '')) + '">' + icon('phone') + 'Anrufen</a>' : '') +
+      (m.email ? '<a class="btn btn--ghost" href="mailto:' + esc(m.email) + '">' + icon('mail') + 'E-Mail</a>' : '') + '</div>';
+    // Einsätze
+    var as = memberAssignments(m.id), camps = M.upcomingCamps().filter(function (c) { return !as.some(function (a) { return a.offerId === c.id; }); });
+    html += '<section class="card"><h2>Einsätze</h2>' + (as.length ? '<ul class="people">' + as.map(function (a) {
+      var o = M.camp(a.offerId);
+      return '<li><span><strong>' + esc(o ? o.title : a.offerId) + '</strong><span class="a-muted">' + esc((o ? o.label : '') + (a.role ? ' · ' + a.role : '')) + '</span></span>' +
+        '<button type="button" class="btn-text btn-text--danger" data-action="unassign" data-id="' + esc(a.id) + '">Entfernen</button></li>';
+    }).join('') + '</ul>' : '<p class="a-muted">Noch keine Einsätze.</p>') +
+      (camps.length ? '<form class="inline assign" data-form="assign" data-member="' + esc(m.id) + '" novalidate><label class="sr" for="f-offer">Camp</label><select id="f-offer" name="offer">' +
+        camps.map(function (c) { return '<option value="' + esc(c.id) + '">' + esc(c.title + ' · ' + c.label) + '</option>'; }).join('') + '</select>' +
+        '<label class="sr" for="f-arole">Aufgabe im Camp</label><input id="f-arole" name="role" type="text" placeholder="Aufgabe (optional)" autocomplete="off">' +
+        '<button class="btn btn--ghost btn--sm" type="submit">' + icon('plus') + 'Einteilen</button></form>' : '<p class="a-muted">' + (as.length ? 'In allen kommenden Camps eingeteilt.' : 'Keine kommenden Camps zum Einteilen.') + '</p>') + '</section>';
+    // To-dos
+    var ts = memberOpenTasks(m.id).sort(byDue);
+    html += '<section class="card"><div class="card-head"><h2>Aufgaben</h2><a class="btn btn--ghost btn--sm" href="#aufgabe-neu/' + esc(m.id) + '">' + icon('plus') + 'Aufgabe</a></div>' +
+      (ts.length ? taskList(ts) : '<p class="a-muted">Keine offenen Aufgaben.</p>') + '</section>';
+    // Edit
+    html += '<form class="card form-grid" data-form="member-edit" data-id="' + esc(m.id) + '" novalidate><h2>Angaben</h2>' + memberForm(m) + formError() +
+      '<div class="form-end"><button class="btn" type="submit">Speichern</button></div></form>';
+    if (!m.userId) {
+      html += '<p class="danger-line">' + (m.active
+        ? '<button type="button" class="btn-text" data-action="member-active" data-id="' + esc(m.id) + '" data-value="0">Deaktivieren</button>'
+        : '<button type="button" class="btn-text" data-action="member-active" data-id="' + esc(m.id) + '" data-value="1">Wieder aktivieren</button>') +
+        ' <button type="button" class="btn-text btn-text--danger" data-action="member-delete" data-id="' + esc(m.id) + '">' + icon('trash') + 'Entfernen</button></p>';
+    }
+    return html;
+  }
+  /** Team card on a camp page: who is there + assign someone. */
+  function campTeamCard(campId) {
+    var as = M.assignments().filter(function (a) { return a.offerId === campId; });
+    var team = M.team().filter(function (m) { return m.active && !as.some(function (a) { return a.memberId === m.id; }); });
+    return '<section class="card"><h2>Team</h2>' + (as.length ? '<ul class="people">' + as.map(function (a) {
+      var m = M.team().filter(function (x) { return x.id === a.memberId; })[0] || {};
+      return '<li><span><a href="#person/' + esc(a.memberId) + '"><strong>' + esc(m.name || '?') + '</strong></a><span class="a-muted">' + esc([a.role || m.role, m.phone].filter(Boolean).join(' · ')) + '</span></span>' +
+        '<button type="button" class="btn-text btn-text--danger" data-action="unassign" data-id="' + esc(a.id) + '">Entfernen</button></li>';
+    }).join('') + '</ul>' : '<p class="a-muted">Noch niemand eingeteilt.</p>') +
+      (team.length ? '<form class="inline assign" data-form="assign" data-offer="' + esc(campId) + '" novalidate><label class="sr" for="f-member">Person</label><select id="f-member" name="member">' +
+        team.map(function (m) { return '<option value="' + esc(m.id) + '">' + esc(m.name + (m.role ? ' · ' + m.role : '')) + '</option>'; }).join('') + '</select>' +
+        '<label class="sr" for="f-arole2">Aufgabe im Camp</label><input id="f-arole2" name="role" type="text" placeholder="Aufgabe (optional)" autocomplete="off">' +
+        '<button class="btn btn--ghost btn--sm" type="submit">' + icon('plus') + 'Einteilen</button></form>' : '') + '</section>';
+  }
+
   /* ---------- router ---------- */
   var TAB_OF = { heute: 'heute', anfragen: 'anfragen', anfrage: 'anfragen', neu: 'anfragen', aufgaben: 'aufgaben', aufgabe: 'aufgaben', 'aufgabe-neu': 'aufgaben',
-    termine: 'termine', verfuegbarkeit: 'termine', camps: 'camps', camp: 'camps', kontakte: 'kontakte', kontakt: 'kontakte', 'kontakt-bearbeiten': 'kontakte', 'kontakt-loeschen': 'kontakte', konto: 'konto', mehr: 'mehr' };
+    termine: 'termine', verfuegbarkeit: 'termine', camps: 'camps', camp: 'camps', kontakte: 'kontakte', kontakt: 'kontakte', 'kontakt-bearbeiten': 'kontakte', 'kontakt-loeschen': 'kontakte', konto: 'konto', mehr: 'mehr', team: 'team', person: 'team', 'person-neu': 'team' };
   // On phones these live behind «Mehr»
-  var UNDER_MORE = { termine: 1, camps: 1, konto: 1, mehr: 1 };
+  var UNDER_MORE = { termine: 1, camps: 1, konto: 1, mehr: 1, team: 1 };
   var current = '';
   function render(keepFocus) {
     var hash = location.hash.replace(/^#/, '') || 'heute';
@@ -705,7 +787,8 @@
       anfragen: viewInbox, anfrage: viewBooking, termine: viewAppointments, verfuegbarkeit: viewAvailability,
       camps: viewCamps, camp: viewCamp, kontakte: viewContacts, kontakt: viewContact,
       'kontakt-bearbeiten': viewContactEdit, 'kontakt-loeschen': viewContactDelete, neu: viewNewBooking, konto: viewAccount,
-      heute: viewToday, aufgaben: viewTasks, aufgabe: viewTaskForm, 'aufgabe-neu': viewTaskForm, mehr: viewMore
+      heute: viewToday, aufgaben: viewTasks, aufgabe: viewTaskForm, 'aufgabe-neu': viewTaskForm, mehr: viewMore,
+      team: viewTeam, person: viewMember, 'person-neu': viewMemberNew
     };
     app.innerHTML = (views[route] || viewToday)(id);
     var tab = TAB_OF[route] || 'heute';
@@ -728,7 +811,7 @@
   }
   window.addEventListener('hashchange', function () { if (ready) render(); });
   // Re-render after data changes, but never under someone's fingers in a form.
-  M.onChange(function () { if (ready && !/^#(verfuegbarkeit|kontakt-bearbeiten|kontakt-loeschen|neu|konto|aufgabe)/.test(location.hash)) render(true); });
+  M.onChange(function () { if (ready && !/^#(verfuegbarkeit|kontakt-bearbeiten|kontakt-loeschen|neu|konto|aufgabe|person)/.test(location.hash)) render(true); });
 
   /* ---------- saving ---------- */
   var toast = document.createElement('div');
@@ -778,6 +861,9 @@
     var a = t.getAttribute('data-action');
     if (a === 'status') save(M.setStatus(bookingId(), t.getAttribute('data-status')), null, 'Status gespeichert').then(function () { render(true); }, function () {});
     if (a === 'waitlist') save(M.setWaitlist(bookingId(), t.getAttribute('data-value') === '1'), null, 'Gespeichert').then(function () { render(true); }, function () {});
+    if (a === 'unassign') save(M.unassign(t.getAttribute('data-id')), null, 'Einsatz entfernt').then(function () { render(true); }, function () {});
+    if (a === 'member-active') save(M.updateMember(t.getAttribute('data-id'), { active: t.getAttribute('data-value') === '1' }), null, t.getAttribute('data-value') === '1' ? 'Wieder aktiv' : 'Deaktiviert').then(function () { render(true); }, function () {});
+    if (a === 'member-delete' && confirm('Diese Person aus dem Team entfernen?')) save(M.deleteMember(t.getAttribute('data-id')), null, 'Entfernt').then(function () { location.hash = '#team'; }, function () {});
     if (a === 'paid') save(M.updateBooking(bookingId(), { paid: t.getAttribute('data-value') === '1' }), null, t.getAttribute('data-value') === '1' ? 'Als bezahlt markiert' : 'Zahlung zurückgesetzt').then(function () { render(true); }, function () {});
     if (a === 'task-done' || a === 'task-toggle') {
       var tk = M.tasks().filter(function (x) { return x.id === t.getAttribute('data-id'); })[0];
@@ -873,6 +959,16 @@
       if (!v.text.trim()) return;
       save(M.addNote(bookingId(), v.text), form, 'Notiz gespeichert').then(function () { render(true); }, function () {});
     }
+    if (f === 'member-new') {
+      save(M.createMember({ name: v.name, role: v.role, phone: v.phone, email: v.email, notes: v.notes }), form, 'Person gespeichert').then(function (r) { location.hash = r && r.id ? '#person/' + r.id : '#team'; }, function () {});
+    }
+    if (f === 'member-edit') {
+      save(M.updateMember(form.getAttribute('data-id'), { name: v.name, role: v.role, phone: v.phone, email: v.email, notes: v.notes }), form, 'Gespeichert').then(function () { render(true); }, function () {});
+    }
+    if (f === 'assign') {
+      var mid = form.getAttribute('data-member') || v.member, oid = form.getAttribute('data-offer') || v.offer;
+      save(M.assign(mid, oid, v.role), form, 'Eingeteilt').then(function () { render(true); }, function () {});
+    }
     if (f === 'amount') save(M.updateBooking(bookingId(), { amount: v.amount.trim() }), form, 'Betrag gespeichert').then(function () { render(true); }, function () {});
     if (f === 'seats') save(M.setSeats(bookingId(), v.seats), form, 'Plätze gespeichert').then(function () { render(true); }, function () {});
     if (f === 'contact-edit') {
@@ -909,7 +1005,7 @@
       if (!v.title.trim()) { var eb = form.querySelector('[data-error]'); eb.textContent = 'Was ist zu tun? Bitte gib einen Titel ein.'; eb.hidden = false; return; }
       save(tid ? M.updateTask(tid, body2) : M.createTask(body2), form, tid ? 'Aufgabe gespeichert' : 'Aufgabe erstellt').then(function () {
         newTaskType = 'aufgabe';
-        location.hash = /^b_/.test(ctx) ? '#anfrage/' + ctx : /^c_/.test(ctx) ? '#kontakt/' + ctx : ctx ? '#camp/' + ctx : '#aufgaben';
+        location.hash = /^b_/.test(ctx) ? '#anfrage/' + ctx : /^c_/.test(ctx) ? '#kontakt/' + ctx : ctx ? '#camp/' + ctx : (form.getAttribute('data-back') || '#aufgaben');
       }, function () {});
     }
     if (f === 'invite') {

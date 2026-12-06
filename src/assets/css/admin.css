@@ -368,6 +368,11 @@ textarea { resize: vertical; width: 100%; }
 .tl-text { overflow-wrap: anywhere; }
 .tl-body .a-muted { font-size: 12px; }
 
+/* Team (step 3) */
+.assign { margin-top: var(--s2); }
+.assign select, .assign input { flex: 1 1 160px; min-height: 44px; }
+.row-main strong .pill { margin-left: 6px; vertical-align: 1px; }
+
 /* Konto → Zugänge */
 .people { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .people li { display: flex; align-items: center; justify-content: space-between; gap: var(--s2) var(--s3); flex-wrap: wrap; padding: var(--s3) 0; border-top: 1px solid var(--line); }

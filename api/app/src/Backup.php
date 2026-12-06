@@ -9,7 +9,7 @@ declare(strict_types=1);
 final class Backup
 {
     /** Restore order respects foreign keys. Sessions and rate limits are not worth keeping. */
-    public const TABLES = ['contacts', 'offers', 'users', 'children', 'bookings', 'booking_children', 'notes', 'consents', 'availability', 'blocked_days', 'audit_log', 'mail_outbox', 'team_members', 'tasks', 'invitations'];
+    public const TABLES = ['contacts', 'offers', 'users', 'children', 'bookings', 'booking_children', 'notes', 'consents', 'availability', 'blocked_days', 'audit_log', 'mail_outbox', 'team_members', 'tasks', 'invitations', 'assignments'];
     public const KEEP_DAYS = 30;
     public const KEEP_MIN = 7;
 

@@ -65,6 +65,7 @@
       db.amountsV = 1;
     }
     if (!db.team) db.team = demoTeam();
+    if (!db.assignments) db.assignments = (CFG.camps || [])[0] ? [{ id: 'as_demo1', memberId: 'tm_demo2', offerId: CFG.camps[0].id, role: 'Begleitung' }] : [];
     if (!db.tasks) db.tasks = demoTasks(db);
     return db;
   }
@@ -400,6 +401,43 @@
         return { id: b.id, contactId: c.id, waitlist: wait };
       });
     },
+    assignments: function () { return read().assignments; },
+    createMember: function (f) {
+      return change(function (db) {
+        if (!String(f.name || '').trim()) throw userError('Bitte gib den Namen ein.');
+        var m = { id: uid('tm'), name: String(f.name).trim(), role: f.role || '', email: f.email || '', phone: f.phone || '', notes: f.notes || '', active: true, userId: null };
+        db.team.push(m);
+        return { id: m.id };
+      });
+    },
+    updateMember: function (id, f) {
+      change(function (db) {
+        var m = db.team.filter(function (x) { return x.id === id; })[0];
+        if (!m) throw userError('Diese Person gibt es nicht.');
+        if (f.active === false && m.userId) throw userError('Personen mit CRM-Zugang bleiben aktiv.');
+        if (f.name !== undefined && !String(f.name).trim()) throw userError('Bitte gib den Namen ein.');
+        ['name', 'role', 'email', 'phone', 'notes'].forEach(function (k) { if (f[k] !== undefined) m[k] = String(f[k]).trim(); });
+        if (f.active !== undefined) m.active = !!f.active;
+      });
+    },
+    deleteMember: function (id) {
+      change(function (db) {
+        var m = db.team.filter(function (x) { return x.id === id; })[0];
+        var used = db.tasks.some(function (t) { return t.assigneeId === id; }) || db.assignments.some(function (a) { return a.memberId === id; });
+        if (!m || m.userId || used) throw userError('Diese Person hat Aufgaben oder Einsätze (oder einen CRM-Zugang) – stattdessen deaktivieren.');
+        db.team = db.team.filter(function (x) { return x.id !== id; });
+      });
+    },
+    assign: function (memberId, offerId, role) {
+      return change(function (db) {
+        if (!camp(offerId)) throw userError('Bitte wähle ein Camp oder eine Gruppe.');
+        if (db.assignments.some(function (a) { return a.memberId === memberId && a.offerId === offerId; })) throw userError('Diese Person ist hier schon eingeteilt.');
+        var a = { id: uid('as'), memberId: memberId, offerId: offerId, role: role || '' };
+        db.assignments.push(a);
+        return { id: a.id };
+      });
+    },
+    unassign: function (id) { change(function (db) { db.assignments = db.assignments.filter(function (a) { return a.id !== id; }); }); },
     tasks: function () { return read().tasks; },
     team: function () { return read().team; },
     createTask: function (f) {
