@@ -79,6 +79,13 @@ final class App
         $r->add('POST', '/admin/tasks', fn (Request $q) => $tasks->create($q));
         $r->add('PATCH', '/admin/tasks/{id}', fn (Request $q, array $p) => $tasks->update($q, $p['id']));
         $r->add('DELETE', '/admin/tasks/{id}', fn (Request $q, array $p) => $tasks->delete($q, $p['id']));
+        $mailings = new Mailings($this);
+        $r->add('POST', '/admin/mailings', fn (Request $q) => $mailings->create($q));
+        $r->add('PATCH', '/admin/mailings/{id}', fn (Request $q, array $p) => $mailings->update($q, $p['id']));
+        $r->add('DELETE', '/admin/mailings/{id}', fn (Request $q, array $p) => $mailings->delete($q, $p['id']));
+        $r->add('POST', '/admin/mailings/{id}/test', fn (Request $q, array $p) => $mailings->test($q, $p['id']));
+        $r->add('POST', '/admin/mailings/{id}/send', fn (Request $q, array $p) => $mailings->send($q, $p['id']));
+        $r->add('POST', '/admin/mailings/{id}/cancel', fn (Request $q, array $p) => $mailings->cancel($q, $p['id']));
         $r->add('POST', '/admin/mails/{id}/resend', fn (Request $q, array $p) => $records->resendMail($q, $p['id']));
         $r->add('POST', '/_deploy', fn (Request $q) => (new Deploy($this))->run($q));
         $r->add('POST', '/_mailtest', fn (Request $q) => (new Deploy($this))->mailTest($q));

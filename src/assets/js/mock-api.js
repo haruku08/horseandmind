@@ -81,6 +81,7 @@
     }
     if (!db.assignments) db.assignments = (CFG.camps || [])[0] ? [{ id: 'as_demo1', memberId: 'tm_demo2', offerId: CFG.camps[0].id, role: 'Begleitung' }] : [];
     if (!db.tasks) db.tasks = demoTasks(db);
+    if (!db.mailings) db.mailings = [];
     return db;
   }
   function demoTeam() {
@@ -305,6 +306,31 @@
     return respond(404, { error: 'Unbekannte Anfrage.' });
   }
 
+  /* ---------- Rundmails ---------- */
+  function mailingAudience(db) {
+    var seen = {}, n = 0, out = 0, none = 0;
+    db.contacts.forEach(function (c) {
+      var e = String(c.email || '').trim().toLowerCase();
+      if (c.noMail) { out++; return; }
+      if (!EMAIL.test(e)) { none++; return; }
+      if (!seen[e]) { seen[e] = 1; n++; }
+    });
+    return { recipients: n, unsubscribed: out, noEmail: none };
+  }
+  function draftMailing(db, id) {
+    var m = db.mailings.filter(function (x) { return x.id === id; })[0];
+    if (!m) throw userError('Diese Rundmail gibt es nicht.');
+    if (m.status !== 'draft') throw userError('Diese Rundmail wurde schon gesendet und kann nicht mehr geändert werden.');
+    return m;
+  }
+  function mailingInput(m, f, all) {
+    if (all || f.subject !== undefined) { var s = String(f.subject || '').trim(); if (!s) throw userError('Bitte gib einen Betreff ein.'); if (s.length > 150) throw userError('Der Betreff ist zu lang (max. 150 Zeichen).'); m.subject = s; }
+    if (all || f.preheader !== undefined) { var p = String(f.preheader || '').trim(); if (p.length > 200) throw userError('Die Vorschauzeile ist zu lang (max. 200 Zeichen).'); m.preheader = p; }
+    if (all || f.body !== undefined) { var b = String(f.body || '').replace(/\s+$/, ''); if (!b) throw userError('Der Text ist leer.'); if (b.length > 20000) throw userError('Der Text ist zu lang.'); m.body = b; }
+    m.updatedAt = nowStamp();
+    return m;
+  }
+
   /* ---------- CRM functions (used by /admin/) ---------- */
   var crm = {
     STATUSES: STATUSES,
@@ -366,6 +392,7 @@
           if (other) throw userError('Diese E-Mail gehört schon zu ' + (other.firstName + ' ' + other.lastName).trim() + '.');
           fields.email = email;
         }
+        if (fields.noMail !== undefined) c.noMail = !!fields.noMail;
         ['salutation', 'firstName', 'lastName', 'email', 'phone', 'street', 'zip', 'city'].forEach(function (k) {
           if (fields[k] !== undefined) c[k] = String(fields[k]).trim();
         });
@@ -531,6 +558,29 @@
       });
     },
     deleteTask: function (id) { change(function (db) { db.tasks = db.tasks.filter(function (x) { return x.id !== id; }); }); },
+    /* Rundmails (demo: nothing is sent) */
+    mailings: function () { return read().mailings.slice().reverse(); },
+    mailingAudience: function () { return mailingAudience(read()); },
+    createMailing: function (f) {
+      return change(function (db) {
+        var m = mailingInput({ id: uid('ml'), status: 'draft', recipients: 0, progress: { sent: 0, pending: 0, failed: 0, cancelled: 0 }, tested: false, queuedAt: null, createdAt: nowStamp() }, f, true);
+        db.mailings.push(m);
+        return { id: m.id };
+      });
+    },
+    updateMailing: function (id, f) { change(function (db) { mailingInput(draftMailing(db, id), f, false).tested = false; }); },
+    deleteMailing: function (id) { change(function (db) { draftMailing(db, id); db.mailings = db.mailings.filter(function (m) { return m.id !== id; }); }); },
+    testMailing: function (id) { return change(function (db) { draftMailing(db, id).tested = true; return { ok: true, to: 'demo@example.ch', demo: true }; }); },
+    sendMailing: function (id, confirmCount) {
+      return change(function (db) {
+        var m = draftMailing(db, id), n = mailingAudience(db).recipients;
+        if (!m.tested) throw userError('Bitte schick dir zuerst eine Testmail und schau sie an.');
+        if (+confirmCount !== n) throw userError('Zur Bestätigung bitte die Anzahl Empfängerinnen und Empfänger eingeben (' + n + ').');
+        m.status = 'sent'; m.recipients = n; m.queuedAt = nowStamp(); m.progress = { sent: n, pending: 0, failed: 0, cancelled: 0 };
+        return { ok: true, recipients: n, hours: Math.round(n / 10) / 10, demo: true };
+      });
+    },
+    cancelMailing: function () { throw userError('Diese Rundmail wird gerade nicht gesendet.'); },
     deleteContact: function (id, confirmEmail) {
       change(function (db) {
         var c = db.contacts.filter(function (x) { return x.id === id; })[0];

@@ -17,13 +17,15 @@ final class Outbox
 
     public function __construct(private Db $db, private ?Mailer $mailer, private ?Closure $log = null) {}
 
-    /** @param array{kind:string,booking_id?:int|null,to_email:string,to_name?:string,reply_to?:string,subject:string,body_text:string,body_html:string,attachments?:list<array>} $m */
+    /** @param array{kind:string,booking_id?:int|null,mailing_id?:int|null,contact_id?:int|null,next_at?:string,to_email:string,to_name?:string,reply_to?:string,subject:string,body_text:string,body_html:string,attachments?:list<array>} $m */
     public function queue(array $m): int
     {
         Mailer::email($m['to_email']);
         return $this->db->insert('mail_outbox', [
             'kind' => $m['kind'],
             'booking_id' => $m['booking_id'] ?? null,
+            'mailing_id' => $m['mailing_id'] ?? null,
+            'contact_id' => $m['contact_id'] ?? null,
             'to_email' => $m['to_email'],
             'to_name' => mb_substr((string) ($m['to_name'] ?? ''), 0, 200),
             'reply_to' => (string) ($m['reply_to'] ?? ''),
@@ -33,7 +35,7 @@ final class Outbox
             'attachments' => !empty($m['attachments']) ? json_encode(array_map(fn ($a) => ['name' => $a['name'], 'type' => $a['type'], 'content' => base64_encode($a['content'])], $m['attachments'])) : null,
             'status' => 'pending',
             'attempts' => 0,
-            'next_at' => Db::now(),
+            'next_at' => $m['next_at'] ?? Db::now(),
         ]);
     }
 
@@ -68,6 +70,7 @@ final class Outbox
                     'subject' => $row['subject'], 'body_text' => $row['body_text'], 'body_html' => $row['body_html'],
                     'attachments' => array_map(fn ($a) => ['name' => $a['name'], 'type' => $a['type'], 'content' => base64_decode($a['content'])], json_decode((string) $row['attachments'], true) ?: []),
                     'auto' => $row['kind'] === 'staff.alert',
+                    'bulk' => $row['kind'] === Mailings::KIND,
                 ]);
                 $this->db->update('mail_outbox', (int) $row['id'], ['status' => 'sent', 'sent_at' => $nowIso, 'attempts' => (int) $row['attempts'] + 1, 'last_error' => null]);
                 $sent++;

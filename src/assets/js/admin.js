@@ -498,7 +498,7 @@
       '<a class="btn btn--ghost" href="#neu/' + esc(c.id) + '">' + icon('plus') + 'Buchung</a></div>';
     var addr = [c.street, [c.zip, c.city].filter(Boolean).join(' ')].filter(Boolean).join(', ');
     html += '<section class="card"><h2>Angaben</h2><dl class="dl">' +
-      '<dt>E-Mail</dt><dd>' + esc(c.email) + '</dd>' +
+      '<dt>E-Mail</dt><dd>' + esc(c.email) + (c.noMail ? ' <span class="pill pill--abgesagt">Keine Rundmails</span>' : '') + '</dd>' +
       (c.phone ? '<dt>Mobile</dt><dd>' + esc(c.phone) + '</dd>' : '') +
       (addr ? '<dt>Adresse</dt><dd>' + esc(addr) + '</dd>' : '') + '</dl></section>';
     var kids = M.childrenOf(c.id);
@@ -552,6 +552,7 @@
       field('firstName', 'Vorname', c.firstName, { required: true }) + field('lastName', 'Nachname', c.lastName, { required: true }) +
       field('email', 'E-Mail', c.email, { type: 'email', required: true, inputmode: 'email', wide: true }) + field('phone', 'Mobile', c.phone, { type: 'tel', inputmode: 'tel' }) +
       field('street', 'Strasse', c.street, { wide: true }) + field('zip', 'PLZ', c.zip, { inputmode: 'numeric' }) + field('city', 'Ort', c.city) +
+      '<label class="check field--wide"><input type="checkbox" name="noMail"' + (c.noMail ? ' checked' : '') + '> Keine Rundmails (abgemeldet)</label>' +
       formError() + '<div class="form-end"><button class="btn" type="submit">Speichern</button><a class="btn btn--ghost" href="#kontakt/' + esc(id) + '">Abbrechen</a></div></form>';
     M.childrenOf(id).forEach(function (k) {
       html += '<form class="card form-grid" data-form="child-edit" data-id="' + esc(k.id) + '" novalidate><h2>Kind</h2>' +
@@ -798,7 +799,7 @@
   }
 
   function viewMore() {
-    var links = [['#abschluesse', 'download', 'Abschlüsse', 'Alle Buchungen mit Betrag – Summen nach Status'], ['#termine', 'clock', 'Kalender', 'Termine und Verfügbarkeit'], ['#camps', 'tent', 'Camps', 'Daten, Plätze, Teilnehmerlisten'], ['#stall', 'horse', 'Stall', 'Unsere Pferde und Pensionäre'], ['#team', 'user', 'Team', 'Helferinnen, Rollen, Einsätze']];
+    var links = [['#abschluesse', 'download', 'Abschlüsse', 'Alle Buchungen mit Betrag – Summen nach Status'], ['#termine', 'clock', 'Kalender', 'Termine und Verfügbarkeit'], ['#camps', 'tent', 'Camps', 'Daten, Plätze, Teilnehmerlisten'], ['#stall', 'horse', 'Stall', 'Unsere Pferde und Pensionäre'], ['#team', 'user', 'Team', 'Helferinnen, Rollen, Einsätze'], ['#rundmails', 'mail', 'Rundmails', 'Info-E-Mail an alle Kontakte']];
     if (LIVE) links.push(['#konto', 'user', 'Konto & Zugänge', 'Passwort, Zwei-Faktor, Personen einladen'], ['#import', 'download', 'Zoho-Import', 'Kontakte und Abschlüsse aus Zoho übernehmen']);
     links.push(['/', 'home', 'Website', 'horseandmind.ch']);
     return header('Mehr') + '<div class="list">' + links.map(function (l) {
@@ -1094,11 +1095,150 @@
     return html;
   }
 
+
+  /* ---------- Rundmails (info mail to all contacts) ---------- */
+  var MAIL_TEMPLATES = [
+    { key: 'umzug', label: 'Vorlage «Umzug»', subject: 'Neue Wege, vertraute Hufe – Horse & Mind zieht um!',
+      preheader: 'Ab dem 4. Januar 2027 findet ihr uns auf dem Svevatoka Hof in Eidberg bei Winterthur.',
+      body: "# Neue Wege, vertraute Hufe – Horse & Mind zieht um!\n\n> Manchmal müssen wir vertraute Wege verlassen, um Raum für Neues zu schaffen.\n\nLiebe Kinder, liebe Eltern, liebe Kundinnen und Kunden\n\nDas Jahr neigt sich dem Ende zu und für Horse & Mind steht eine ganz besondere Veränderung bevor, die ich gerne mit euch teilen möchte.\n\nAm **19. Dezember 2026** verabschieden wir uns vom Binzenloo und ziehen mit unseren Pferden auf den **Svevatoka Hof in Eidberg bei Winterthur**.\n\nMit diesem Schritt geht für mich ein Herzensprojekt in Erfüllung: einen Ort mitzugestalten, an dem sich Menschen und Pferde begegnen, entfalten und gemeinsam wachsen dürfen.\n\n## 🌿 Ein Ort mit neuen Möglichkeiten\n\nMitten in der Natur entsteht ein Ort, der Raum für Entwicklung, Begegnung, Ruhe und Entdeckungen bietet.\n\nDer Svevatoka Hof bietet uns:\n- Grosszügige Weideflächen und naturnahe Umgebung\n- Pferdehaltung im vertrauten Herdenverband\n- Einen Roundpen und einen Schnitzelplatz\n- Neue Möglichkeiten für die Reitpädagogik und das pferdeunterstützte Coaching\n- Viel Raum für individuelle Erfahrungen, Bewegung und persönliche Entwicklung\n\nIch freue mich darauf, diesen Ort Schritt für Schritt mit Leben zu füllen und meine Vision von Horse & Mind weiterzuentwickeln.\n\n## 🐴 Neue Umgebung – vertraute Begleiter\n\nNatürlich ziehen auch unsere geliebten vierbeinigen Begleiter mit. Für sie beginnt ebenfalls ein spannendes neues Kapitel.\n\nDa die Pferde gemeinsam in ihrem vertrauten Herdenverband umziehen, dürfen sie die neue Umgebung miteinander entdecken und sich in ihrem eigenen Tempo einleben.\n\n## 💛 Was bleibt?\n\nAuch wenn sich unser Standort verändert, bleibt das Herz von Horse & Mind dasselbe:\n- Reitpädagogik für Kinder\n- Pferdeunterstütztes Coaching für Kinder, Jugendliche und Erwachsene\n- Individuelle Begleitung von Menschen mit ADHS und Autismus\n- Raum für Selbstvertrauen, Selbstwirksamkeit und emotionale Entwicklung\n- Ein wertschätzender Umgang mit Mensch und Pferd\n\nAuch am neuen Standort steht nicht die Leistung im Vordergrund, sondern der Mensch mit seiner ganz individuellen Persönlichkeit.\n\n## 📍 Die wichtigsten Informationen zum Umzug\n\n**Umzugstag:** Samstag, 19. Dezember 2026\n**Bisheriger Standort:** Binzenloo\n**Neuer Standort:** Svevatoka Hof, Eidberg bei Winterthur\n**Wiederaufnahme aller Angebote:** Montag, 4. Januar 2027\n\nDie Zeit zwischen Weihnachten und Neujahr nutzen wir, um unseren Pferden die nötige Ruhe zum Ankommen und Einleben zu ermöglichen und den neuen Hof für euch vorzubereiten.\n\nAb dem 4. Januar 2027 freue ich mich, euch am neuen Standort begrüssen zu dürfen.\n\nDie genaue Anfahrtsbeschreibung, Parkplatzmöglichkeiten und alle weiteren organisatorischen Informationen erhaltet ihr rechtzeitig vor eurem ersten Besuch am Svevatoka Hof.\n\n## ✨ Abschied, Aufbruch und Vorfreude\n\nVeränderungen brauchen Mut, Vertrauen und manchmal auch ein wenig Geduld. Sie schenken uns aber auch die Möglichkeit, neue Perspektiven einzunehmen und über uns hinauszuwachsen.\n\nGenau das, was uns die Pferde in unserer täglichen Arbeit immer wieder lehren.\n\nIch möchte mich von Herzen für euer Vertrauen, eure Treue und die vielen wertvollen gemeinsamen Momente bedanken.\n\nIch freue mich unglaublich darauf, euch im neuen Jahr am Svevatoka Hof willkommen zu heissen, gemeinsam neue Erinnerungen zu schaffen und dieses besondere Kapitel mit euch zu erleben.\n\nBis dahin wünsche ich euch eine wunderschöne Adventszeit, besinnliche Weihnachten und einen guten Start in ein neues, aufregendes Jahr.\n\nVon Herzen\nManuela & die Pferde von Horse & Mind\n\n> Ein neuer Ort. Vertraute Herzen. Unzählige Möglichkeiten.\n\nManuela Pattynama\nwww.horseandmind.ch\n076 507 78 37" },
+    { key: 'leer', label: 'Leere Rundmail', subject: 'Neuigkeiten von Horse & Mind', preheader: '',
+      body: '# Titel\n\nLiebe Kinder, liebe Eltern, liebe Kundinnen und Kunden\n\nText …\n\nVon Herzen\nManuela' }
+  ];
+  var MAILING_STATUS = { draft: ['Entwurf', 'kontaktiert'], queued: ['Wird gesendet', 'gebucht'], sent: ['Gesendet', 'bezahlt'], cancelled: ['Gestoppt', 'abgesagt'] };
+  function mailing(id) { return M.mailings().filter(function (m) { return m.id === id; })[0] || null; }
+  function mailingPill(m) { var s = MAILING_STATUS[m.status] || [m.status, 'abgeschlossen']; return '<span class="pill pill--' + s[1] + '">' + s[0] + '</span>'; }
+  function audienceLine(a) {
+    return '<strong>' + a.recipients + ' Kontakte</strong> mit E-Mail' + (a.unsubscribed ? ' · ' + a.unsubscribed + ' abgemeldet (bekommen nichts)' : '') + (a.noEmail ? ' · ' + a.noEmail + ' ohne gültige E-Mail' : '');
+  }
+
+  /** Same rules as Mailings::parse() on the server. */
+  function parseMail(body) {
+    var heading = '', blocks = [], group = null, m;
+    function flush() { if (group) blocks.push([group[0], group[0] === 'ul' || group[0] === 'details' ? group[1] : group[1].join('\n')]); group = null; }
+    String(body || '').split(/\r\n|\r|\n/).forEach(function (line) {
+      var t = line.trim(), type, item;
+      if (!t) { flush(); return; }
+      if ((m = /^#\s+(.+)$/.exec(t))) { flush(); if (!heading && !blocks.length) heading = m[1]; else blocks.push(['h2', m[1]]); return; }
+      if ((m = /^##+\s+(.+)$/.exec(t))) { flush(); blocks.push(['h2', m[1]]); return; }
+      if ((m = /^[-*•]\s+(.+)$/.exec(t))) { type = 'ul'; item = m[1]; }
+      else if ((m = /^>\s?(.*)$/.exec(t))) { type = 'quote'; item = m[1]; }
+      else if ((m = /^\*\*([^*]+?)(?::\*\*|\*\*:)\s*(.+)$/.exec(t))) { type = 'details'; item = [m[1].trim(), m[2]]; }
+      else { type = 'p'; item = t; }
+      if (!group || group[0] !== type) { flush(); group = [type, []]; }
+      group[1].push(item);
+    });
+    flush();
+    return { heading: heading, blocks: blocks };
+  }
+  /** Close to MailLayout::html() – the test mail shows the real thing. */
+  function mailPreview(m) {
+    var SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif", SERIF = "Georgia,'Times New Roman',serif";
+    function inl(s) {
+      return esc(s).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+        .replace(/([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/g, '<a style="color:#94554B;text-decoration:none">$1</a>')
+        .replace(/(^|[^\w+])((?:\+41|0)\s?\d{2}\s?\d{3}(?:\s?\d{2}){2})(?!\d)/g, '$1<a style="color:#94554B;text-decoration:none">$2</a>')
+        .replace(/(^|[^\w.\/])((?:www\.)?horseandmind\.ch(?:\/[^\s<]*)?)/g, '$1<a style="color:#94554B;text-decoration:none">$2</a>')
+        .replace(/\n/g, '<br>');
+    }
+    var p = parseMail(m.body), card = '', P = 'margin:0 0 16px;font:16px/1.6 ' + SANS + ';color:#262318';
+    if (p.heading) card += '<h1 style="margin:0 0 20px;font:400 28px/1.25 ' + SERIF + ';color:#262318">' + esc(p.heading) + '</h1>';
+    p.blocks.forEach(function (b) {
+      if (b[0] === 'h2') card += '<h2 style="margin:28px 0 12px;font:400 21px/1.3 ' + SERIF + ';color:#262318">' + inl(b[1]) + '</h2>';
+      else if (b[0] === 'ul') card += '<ul style="margin:0 0 16px;padding:0 0 0 22px">' + b[1].map(function (i) { return '<li style="margin:0 0 6px;font:16px/1.6 ' + SANS + ';color:#262318">' + inl(i) + '</li>'; }).join('') + '</ul>';
+      else if (b[0] === 'quote') card += '<p style="margin:0 0 20px;padding:2px 0 2px 16px;border-left:3px solid #C2847A;font:italic 18px/1.5 ' + SERIF + ';color:#94554B">' + inl(b[1]) + '</p>';
+      else if (b[0] === 'details') card += '<div style="background:#FBF4F1;border:1px solid #ECDFCE;border-radius:12px;margin:4px 0 20px;padding:6px 20px">' + b[1].map(function (r, i) {
+        return '<div style="padding:12px 0;' + (i ? 'border-top:1px solid #ECDFCE' : '') + '"><div style="font:600 12px/1.4 ' + SANS + ';letter-spacing:.06em;text-transform:uppercase;color:#686869;margin-bottom:2px">' + esc(r[0]) + '</div><div style="font:600 16px/1.5 ' + SANS + ';color:#262318">' + inl(r[1]) + '</div></div>';
+      }).join('') + '</div>';
+      else card += '<p style="' + P + '">' + inl(b[1]) + '</p>';
+    });
+    var logo = (CFG.base || '') + '/assets/img/logo/horseandmind-logo.svg';
+    return '<!doctype html><html lang="de-CH"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;background:#F5EAE8">' +
+      '<div style="max-width:560px;margin:0 auto;padding:24px 12px"><div style="text-align:center;padding:0 0 20px"><img src="' + esc(logo) + '" width="120" alt="Horse &amp; Mind"></div>' +
+      '<div style="background:#FFF;border:1px solid #ECDFCE;border-top:4px solid #C2847A;border-radius:12px;padding:28px 24px">' + card + '</div>' +
+      '<p style="text-align:center;font:13px/1.6 ' + SANS + ';color:#686869;padding:20px 8px 0;margin:0">Horse &amp; Mind · Manuela Pattynama<br>Hegifeldstrasse 6B, 8404 Winterthur · horseandmind.ch<br><br>Du bekommst diese E-Mail, weil du bei Horse &amp; Mind angemeldet warst oder bist. Keine solchen E-Mails mehr? Antworte einfach mit «Abmelden».</p></div></body></html>';
+  }
+  function previewFrame(m) {
+    return '<section class="card mail-preview-card"><div class="card-head"><h2>Vorschau</h2><span class="a-muted">Betreff: ' + esc(m.subject) + '</span></div>' +
+      (m.preheader ? '<p class="a-muted">Vorschauzeile im Posteingang: ' + esc(m.preheader) + '</p>' : '') +
+      '<iframe class="mail-preview" title="Vorschau der Rundmail" sandbox="allow-same-origin" data-preview></iframe></section>';
+  }
+  function fillPreview(m) {
+    var f = app.querySelector('[data-preview]');
+    if (!f) return;
+    f.srcdoc = mailPreview(m);
+    f.onload = function () { try { f.style.height = (f.contentDocument.documentElement.scrollHeight + 4) + 'px'; } catch (e) {} };
+  }
+
+  function viewMailings() {
+    var list = M.mailings(), a = M.mailingAudience();
+    var html = header('Rundmails', { sub: 'Eine Info-E-Mail an alle Kontakte – zum Beispiel zum Umzug. Geht an ' + audienceLine(a) + '.' });
+    html += '<section class="card"><h2>Neue Rundmail</h2><p class="a-muted">Mit einer Vorlage beginnen – den Text kannst du danach anpassen.</p><div class="actions">' +
+      MAIL_TEMPLATES.map(function (t) { return '<button type="button" class="btn' + (t.key === 'leer' ? ' btn--ghost' : '') + '" data-action="mailing-new" data-template="' + t.key + '">' + icon('plus') + esc(t.label) + '</button>'; }).join('') + '</div></section>';
+    if (list.length) {
+      html += '<h2 class="group">Bisher</h2><div class="list">' + list.map(function (m) {
+        var pr = m.progress || {}, info = m.status === 'draft' ? 'Zuletzt geändert ' + fmtAgo(m.updatedAt) : (pr.sent + ' von ' + m.recipients + ' gesendet' + (pr.failed ? ' · ' + pr.failed + ' fehlgeschlagen' : '') + (m.queuedAt ? ' · gestartet ' + fmtAgo(m.queuedAt) : ''));
+        return '<a class="row" href="#rundmail/' + esc(m.id) + '"><span class="row-icon">' + icon('mail') + '</span><span class="row-main"><strong>' + esc(m.subject) + '</strong><span>' + esc(info) + '</span></span>' + mailingPill(m) + icon('next') + '</a>';
+      }).join('') + '</div>';
+    }
+    return html;
+  }
+
+  function viewMailing(id) {
+    var m = mailing(id);
+    if (!m) return header('Nicht gefunden', { back: ['#rundmails', 'Rundmails'] });
+    var a = M.mailingAudience(), pr = m.progress || {};
+    var html = header(m.status === 'draft' ? 'Rundmail bearbeiten' : m.subject, { back: ['#rundmails', 'Rundmails'], sub: mailingPill(m) });
+    if (m.status !== 'draft') {
+      var done = pr.sent + pr.failed + pr.cancelled, pct = m.recipients ? Math.round(pr.sent / m.recipients * 100) : 0;
+      html += '<section class="card"><h2>Versand</h2><div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="' + m.recipients + '" aria-valuenow="' + pr.sent + '" aria-label="Gesendet"><span style="width:' + pct + '%"></span></div>' +
+        '<dl class="dl"><dt>Empfänger</dt><dd>' + m.recipients + '</dd><dt>Gesendet</dt><dd>' + pr.sent + '</dd>' +
+        (pr.pending ? '<dt>Noch in der Warteschlange</dt><dd>' + pr.pending + ' <span class="a-muted">(etwa 100 pro Stunde, damit der Mailserver nicht blockiert)</span></dd>' : '') +
+        (pr.failed ? '<dt>Fehlgeschlagen</dt><dd>' + pr.failed + ' <span class="a-muted">(Adresse prüfen)</span></dd>' : '') +
+        (pr.cancelled ? '<dt>Gestoppt</dt><dd>' + pr.cancelled + '</dd>' : '') +
+        (m.queuedAt ? '<dt>Gestartet</dt><dd>' + esc(fmtDay(m.queuedAt.slice(0, 10))) + ', ' + esc(m.queuedAt.slice(11, 16)) + '</dd>' : '') + '</dl>' +
+        (m.status === 'queued' ? '<p><button type="button" class="btn btn--ghost" data-action="mailing-cancel" data-id="' + esc(m.id) + '">' + icon('x') + 'Versand stoppen</button></p>' : '') +
+        (done < m.recipients && m.status === 'queued' ? '<p class="a-muted">Du kannst das Fenster schliessen – der Server sendet weiter.</p>' : '') + '</section>';
+      return html + previewFrame(m);
+    }
+    html += '<form class="card form-grid" data-form="mailing" data-id="' + esc(m.id) + '" novalidate><h2 class="field--wide">Inhalt</h2>' +
+      field('subject', 'Betreff', m.subject, { required: true, wide: true }) +
+      field('preheader', 'Vorschauzeile (erscheint im Posteingang nach dem Betreff)', m.preheader, { wide: true }) +
+      '<div class="field field--wide"><label for="f-body">Text <span class="req" aria-hidden="true">*</span></label><textarea id="f-body" name="body" class="mail-body" rows="18" spellcheck="true">' + esc(m.body) + '</textarea></div>' +
+      '<details class="field--wide mail-help"><summary>So formatierst du den Text</summary><ul>' +
+      '<li><code># Titel</code> – Haupttitel (erste Zeile)</li><li><code>## Zwischentitel</code> – neuer Abschnitt, Emojis gehen 🌿</li>' +
+      '<li><code>- Punkt</code> – Aufzählung</li><li><code>&gt; Satz</code> – hervorgehobener Satz</li>' +
+      '<li><code>**Umzugstag:** Samstag, 19. Dezember</code> – Zeilen untereinander werden zur Info-Karte</li><li><code>**fett**</code> – fett</li>' +
+      '<li>Leerzeile = neuer Absatz. Webadresse, E-Mail und Telefonnummer werden automatisch klickbar.</li></ul></details>' +
+      formError() + '<div class="form-end"><button class="btn" type="submit">Speichern</button><span class="saved" data-saved hidden>Gespeichert</span>' +
+      '<button type="button" class="btn-text btn-text--danger" data-action="mailing-delete" data-id="' + esc(m.id) + '">' + icon('trash') + 'Entwurf löschen</button></div></form>';
+    html += previewFrame(m);
+    html += '<section class="card"><h2>1. Testmail an dich</h2><p class="a-muted">So siehst du die E-Mail genau so, wie sie ankommt – am besten auf dem Handy und am Computer anschauen.</p>' +
+      '<p><button type="button" class="btn btn--ghost" data-action="mailing-test" data-id="' + esc(m.id) + '">' + icon('mail') + 'Testmail an mich senden</button>' +
+      (m.tested ? ' <span class="pill pill--bezahlt">Testmail gesendet</span>' : '') + '</p></section>';
+    html += '<form class="card form-grid" data-form="mailing-send" data-id="' + esc(m.id) + '" novalidate><h2 class="field--wide">2. An alle senden</h2>' +
+      '<p class="field--wide">Geht an ' + audienceLine(a) + '. Jede Person bekommt eine eigene E-Mail (niemand sieht die anderen Adressen). Antworten kommen in dein Postfach.</p>' +
+      '<p class="field--wide a-muted">Versand in Etappen, etwa 100 pro Stunde – bei ' + a.recipients + ' Kontakten also rund ' + Math.max(1, Math.ceil(a.recipients / 100)) + ' Stunde(n). Wer mit «Abmelden» antwortet: beim Kontakt «Keine Rundmails» ankreuzen.</p>' +
+      (m.tested ? field('confirm', 'Zur Bestätigung die Anzahl eintippen: ' + a.recipients, '', { inputmode: 'numeric', required: true }) +
+        formError() + '<div class="form-end"><button class="btn" type="submit">' + icon('mail') + 'Jetzt an ' + a.recipients + ' Kontakte senden</button></div>'
+        : '<p class="field--wide a-muted"><strong>Zuerst eine Testmail senden</strong> (nach jeder Änderung neu).</p>') + '</form>';
+    return html;
+  }
+
+  var mailingDirty = false, previewTimer;
+  app.addEventListener('input', function (e) {
+    var form = e.target.closest('[data-form="mailing"]');
+    if (!form) return;
+    mailingDirty = true;
+    var sv = form.querySelector('[data-saved]'); if (sv) sv.hidden = true;
+    clearTimeout(previewTimer);
+    previewTimer = setTimeout(function () { var v = values(form); fillPreview({ subject: v.subject, preheader: v.preheader, body: v.body }); }, 300);
+  });
+
   /* ---------- router ---------- */
   var TAB_OF = { heute: 'heute', anfragen: 'anfragen', anfrage: 'anfragen', neu: 'anfragen', aufgaben: 'aufgaben', aufgabe: 'aufgaben', 'aufgabe-neu': 'aufgaben',
-    termine: 'termine', verfuegbarkeit: 'termine', camps: 'camps', camp: 'camps', kontakte: 'kontakte', kontakt: 'kontakte', 'kontakt-bearbeiten': 'kontakte', 'kontakt-loeschen': 'kontakte', konto: 'konto', mehr: 'mehr', team: 'team', person: 'team', 'person-neu': 'team', stall: 'stall', pferd: 'stall', 'pferd-neu': 'stall', import: 'import', abschluesse: 'abschluesse' };
+    termine: 'termine', verfuegbarkeit: 'termine', camps: 'camps', camp: 'camps', kontakte: 'kontakte', kontakt: 'kontakte', 'kontakt-bearbeiten': 'kontakte', 'kontakt-loeschen': 'kontakte', konto: 'konto', mehr: 'mehr', team: 'team', person: 'team', 'person-neu': 'team', stall: 'stall', pferd: 'stall', 'pferd-neu': 'stall', import: 'import', abschluesse: 'abschluesse', rundmails: 'rundmails', rundmail: 'rundmails' };
   // On phones these live behind «Mehr»
-  var UNDER_MORE = { termine: 1, camps: 1, konto: 1, mehr: 1, team: 1, stall: 1, import: 1, abschluesse: 1 };
+  var UNDER_MORE = { termine: 1, camps: 1, konto: 1, mehr: 1, team: 1, stall: 1, import: 1, abschluesse: 1, rundmails: 1 };
   var current = '';
   function render(keepFocus) {
     var hash = location.hash.replace(/^#/, '') || 'heute';
@@ -1109,9 +1249,10 @@
       camps: viewCamps, camp: viewCamp, kontakte: viewContacts, kontakt: viewContact,
       'kontakt-bearbeiten': viewContactEdit, 'kontakt-loeschen': viewContactDelete, neu: viewNewBooking, konto: viewAccount,
       heute: viewToday, aufgaben: viewTasks, aufgabe: viewTaskForm, 'aufgabe-neu': viewTaskForm, mehr: viewMore,
-      team: viewTeam, person: viewMember, 'person-neu': viewMemberNew, stall: viewStable, pferd: viewHorse, 'pferd-neu': viewHorseNew, import: viewImport, abschluesse: viewDeals
+      team: viewTeam, person: viewMember, 'person-neu': viewMemberNew, stall: viewStable, pferd: viewHorse, 'pferd-neu': viewHorseNew, import: viewImport, abschluesse: viewDeals, rundmails: viewMailings, rundmail: viewMailing
     };
     app.innerHTML = (views[route] || viewToday)(id);
+    if (route === 'rundmail' && mailing(id)) fillPreview(mailing(id));
     app.classList.toggle('is-wide', route === 'kontakte');
     var tab = TAB_OF[route] || 'heute';
     document.querySelectorAll('.a-tabs a').forEach(function (a) {
@@ -1142,7 +1283,7 @@
     if (d) { d.open = false; d.querySelector('summary').focus(); }
   });
   // Re-render after data changes, but never under someone's fingers in a form.
-  M.onChange(function () { if (ready && !/^#(verfuegbarkeit|kontakt-bearbeiten|kontakt-loeschen|neu|konto|aufgabe|person|pferd|import)/.test(location.hash)) render(true); });
+  M.onChange(function () { if (ready && !/^#(verfuegbarkeit|kontakt-bearbeiten|kontakt-loeschen|neu|konto|aufgabe|person|pferd|import|rundmail\/)/.test(location.hash)) render(true); });
 
   /* ---------- saving ---------- */
   var toast = document.createElement('div');
@@ -1196,6 +1337,24 @@
     if (a === 'waitlist') save(M.setWaitlist(bookingId(), t.getAttribute('data-value') === '1'), null, 'Gespeichert').then(function () { render(true); }, function () {});
     if (a === 'import-files-delete' && confirm('Die hochgeladenen Dateien löschen (ohne Import)?')) {
       save(M.importDeleteFiles(), null, 'Dateien entfernt').then(function (st) { importState.status = st; importState.report = null; render(true); }, function () {});
+    }
+    if (a === 'mailing-new') {
+      var tp = MAIL_TEMPLATES.filter(function (x) { return x.key === t.getAttribute('data-template'); })[0];
+      save(M.createMailing({ subject: tp.subject, preheader: tp.preheader, body: tp.body }), null, 'Entwurf angelegt').then(function (r) { location.hash = '#rundmail/' + r.id; }, function () {});
+    }
+    if (a === 'mailing-delete' && confirm('Diesen Entwurf löschen?')) {
+      save(M.deleteMailing(t.getAttribute('data-id')), null, 'Entwurf gelöscht').then(function () { location.hash = '#rundmails'; }, function () {});
+    }
+    if (a === 'mailing-cancel' && confirm('Den Versand stoppen? Wer die E-Mail schon bekommen hat, behält sie.')) {
+      save(M.cancelMailing(t.getAttribute('data-id')), null).then(function (r) { say('Gestoppt – ' + r.notSent + ' E-Mails nicht gesendet'); render(true); }, function () {});
+    }
+    if (a === 'mailing-test') {
+      var mf = app.querySelector('[data-form="mailing"]'), tid = t.getAttribute('data-id');
+      var first = mailingDirty && mf ? (function () { var mv = values(mf); return M.updateMailing(tid, { subject: mv.subject, preheader: mv.preheader, body: mv.body }); })() : Promise.resolve();
+      t.disabled = true;
+      save(first.then(function () { mailingDirty = false; return M.testMailing(tid); }), null).then(function (r) {
+        say(r && r.demo ? 'Demo: im Demo-Modus wird keine E-Mail gesendet' : 'Testmail an ' + r.to + ' gesendet'); render(true);
+      }, function () {}).finally(function () { t.disabled = false; });
     }
     if (a === 'import-refresh') { importState.status = null; importState.report = null; loadImportStatus(); render(true); }
     if (a === 'import-dry') {
@@ -1392,6 +1551,18 @@
     }
     if (f === 'amount') save(M.updateBooking(bookingId(), { amount: v.amount.trim() }), form, 'Betrag gespeichert').then(function () { render(true); }, function () {});
     if (f === 'seats') save(M.setSeats(bookingId(), v.seats), form, 'Plätze gespeichert').then(function () { render(true); }, function () {});
+    if (f === 'mailing') {
+      save(M.updateMailing(form.getAttribute('data-id'), { subject: v.subject, preheader: v.preheader, body: v.body }), form, 'Gespeichert').then(function () { mailingDirty = false; render(true); }, function () {});
+    }
+    if (f === 'mailing-send') {
+      var mid = form.getAttribute('data-id'), n = M.mailingAudience().recipients;
+      if (String(v.confirm).trim() !== String(n)) { var eb = form.querySelector('[data-error]'); eb.textContent = 'Bitte gib zur Bestätigung ' + n + ' ein.'; eb.hidden = false; return; }
+      if (!confirm('Die Rundmail jetzt an ' + n + ' Kontakte senden? Das lässt sich nicht rückgängig machen (nur noch nicht gesendete kannst du stoppen).')) return;
+      save(M.sendMailing(mid, n), form).then(function (r) {
+        say(r && r.demo ? 'Demo: als gesendet markiert – es wurden keine E-Mails verschickt' : 'Versand gestartet – ' + r.recipients + ' E-Mails, etwa ' + r.hours + ' Std.');
+        render(true);
+      }, function () {});
+    }
     if (f === 'contact-edit') {
       var cid = form.getAttribute('data-id');
       save(M.updateContact(cid, v), form, 'Kontakt gespeichert').then(function () { location.hash = '#kontakt/' + cid; }, function () {});

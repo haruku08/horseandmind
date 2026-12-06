@@ -62,6 +62,16 @@ final class AdminRecords
                 (new Audit($db))->log((int) $user['id'], 'contact.update', 'contact', 'c_' . $c['id'], array_intersect_key($c, $change), $change);
             });
         }
+        // «Keine Rundmails» (unsubscribed, e.g. after a reply «Abmelden»)
+        if (array_key_exists('noMail', $req->body)) {
+            $out = (bool) $req->body['noMail'];
+            if ($out !== isset(Mailings::optedOut($db)[(int) $c['id']])) {
+                $db->transaction(function () use ($db, $c, $out, $user) {
+                    Mailings::setOptOut($db, (int) $c['id'], $out);
+                    (new Audit($db))->log((int) $user['id'], 'contact.update', 'contact', 'c_' . $c['id'], null, ['noMail' => $out]);
+                });
+            }
+        }
         return ['ok' => true];
     }
 
@@ -206,6 +216,7 @@ final class AdminRecords
                 $n['notes'] = $db->run('DELETE FROM notes WHERE booking_id IN (' . $in($bookingIds) . ')', $bookingIds)->rowCount();
                 $db->run('DELETE FROM booking_children WHERE booking_id IN (' . $in($bookingIds) . ')', $bookingIds);
             }
+            $n['mails'] += $db->run('DELETE FROM mail_outbox WHERE contact_id = ?', [$cid])->rowCount();
             $n['notes'] += $db->run('DELETE FROM notes WHERE contact_id = ?', [$cid])->rowCount();
             $n['tasks'] += $db->run('DELETE FROM tasks WHERE contact_id = ?', [$cid])->rowCount();
             $n['bookings'] = $db->run('DELETE FROM bookings WHERE contact_id = ?', [$cid])->rowCount();

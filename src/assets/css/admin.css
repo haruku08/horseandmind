@@ -558,3 +558,13 @@ body.is-login .login { margin: 0 auto; width: 100%; }
   .ctable .c-activity span { max-width: none; min-width: 0; }
   .ctable .c-activity span::before { content: "· "; }
 }
+
+/* ---------- Rundmails ---------- */
+.mail-body { font: 14px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; min-height: 320px; }
+.mail-help { font-size: 14px; color: var(--ink-2); }
+.mail-help summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 600; color: var(--accent); }
+.mail-help ul { margin: 0 0 var(--s2); padding-left: 20px; display: grid; gap: 4px; }
+.mail-help code { background: var(--tile, #F5EAE8); border-radius: 6px; padding: 1px 6px; font-size: 13px; }
+.mail-preview { width: 100%; min-height: 480px; border: 1px solid var(--line); border-radius: var(--r); background: #F5EAE8; }
+.progress { height: 10px; border-radius: 999px; background: var(--line); overflow: hidden; }
+.progress span { display: block; height: 100%; background: var(--accent); border-radius: inherit; transition: width .3s; }
