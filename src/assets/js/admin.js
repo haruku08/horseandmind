@@ -693,7 +693,7 @@
         }).then(function (mid) {
           bulkDlg.close(); pickState = null; contactSel = {};
           say('Empfänger übernommen: ' + plural(ids.length, 'Person', 'Personen'));
-          location.hash = '#rundmail/' + mid;
+          location.hash = '#rundmail/' + mid + '/empfaenger';
         }, function (e) {
           var box = form.querySelector('[data-error]'); box.textContent = (e && e.userMessage) || 'Etwas ist schiefgelaufen.'; box.hidden = false;
         }).finally(function () { btn.disabled = false; });
@@ -1437,12 +1437,45 @@
     return html;
   }
 
+  /* The draft editor is a 4-step flow: #rundmail/<id>/<step>. Every step can be opened from the step bar;
+     leaving a step saves what was changed there (text or recipients), so nothing gets lost. */
+  var recipientsSeen = {}; // «Alle Kontakte» is the default: the step counts as done once it was looked at
+  var MAIL_STEPS = [['text', 'Text'], ['empfaenger', 'Empfänger'], ['test', 'Testmail'], ['senden', 'Senden']];
+  function mailingStep() {
+    var s = location.hash.split('/')[2] || 'text';
+    return MAIL_STEPS.some(function (x) { return x[0] === s; }) ? s : 'text';
+  }
+  function stepHref(m, s) { return '#rundmail/' + encodeURIComponent(m.id) + '/' + s; }
+  function stepDone(m, s) {
+    if (s === 'text') return !!(m.subject && m.body);
+    if (s === 'empfaenger') return (!!m.audience || !!recipientsSeen[m.id]) && (m.reach || M.mailingAudience()).recipients > 0 && !(pickState && pickState.id === m.id && pickState.dirty);
+    if (s === 'test') return !!m.tested;
+    return false;
+  }
+  function stepBar(m, cur) {
+    return '<nav class="wiz" aria-label="Schritte"><ol>' + MAIL_STEPS.map(function (s, i) {
+      var on = s[0] === cur, done = !on && stepDone(m, s[0]);
+      return '<li><a href="' + stepHref(m, s[0]) + '" data-step-go class="wiz-step' + (on ? ' is-current' : '') + (done ? ' is-done' : '') + '"' + (on ? ' aria-current="step"' : '') + '>' +
+        '<span class="wiz-num" aria-hidden="true">' + (done ? icon('check') : i + 1) + '</span><span class="wiz-label">' + s[1] + (done ? '<span class="sr"> (erledigt)</span>' : '') + '</span></a></li>';
+    }).join('') + '</ol></nav>';
+  }
+  function stepNav(m, cur, nextLabel, opts) {
+    opts = opts || {};
+    var i = MAIL_STEPS.map(function (s) { return s[0]; }).indexOf(cur), prev = MAIL_STEPS[i - 1], next = MAIL_STEPS[i + 1];
+    return '<div class="wiz-nav">' + (prev ? '<a class="btn btn--ghost" href="' + stepHref(m, prev[0]) + '" data-step-go>' + icon('back') + 'Zurück</a>' : '<span></span>') +
+      (next ? (opts.disabled ? '<span class="wiz-hint a-muted">' + opts.disabled + '</span>' : '<a class="btn" href="' + stepHref(m, next[0]) + '" data-step-go>' + esc(nextLabel) + icon('next') + '</a>') : '') + '</div>';
+  }
+  function audienceSummary(m) {
+    var a = m.reach || M.mailingAudience();
+    return (m.audience ? 'Ausgewählte Personen: ' : 'Alle Kontakte: ') + audienceLine(a);
+  }
+
   function viewMailing(id) {
     var m = mailing(id);
     if (!m) return header('Nicht gefunden', { back: ['#rundmails', 'Rundmails'] });
     var a = m.reach || M.mailingAudience(), pr = m.progress || {};
-    var html = header(m.status === 'draft' ? 'Rundmail bearbeiten' : m.subject, { back: ['#rundmails', 'Rundmails'], sub: mailingPill(m) });
     if (m.status !== 'draft') {
+      var html = header(m.subject, { back: ['#rundmails', 'Rundmails'], sub: mailingPill(m) });
       var done = pr.sent + pr.failed + pr.cancelled, pct = m.recipients ? Math.round(pr.sent / m.recipients * 100) : 0;
       html += '<section class="card"><h2>Versand</h2><div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="' + m.recipients + '" aria-valuenow="' + pr.sent + '" aria-label="Gesendet"><span style="width:' + pct + '%"></span></div>' +
         '<dl class="dl"><dt>Empfänger</dt><dd>' + m.recipients + '</dd><dt>Gesendet</dt><dd>' + pr.sent + '</dd>' +
@@ -1454,31 +1487,77 @@
         (done < m.recipients && m.status === 'queued' ? '<p class="a-muted">Du kannst das Fenster schliessen – der Server sendet weiter.</p>' : '') + '</section>';
       return html + previewFrame(m);
     }
-    html += '<form class="card form-grid" data-form="mailing" data-id="' + esc(m.id) + '" novalidate><h2 class="field--wide">Inhalt</h2>' +
-      field('subject', 'Betreff', m.subject, { required: true, wide: true }) +
-      field('preheader', 'Vorschauzeile (erscheint im Posteingang nach dem Betreff)', m.preheader, { wide: true }) +
-      '<div class="field field--wide"><label for="f-body">Text <span class="req" aria-hidden="true">*</span></label><textarea id="f-body" name="body" class="mail-body" rows="18" spellcheck="true">' + esc(m.body) + '</textarea></div>' +
-      '<details class="field--wide mail-help"><summary>So formatierst du den Text</summary><ul>' +
-      '<li><code># Titel</code> – Haupttitel (erste Zeile)</li><li><code>## Zwischentitel</code> – neuer Abschnitt, Emojis gehen 🌿</li>' +
-      '<li><code>- Punkt</code> – Aufzählung</li><li><code>&gt; Satz</code> – hervorgehobener Satz</li>' +
-      '<li><code>**Umzugstag:** Samstag, 19. Dezember</code> – Zeilen untereinander werden zur Info-Karte</li><li><code>**fett**</code> – fett</li>' +
-      '<li>Leerzeile = neuer Absatz. Webadresse, E-Mail und Telefonnummer werden automatisch klickbar.</li></ul></details>' +
-      formError() + '<div class="form-end"><button class="btn" type="submit">Speichern</button><span class="saved" data-saved hidden>Gespeichert</span>' +
-      '<button type="button" class="btn-text btn-text--danger" data-action="mailing-delete" data-id="' + esc(m.id) + '">' + icon('trash') + 'Entwurf löschen</button></div></form>';
-    html += previewFrame(m);
-    html += '<section class="card"><h2>1. Testmail an dich</h2><p class="a-muted">So siehst du die E-Mail genau so, wie sie ankommt – am besten auf dem Handy und am Computer anschauen.</p>' +
-      '<p><button type="button" class="btn btn--ghost" data-action="mailing-test" data-id="' + esc(m.id) + '">' + icon('mail') + 'Testmail an mich senden</button>' +
-      (m.tested ? ' <span class="pill pill--bezahlt">Testmail gesendet</span>' : '') + '</p></section>';
-    html += pickerCard(m);
-    html += '<form class="card form-grid" data-form="mailing-send" data-id="' + esc(m.id) + '" novalidate><h2 class="field--wide">3. Senden</h2>' +
-      (pickState && pickState.dirty ? '<p class="field--wide form-error">Die Auswahl der Empfänger ist noch nicht gespeichert.</p>' : '') +
-      '<p class="field--wide">Geht an ' + (m.audience ? 'die ausgewählten Personen: ' : '') + audienceLine(a) + '. Jede Person bekommt eine eigene E-Mail (niemand sieht die anderen Adressen). Antworten kommen in dein Postfach.</p>' +
-      '<p class="field--wide a-muted">Versand in Etappen, etwa 100 pro Stunde – bei ' + a.recipients + ' Kontakten also rund ' + Math.max(1, Math.ceil(a.recipients / 100)) + ' Stunde(n). Wer mit «Abmelden» antwortet: beim Kontakt «Keine Rundmails» ankreuzen.</p>' +
-      (m.tested ? field('confirm', 'Zur Bestätigung die Anzahl eintippen: ' + a.recipients, '', { inputmode: 'numeric', required: true }) +
+    var step = mailingStep();
+    var html = header('Rundmail vorbereiten', { back: ['#rundmails', 'Rundmails'], sub: mailingPill(m) + ' ' + esc(m.subject),
+      action: '<button type="button" class="btn-text btn-text--danger" data-action="mailing-delete" data-id="' + esc(m.id) + '">' + icon('trash') + 'Entwurf löschen</button>' });
+    html += stepBar(m, step);
+
+    if (step === 'text') {
+      html += '<div class="wiz-split"><form class="card form-grid" data-form="mailing" data-id="' + esc(m.id) + '" novalidate>' +
+        '<div class="field--wide"><h2>1. Text</h2><p class="a-muted">Was in der E-Mail steht. Die Vorschau zeigt sofort, wie sie aussieht.</p>' +
+        '<p class="wiz-jump"><button type="button" class="btn-text" data-action="mailing-jump-preview">Zur Vorschau ↓</button></p></div>' +
+        field('subject', 'Betreff', m.subject, { required: true, wide: true }) +
+        field('preheader', 'Vorschauzeile (erscheint im Posteingang nach dem Betreff)', m.preheader, { wide: true }) +
+        '<div class="field field--wide"><label for="f-body">Text <span class="req" aria-hidden="true">*</span></label><textarea id="f-body" name="body" class="mail-body" rows="18" spellcheck="true">' + esc(m.body) + '</textarea></div>' +
+        '<details class="field--wide mail-help"><summary>So formatierst du den Text</summary><ul>' +
+        '<li><code># Titel</code> – Haupttitel (erste Zeile)</li><li><code>## Zwischentitel</code> – neuer Abschnitt, Emojis gehen 🌿</li>' +
+        '<li><code>- Punkt</code> – Aufzählung</li><li><code>&gt; Satz</code> – hervorgehobener Satz</li>' +
+        '<li><code>**Umzugstag:** Samstag, 19. Dezember</code> – Zeilen untereinander werden zur Info-Karte</li><li><code>**fett**</code> – fett</li>' +
+        '<li>Leerzeile = neuer Absatz. Webadresse, E-Mail und Telefonnummer werden automatisch klickbar.</li></ul></details>' +
+        formError() + '<div class="form-end"><button class="btn btn--ghost" type="submit">Speichern</button><span class="saved" data-saved hidden>Gespeichert</span></div></form>' +
+        previewFrame(m) + '</div>';
+      return html + stepNav(m, step, 'Weiter: Empfänger');
+    }
+    if (step === 'empfaenger') {
+      recipientsSeen[m.id] = true;
+      return html + pickerCard(m) + stepNav(m, step, 'Weiter: Testmail');
+    }
+    if (step === 'test') {
+      html += '<section class="card"><h2>3. Testmail an dich</h2><p>Bevor die Rundmail rausgeht, schickst du sie dir selbst – so siehst du sie genau so, wie sie ankommt. Am besten auf dem Handy und am Computer anschauen.</p>' +
+        '<p class="a-muted">Nach jeder Änderung am Text braucht es eine neue Testmail.</p>' +
+        '<p class="wiz-test"><button type="button" class="btn' + (m.tested ? ' btn--ghost' : '') + '" data-action="mailing-test" data-id="' + esc(m.id) + '">' + icon('mail') + (m.tested ? 'Nochmals senden' : 'Testmail an mich senden') + '</button>' +
+        (m.tested ? '<span class="pill pill--bezahlt">' + icon('check') + 'Testmail gesendet</span>' : '') + '</p>' +
+        stepNav(m, step, 'Weiter: Senden', { disabled: m.tested ? '' : 'Zuerst die Testmail senden.' }) + '</section>';
+      return html + previewFrame(m);
+    }
+    // senden: summary of the three steps, each with a link back, then the confirmation
+    var ok = { text: stepDone(m, 'text'), test: !!m.tested }, ready = ok.text && ok.test && a.recipients > 0;
+    function row(s, label, value, good, fix) {
+      return '<li class="wiz-check' + (good ? ' is-ok' : ' is-missing') + '"><span class="wiz-check-icon" aria-hidden="true">' + icon(good ? 'check' : 'x') + '</span>' +
+        '<span class="wiz-check-main"><strong>' + label + '</strong><span>' + value + '</span></span><a class="btn-text" href="' + stepHref(m, s) + '" data-step-go>' + (good ? 'Ändern' : fix) + '</a></li>';
+    }
+    html += '<form class="card form-grid" data-form="mailing-send" data-id="' + esc(m.id) + '" novalidate><h2 class="field--wide">4. Senden</h2>' +
+      '<ul class="field--wide wiz-checks">' +
+      row('text', 'Betreff', esc(m.subject), ok.text, 'Text schreiben') +
+      row('empfaenger', 'Empfänger', audienceSummary(m), a.recipients > 0, 'Empfänger wählen') +
+      row('test', 'Testmail', m.tested ? 'gesendet und angeschaut' : 'noch nicht gesendet (nach jeder Änderung neu)', ok.test, 'Testmail senden') + '</ul>' +
+      '<p class="field--wide a-muted">Jede Person bekommt eine eigene E-Mail (niemand sieht die anderen Adressen), Antworten kommen in dein Postfach. Versand in Etappen, etwa 100 pro Stunde – bei ' + a.recipients + ' Kontakten also rund ' + Math.max(1, Math.ceil(a.recipients / 100)) + ' Stunde(n). Wer mit «Abmelden» antwortet: beim Kontakt «Keine Rundmails» ankreuzen.</p>' +
+      (ready ? field('confirm', 'Zur Bestätigung die Anzahl eintippen: ' + a.recipients, '', { inputmode: 'numeric', required: true }) +
         formError() + '<div class="form-end"><button class="btn" type="submit">' + icon('mail') + 'Jetzt an ' + a.recipients + ' Kontakte senden</button></div>'
-        : '<p class="field--wide a-muted"><strong>Zuerst eine Testmail senden</strong> (nach jeder Änderung neu).</p>') + '</form>';
-    return html;
+        : '<p class="field--wide"><strong>Noch nicht bereit:</strong> erledige zuerst, was oben fehlt.</p>') + '</form>';
+    return html + stepNav(m, step);
   }
+
+  /* Leaving a step saves what changed there; then go to the step that was clicked. */
+  app.addEventListener('click', function (e) {
+    var link = e.target.closest('[data-step-go]');
+    if (!link || e.metaKey || e.ctrlKey || e.shiftKey) return;
+    var href = link.getAttribute('href'), id = decodeURIComponent((location.hash.split('/')[1] || ''));
+    var form = app.querySelector('[data-form="mailing"]'), pending = null;
+    if (form && mailingDirty) {
+      var v = values(form);
+      if (!String(v.subject || '').trim() || !String(v.body || '').trim()) { e.preventDefault(); say('Betreff und Text dürfen nicht leer sein.', true); return; }
+      pending = save(M.updateMailing(id, { subject: v.subject, preheader: v.preheader, body: v.body }), form, 'Gespeichert').then(function () { mailingDirty = false; });
+    } else if (pickState && pickState.id === id && pickState.dirty && app.querySelector('[data-picker]')) {
+      var ids = Object.keys(pickState.ids).filter(function (x) { return M.contact(x); });
+      if (pickState.mode === 'pick' && !ids.length) { e.preventDefault(); say('Bitte wähle mindestens eine Person aus.', true); return; }
+      var st = pickState;
+      pending = save(M.updateMailing(id, { audience: st.mode === 'all' ? null : { contactIds: ids } }), null, 'Empfänger gespeichert').then(function () { st.dirty = false; });
+    }
+    if (!pending) return;
+    e.preventDefault();
+    pending.then(function () { if (location.hash === href) render(true); else location.hash = href; }, function () {});
+  });
 
   app.addEventListener('change', function (e) {
     var box = e.target.closest('[data-nomail]');
@@ -1631,7 +1710,7 @@
     };
     app.innerHTML = (views[route] || viewToday)(id);
     if (route === 'rundmail' && mailing(id)) fillPreview(mailing(id));
-    app.classList.toggle('is-wide', route === 'kontakte' || route === 'kontakt');
+    app.classList.toggle('is-wide', route === 'kontakte' || route === 'kontakt' || (route === 'rundmail' && mailingStep() === 'text' && !!mailing(id) && mailing(id).status === 'draft'));
     if (route === 'kontakte') syncSelection(); else if (route !== 'kontakt') contactSel = {};
     var tab = TAB_OF[route] || 'heute';
     document.querySelectorAll('.a-tabs a').forEach(function (a) {
@@ -1850,6 +1929,7 @@
     if (a === 'mailing-cancel' && confirm('Den Versand stoppen? Wer die E-Mail schon bekommen hat, behält sie.')) {
       save(M.cancelMailing(t.getAttribute('data-id')), null).then(function (r) { say('Gestoppt – ' + r.notSent + ' E-Mails nicht gesendet'); render(true); }, function () {});
     }
+    if (a === 'mailing-jump-preview') { var pv = app.querySelector('.mail-preview-card'); if (pv) { pv.scrollIntoView({ behavior: 'smooth', block: 'start' }); pv.setAttribute('tabindex', '-1'); pv.focus({ preventScroll: true }); } }
     if (a === 'mailing-test') {
       var mf = app.querySelector('[data-form="mailing"]'), tid = t.getAttribute('data-id');
       var first = mailingDirty && mf ? (function () { var mv = values(mf); return M.updateMailing(tid, { subject: mv.subject, preheader: mv.preheader, body: mv.body }); })() : Promise.resolve();
