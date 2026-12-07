@@ -10,6 +10,7 @@ function admin_app(string $email = 'kim@horseandmind.ch'): array
     $users = new Users($app->db(), new Crypto($app->config['secret_key']));
     $id = $users->create($email, 'Kim', PW);
     $e = $users->enrol($id);
+    $app->db()->update('users', $id, ['totp_last_step' => 0]); // app confirmed (as after the first code)
     return [$app, $id, $e['secret'], $e['codes']];
 }
 
@@ -105,6 +106,19 @@ test('logout ends the session', function () {
     check(str_contains($r->headers['Set-Cookie'], 'Max-Age=0'));
     same(401, call($app, 'GET', '/auth/me', [], [], '203.0.113.7', $cookies)->status);
     same(0, (int) $app->db()->value('SELECT COUNT(*) FROM sessions'));
+});
+
+test('an unconfirmed app entry is shown again at the next login until a code confirms it', function () {
+    [$app, $id] = admin_app();
+    $app->db()->update('users', $id, ['totp_last_step' => -1]); // setup broken off before the first code
+    $r1 = call($app, 'POST', '/auth/login', ['email' => 'kim@horseandmind.ch', 'password' => PW], [], '203.0.113.7');
+    check(isset($r1->body['setup']['secret']), 'never-confirmed account gets the setup');
+    $r2 = call($app, 'POST', '/auth/login', ['email' => 'kim@horseandmind.ch', 'password' => PW], [], '203.0.113.7');
+    $setup = $r2->body['setup'] ?? null;
+    check($setup !== null && $setup['secret'] !== $r1->body['setup']['secret'], 'broken-off setup: new key on the next login');
+    same(200, call($app, 'POST', '/auth/totp', ['code' => Totp::code($setup['secret'], time())], [], '203.0.113.7', ['hm_admin' => cookie_of($r2)])->status);
+    $r3 = call($app, 'POST', '/auth/login', ['email' => 'kim@horseandmind.ch', 'password' => PW], [], '203.0.113.7');
+    check(!isset($r3->body['setup']), 'confirmed: no new key');
 });
 
 test('after a 2FA reset the next login sets up a new app entry', function () {

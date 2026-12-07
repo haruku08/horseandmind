@@ -2262,8 +2262,10 @@
   function showCode(setup) {
     var html = '<div class="login"><h1 tabindex="-1">Code eingeben</h1>';
     if (setup) {
-      html += '<section class="card"><h2>Authenticator-App neu einrichten</h2><p>Deine Zwei-Faktor-Anmeldung wurde zurückgesetzt. Füge in der App einen neuen Eintrag hinzu – «Schlüssel eingeben»:</p>' +
-        '<p class="key">' + esc(setup.secret.replace(/(.{4})/g, '$1 ').trim()) + '</p><p><a href="' + esc(setup.uri) + '">Auf dem Handy: direkt in der App öffnen</a></p>' +
+      html += '<section class="card"><h2>Authenticator-App einrichten</h2><p>Füge in der Authenticator-App einen neuen Eintrag hinzu:</p>' +
+        '<p><a class="btn btn--sm" href="' + esc(setup.uri) + '">Auf diesem Handy: in der App öffnen</a></p>' +
+        '<p class="a-muted">Am Computer: QR-Code mit der App scannen.</p><div class="qr" data-qr role="img" aria-label="QR-Code für die Authenticator-App"></div>' +
+        '<p class="a-muted">Oder in der App «Schlüssel eingeben»:</p><p class="key">' + esc(setup.secret.replace(/(.{4})/g, '$1 ').trim()) + '</p>' +
         '<h2>Wiederherstellungscodes</h2><p>Jetzt im Passwort-Manager speichern – sie werden nur dieses eine Mal angezeigt:</p><ol class="codes">' +
         setup.recoveryCodes.map(function (c) { return '<li>' + esc(c) + '</li>'; }).join('') + '</ol></section>';
     }
@@ -2271,7 +2273,19 @@
       field('code', setup ? 'Code aus der App (zur Bestätigung)' : '6-stelliger Code aus der App – oder ein Wiederherstellungscode', '', { inputmode: 'numeric', autocomplete: 'one-time-code', required: true }) +
       formError() + '<div class="form-end"><button class="btn" type="submit">Anmelden</button></div></form></div>';
     app.innerHTML = html;
+    if (setup) drawQr(app.querySelector('[data-qr]'), setup.uri);
     app.querySelector('#f-code').focus();
+  }
+  /** QR code for the app entry; the generator (MIT) is the one the setup page uses, loaded only when needed. */
+  function drawQr(el, uri) {
+    if (!el) return;
+    var draw = function () { var q = window.qrcode(0, 'M'); q.addData(uri); q.make(); el.innerHTML = q.createSvgTag(5, 2); };
+    if (window.qrcode) return draw();
+    var sc = document.createElement('script');
+    sc.src = (CFG.base || '') + '/api/qrcode.js';
+    sc.onload = draw;
+    sc.onerror = function () { el.hidden = true; };
+    document.head.appendChild(sc);
   }
   app.addEventListener('submit', function (e) {
     var step = e.target.getAttribute('data-login');

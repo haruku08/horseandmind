@@ -230,7 +230,7 @@ CRM → Konto & Zugänge → «Person einladen» (name + e-mail). The person get
 ## 2FA fallback chain (admin login)
 
 1. Recovery code (10 per admin, single-use).
-2. The other admin resets your 2FA in the CRM (needs their own password + code).
+2. The other admin resets your 2FA in the CRM (needs their own password + code). At the next login the CRM shows a new key (app link, QR code on larger screens, key to type) and new recovery codes. Until the first code from the app confirms it, every login shows a fresh key again (7 Dec 2026: before, a setup broken off once left the person locked out).
 3. `bin/reset-2fa.php <email>` on the server (shell).
 4. unaxus support (database access).
 

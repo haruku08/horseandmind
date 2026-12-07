@@ -47,8 +47,9 @@ final class Auth
         }
         [$token] = $this->startSession((int) $user['id'], 'password', $req);
         $body = ['needsTotp' => true];
-        if (!$this->users->hasTotp($user)) {
-            // 2FA was reset (lost phone): set it up again now, confirmed by the first code.
+        if (!$this->users->hasTotp($user) || (int) $user['totp_last_step'] === -1) {
+            // 2FA was reset (lost phone) or never confirmed with a code (setup broken off, e.g. QR code on the
+            // same phone): show a fresh key every time until the first code from the app confirms it.
             $enrol = $this->users->enrol((int) $user['id']);
             (new Audit($this->app->db()))->log((int) $user['id'], 'user.2fa_enrol', 'user', (string) $user['id'], null, null);
             $body = ['needsTotp' => true, 'setup' => ['secret' => $enrol['secret'], 'uri' => $enrol['uri'], 'recoveryCodes' => $enrol['codes']]];
