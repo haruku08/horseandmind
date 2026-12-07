@@ -112,6 +112,8 @@
     },
     onSessionEnd: function (fn) { onLogout = fn; },
     login: function (email, password) { return api('POST', '/auth/login', { email: email, password: password }); },
+    resetRequest: function (email) { return api('POST', '/auth/password-reset', { email: email }); },
+    resetConfirm: function (token, password, code) { return api('POST', '/auth/password-reset/confirm', { token: token, password: password, code: code }); },
     totp: function (code) { return api('POST', '/auth/totp', { code: code }).then(function (m) { me = m; return load(); }); },
     logout: function () { return api('POST', '/auth/logout', {}).catch(function () {}).then(function () { me = null; snap = null; }); },
     me: function () { return me; },

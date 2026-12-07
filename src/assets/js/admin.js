@@ -2249,16 +2249,47 @@
   }
 
   /* ---------- login (live only) ---------- */
-  function showLogin(notice) {
+  function showLogin(notice, email) {
     document.body.classList.add('is-login', 'is-ready');
     document.title = 'Anmelden | CRM Horse & Mind';
-    app.innerHTML = '<div class="login"><h1 tabindex="-1">Anmelden</h1>' + (notice ? '<p class="a-muted">' + esc(notice) + '</p>' : '') +
+    app.innerHTML = '<div class="login"><h1 tabindex="-1">Anmelden</h1>' + (notice ? '<p class="a-muted" role="status">' + esc(notice) + '</p>' : '') +
       '<form class="card" data-login="password" novalidate>' +
-      field('email', 'E-Mail', '', { type: 'email', inputmode: 'email', autocomplete: 'username', required: true }) +
+      field('email', 'E-Mail', email || '', { type: 'email', inputmode: 'email', autocomplete: 'username', required: true }) +
       field('password', 'Passwort', '', { type: 'password', autocomplete: 'current-password', required: true }) +
-      formError() + '<div class="form-end"><button class="btn" type="submit">Weiter</button></div></form></div>';
+      formError() + '<div class="form-end"><button class="btn" type="submit">Weiter</button></div></form>' +
+      (M.resetRequest ? '<button type="button" class="btn-text login-forgot" data-login-action="forgot">Passwort vergessen?</button>' : '') + '</div>';
+    app.querySelector(email ? '#f-password' : 'h1').focus();
+  }
+  /* «Passwort vergessen?»: link by e-mail, then new password + code from the app */
+  function showForgot(email) {
+    document.title = 'Passwort vergessen | CRM Horse & Mind';
+    app.innerHTML = '<div class="login"><h1 tabindex="-1">Passwort vergessen</h1>' +
+      '<p class="a-muted">Du bekommst eine E-Mail mit einem Link (eine Stunde gültig). Für das neue Passwort brauchst du danach den Code aus deiner Authenticator-App.</p>' +
+      '<form class="card" data-login="forgot" novalidate>' +
+      field('email', 'E-Mail', email || '', { type: 'email', inputmode: 'email', autocomplete: 'username', required: true }) +
+      formError() + '<div class="form-end"><button class="btn" type="submit">Link senden</button></div></form>' +
+      '<button type="button" class="btn-text login-forgot" data-login-action="back">Zurück zur Anmeldung</button></div>';
     app.querySelector('h1').focus();
   }
+  function showResetPassword(token) {
+    document.body.classList.add('is-login', 'is-ready');
+    document.title = 'Neues Passwort | CRM Horse & Mind';
+    app.innerHTML = '<div class="login"><h1 tabindex="-1">Neues Passwort</h1>' +
+      '<form class="card" data-login="reset" data-token="' + esc(token) + '" novalidate>' +
+      field('password', 'Neues Passwort (mind. 12 Zeichen)', '', { type: 'password', autocomplete: 'new-password', required: true }) +
+      field('password2', 'Neues Passwort wiederholen', '', { type: 'password', autocomplete: 'new-password', required: true }) +
+      field('code', '6-stelliger Code aus der Authenticator-App', '', { inputmode: 'numeric', autocomplete: 'one-time-code', required: true }) +
+      formError() + '<div class="form-end"><button class="btn" type="submit">Passwort speichern</button></div></form>' +
+      '<button type="button" class="btn-text login-forgot" data-login-action="back">Zur Anmeldung</button></div>';
+    app.querySelector('h1').focus();
+  }
+  app.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-login-action]');
+    if (!b) return;
+    var mail = app.querySelector('#f-email');
+    if (b.getAttribute('data-login-action') === 'forgot') showForgot(mail && mail.value.trim());
+    else showLogin();
+  });
   function showCode(setup) {
     var html = '<div class="login"><h1 tabindex="-1">Code eingeben</h1>';
     if (setup) {
@@ -2294,6 +2325,16 @@
     var form = e.target, v = values(form);
     if (step === 'password') {
       save(M.login(v.email, v.password), form).then(function (r) { showCode(r && r.setup); }, function () {});
+    } else if (step === 'forgot') {
+      save(M.resetRequest(v.email), form).then(function (r) {
+        form.outerHTML = '<div class="card"><p role="status">' + esc((r && r.message) || 'Die E-Mail ist unterwegs.') + '</p><p class="a-muted">Nichts angekommen? Schau im Spam-Ordner nach.</p></div>';
+      }, function () {});
+    } else if (step === 'reset') {
+      var box = form.querySelector('[data-error]');
+      if (v.password !== v.password2) { box.textContent = 'Die beiden Passwörter sind nicht gleich.'; box.hidden = false; return; }
+      save(M.resetConfirm(form.getAttribute('data-token'), v.password, v.code), form).then(function (r) {
+        showLogin(r.message, r.email);
+      }, function () {});
     } else {
       save(M.totp(v.code), form).then(function () { start(); }, function (err) {
         // the half-login expired (10 min) → back to the first step
@@ -2302,5 +2343,12 @@
     }
   });
 
-  M.init().then(function (state) { if (state === 'login') showLogin(); else start(); });
+  // Link from the «Passwort vergessen?» mail: /admin/#passwort=<token> (fragment: never sent to the server)
+  var resetToken = LIVE && (location.hash.match(/^#passwort=([A-Za-z0-9_-]{20,})$/) || [])[1];
+  if (resetToken) {
+    history.replaceState(null, '', location.pathname); // token out of the address bar and history
+    showResetPassword(resetToken);
+  } else {
+    M.init().then(function (state) { if (state === 'login') showLogin(); else start(); });
+  }
 })();

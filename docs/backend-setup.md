@@ -227,6 +227,10 @@ CRM → Konto & Zugänge → «Person einladen» (name + e-mail). The person get
 - [ ] New generated `horseand` password (my.unaxus.ch → «Passwort ändern»), if not done yet
 - [ ] Live verification of the spec's success criteria 2–9, incl. one restore test (`bin/restore.php <file> --check`)
 
+## Forgotten password (7 Dec 2026)
+
+CRM login → «Passwort vergessen?» → e-mail → mail «Neues Passwort fürs Horse & Mind CRM» with a link `/admin/#passwort=…` (1 hour, single use, only a hash stored, token in the URL fragment). New password + **the current code from the authenticator app** (or a recovery code) – e-mail alone is never enough; an account whose 2FA was reset gets «bitte neu einladen». Same answer for unknown addresses, max. 1 mail per account per 2 min, 5 requests per IP per hour. All sessions of the person end. Code: `Auth::resetRequest/resetConfirm`, migration `013_password_resets.sql`, tests `api/tests/api/password_reset.php`.
+
 ## 2FA fallback chain (admin login)
 
 1. Recovery code (10 per admin, single-use).

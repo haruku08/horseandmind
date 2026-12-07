@@ -79,6 +79,103 @@ final class Auth
         return $this->withCookie(new Response(200, $this->me($user, $csrf)), $token, self::ABSOLUTE);
     }
 
+    public const RESET_VALID = 3600;      // «Passwort vergessen?» link: 1 hour, single use
+    public const RESET_GAP = 120;         // at most one reset mail per account every 2 minutes
+
+    /**
+     * POST /auth/password-reset {email} – «Passwort vergessen?». Always the same answer, whether the account
+     * exists or not; the mail carries a one-time link (/admin/#passwort=…, fragment = never in server logs).
+     */
+    public function resetRequest(Request $req): array
+    {
+        $ip = (new Bookings($this->app))->ipHash($req);
+        (new RateLimit($this->app->db()))->hit("reset:$ip", 5, 3600, $this->now());
+        $email = mb_strtolower(trim((string) (is_scalar($req->body['email'] ?? null) ? $req->body['email'] : '')));
+        $answer = ['message' => 'Falls es zu dieser Adresse ein Konto gibt, ist eine E-Mail mit einem Link unterwegs. Er gilt eine Stunde.'];
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            throw new HttpError(400, 'Bitte gib eine gültige E-Mail-Adresse ein.');
+        }
+        $user = $this->users->byEmail($email);
+        if (!$user) {
+            return $answer;
+        }
+        $db = $this->app->db();
+        $recent = gmdate('Y-m-d\TH:i:s\Z', $this->now() - self::RESET_GAP);
+        if ($db->value('SELECT id FROM password_resets WHERE user_id = ? AND created_at > ?', [$user['id'], $recent])) {
+            return $answer;
+        }
+        $mailer = $this->app->mailer();
+        if (!$mailer) {
+            $this->app->log('error', 'password reset requested but mail is not configured');
+            return $answer;
+        }
+        $token = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+        $db->transaction(function () use ($db, $user, $token) {
+            // a new link replaces older unused ones
+            $db->run('UPDATE password_resets SET used_at = ?, updated_at = ? WHERE user_id = ? AND used_at IS NULL', [Db::now(), Db::now(), $user['id']]);
+            $db->insert('password_resets', ['user_id' => $user['id'], 'token_hash' => hash('sha256', $token),
+                'expires_at' => gmdate('Y-m-d\TH:i:s\Z', $this->now() + self::RESET_VALID)]);
+            (new Audit($db))->log(null, 'user.password_reset_request', 'user', 'u_' . $user['id'], null, null);
+        });
+        $link = rtrim((string) ($this->app->config['site_url'] ?? 'https://horseandmind.ch'), '/') . '/admin/#passwort=' . $token;
+        $first = trim(explode(' ', (string) $user['name'])[0]);
+        $content = [
+            'heading' => 'Neues Passwort.',
+            'chip' => ['CRM-Zugang', 'rose'],
+            'intro' => ['Hi ' . $first . ',', 'jemand – hoffentlich du – möchte das Passwort für dein Horse & Mind CRM neu setzen.'],
+            'details' => [['So geht’s', "1. Auf «Neues Passwort wählen» tippen\n2. Neues Passwort eingeben (mind. 12 Zeichen)\n3. Mit dem Code aus deiner Authenticator-App bestätigen"], ['Gültig', 'eine Stunde, einmal']],
+            'button' => ['Neues Passwort wählen', $link],
+            'after' => ['Warst du das nicht? Dann ignoriere diese E-Mail – dein Passwort bleibt, wie es ist.'],
+        ];
+        try {
+            $mailer->send([
+                'to_email' => $user['email'], 'to_name' => $user['name'],
+                'subject' => 'Neues Passwort fürs Horse & Mind CRM',
+                'body_text' => MailLayout::text($content), 'body_html' => MailLayout::html($content, 'Horse & Mind · CRM'), 'auto' => true,
+            ]);
+        } catch (Throwable $e) {
+            $this->app->log('error', 'password reset mail failed: ' . $e->getMessage());
+        }
+        return $answer;
+    }
+
+    /** POST /auth/password-reset/confirm {token, password, code} – code = 6 digits from the app or a recovery code. */
+    public function resetConfirm(Request $req): array
+    {
+        $this->guardIp($req);
+        $token = (string) (is_scalar($req->body['token'] ?? null) ? $req->body['token'] : '');
+        $password = (string) (is_scalar($req->body['password'] ?? null) ? $req->body['password'] : '');
+        $code = (string) (is_scalar($req->body['code'] ?? null) ? $req->body['code'] : '');
+        $db = $this->app->db();
+        $reset = $token === '' ? null : $db->one('SELECT * FROM password_resets WHERE token_hash = ? AND used_at IS NULL', [hash('sha256', $token)]);
+        if (!$reset || $reset['expires_at'] <= gmdate('Y-m-d\TH:i:s\Z', $this->now())) {
+            throw new HttpError(410, 'Dieser Link ist abgelaufen oder wurde schon benutzt. Bitte fordere auf der Anmeldeseite einen neuen an.');
+        }
+        $user = $this->users->byId((int) $reset['user_id']) ?? throw new HttpError(410, 'Dieser Link gilt nicht mehr.');
+        if ($this->isLocked($user)) {
+            throw new HttpError(429, 'Zu viele Fehlversuche. Bitte warte 15 Minuten.');
+        }
+        Users::checkPasswordStrength($password);
+        if (strlen($password) > 1000) {
+            throw new HttpError(400, 'Das Passwort ist zu lang.');
+        }
+        if (!$this->users->hasTotp($user)) {
+            // Without a second factor the e-mail alone would be enough – not allowed.
+            throw new HttpError(409, 'Deine Zwei-Faktor-Anmeldung ist zurückgesetzt. Bitte lass dich von der anderen Person im CRM neu einladen.');
+        }
+        if (!$this->users->verifySecondFactor($user, $code, $this->now())) {
+            $this->fail($req, $user);
+            throw new HttpError(400, 'Der Code stimmt nicht. Bitte nimm den aktuellen Code aus deiner Authenticator-App.');
+        }
+        $db->transaction(function () use ($db, $user, $reset, $password) {
+            $db->update('users', (int) $user['id'], ['password_hash' => Users::hashPassword($password), 'failed_logins' => 0, 'locked_until' => null]);
+            $db->run('UPDATE password_resets SET used_at = ?, updated_at = ? WHERE user_id = ? AND used_at IS NULL', [Db::now(), Db::now(), $user['id']]);
+            $db->run('DELETE FROM sessions WHERE user_id = ?', [$user['id']]);
+            (new Audit($db))->log((int) $user['id'], 'user.password_reset', 'user', 'u_' . $user['id'], null, null);
+        });
+        return ['message' => 'Dein neues Passwort ist gesetzt. Melde dich jetzt damit an.', 'email' => $user['email']];
+    }
+
     /** GET /auth/me */
     public function meEndpoint(Request $req): array
     {

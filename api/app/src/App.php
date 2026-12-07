@@ -38,6 +38,8 @@ final class App
         // Admin side: created per request, needs secret_key (public routes work without it)
         $r->add('POST', '/auth/login', fn (Request $q) => $this->auth()->login($q));
         $r->add('POST', '/auth/totp', fn (Request $q) => $this->auth()->totp($q));
+        $r->add('POST', '/auth/password-reset', fn (Request $q) => $this->auth()->resetRequest($q));
+        $r->add('POST', '/auth/password-reset/confirm', fn (Request $q) => $this->auth()->resetConfirm($q));
         $r->add('GET', '/auth/me', fn (Request $q) => $this->auth()->meEndpoint($q));
         $r->add('POST', '/auth/logout', fn (Request $q) => $this->auth()->logout($q));
         $admin = new Admin($this);
