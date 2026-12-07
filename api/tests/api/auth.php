@@ -78,12 +78,19 @@ test('5 wrong passwords lock the account for 15 minutes (even with the right pas
     same(1, (int) $app->db()->value("SELECT COUNT(*) FROM audit_log WHERE action = 'user.locked'"));
 });
 
-test('5 failures from one IP block that IP, also for other accounts', function () {
+test('one person\'s typos on a shared connection don\'t lock the others; 20 failures block the IP', function () {
     [$app] = admin_app();
+    $users = new Users($app->db(), new Crypto($app->config['secret_key']));
+    $users->create('manuela@horseandmind.ch', 'Manuela', 'noch ein langes Passwort');
     for ($i = 0; $i < 5; $i++) {
+        call($app, 'POST', '/auth/login', ['email' => 'manuela@horseandmind.ch', 'password' => 'falsch falsch']);
+    }
+    same(429, call($app, 'POST', '/auth/login', ['email' => 'manuela@horseandmind.ch', 'password' => 'noch ein langes Passwort'])->status, 'her account is locked');
+    same(200, call($app, 'POST', '/auth/login', ['email' => 'kim@horseandmind.ch', 'password' => PW])->status, 'same Wi-Fi, other account still works');
+    for ($i = 0; $i < 15; $i++) {
         call($app, 'POST', '/auth/login', ['email' => "x$i@horseandmind.ch", 'password' => 'falsch falsch']);
     }
-    same(429, call($app, 'POST', '/auth/login', ['email' => 'kim@horseandmind.ch', 'password' => PW])->status);
+    same(429, call($app, 'POST', '/auth/login', ['email' => 'kim@horseandmind.ch', 'password' => PW])->status, '20 failures: IP blocked');
     same(200, call($app, 'POST', '/auth/login', ['email' => 'kim@horseandmind.ch', 'password' => PW], [], '198.51.100.50')->status);
 });
 

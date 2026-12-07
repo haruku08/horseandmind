@@ -238,6 +238,8 @@ CRM login → «Passwort vergessen?» → e-mail → mail «Neues Passwort fürs
 3. `bin/reset-2fa.php <email>` on the server (shell).
 4. unaxus support (database access).
 
+Lock-out: 5 wrong passwords or codes lock that account for 15 min; 20 failures from one connection (IP) block all logins from it for 15 min (7 Dec 2026: was 5, so one person's typos locked everyone on the same Wi-Fi). Unlock at once in phpMyAdmin: `UPDATE users SET failed_logins = 0, locked_until = NULL; DELETE FROM rate_limits WHERE bucket LIKE 'loginfail:%';`
+
 ## Rollback
 
 - API only: delete `public_html/api/` – the website is unaffected; forms don't use the API yet.

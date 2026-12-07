@@ -11,7 +11,8 @@ final class Auth
     public const IDLE = 8 * 3600;
     public const ABSOLUTE = 30 * 86400;
     public const PENDING = 600;          // between password and code
-    public const MAX_FAILS = 5;
+    public const MAX_FAILS = 5;          // per account
+    public const MAX_IP_FAILS = 20;      // per connection: people sharing a Wi-Fi don't lock each other out
     public const LOCK = 900;             // 15 min
     private const DUMMY_HASH = '$2y$12$wGbjyeG20jIdiRgkwqlxce2KcncdqYSSH3dgCHaaGobuMV5yV9Kgq'; // valid bcrypt hash of a random value: unknown emails cost the same time
 
@@ -281,7 +282,7 @@ final class Auth
             }
         }
         try {
-            (new RateLimit($this->app->db()))->hit($this->ipBucket($req), self::MAX_FAILS, self::LOCK, $this->now());
+            (new RateLimit($this->app->db()))->hit($this->ipBucket($req), self::MAX_IP_FAILS, self::LOCK, $this->now());
         } catch (HttpError) {
             // already over the limit; guardIp() refuses the next attempt
         }
@@ -290,7 +291,7 @@ final class Auth
     private function guardIp(Request $req): void
     {
         $row = $this->app->db()->one('SELECT * FROM rate_limits WHERE bucket = ?', [$this->ipBucket($req)]);
-        if ($row && (int) $row['hits'] >= self::MAX_FAILS && strtotime($row['window_start']) + self::LOCK > $this->now()) {
+        if ($row && (int) $row['hits'] >= self::MAX_IP_FAILS && strtotime($row['window_start']) + self::LOCK > $this->now()) {
             throw new HttpError(429, 'Zu viele Fehlversuche. Bitte warte 15 Minuten.');
         }
     }
