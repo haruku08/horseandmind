@@ -143,6 +143,12 @@ final class MailLayout
     public static function inline(string $s): string
     {
         $html = htmlspecialchars($s, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        // [Text](https://…) – kept aside so the other rules don't touch the link
+        $links = [];
+        $html = preg_replace_callback(self::LINK, function ($m) use (&$links) {
+            $links[] = '<a href="' . $m[2] . '" style="color:' . self::ACCENT . ';text-decoration:underline">' . $m[1] . '</a>';
+            return "\x01" . (count($links) - 1) . "\x02";
+        }, $html) ?? $html;
         $html = preg_replace('/\*\*(.+?)\*\*/u', '<strong>$1</strong>', $html) ?? $html;
         $html = self::linkify($html);
         $html = preg_replace_callback(
@@ -151,12 +157,17 @@ final class MailLayout
             $html
         ) ?? $html;
         $html = preg_replace('/(?<![\w.\/])www\.horseandmind\.ch(\/[^\s<]*)?/', '<a href="https://horseandmind.ch$1" style="color:' . self::ACCENT . ';text-decoration:none">$0</a>', $html) ?? $html;
+        $html = preg_replace_callback('/\x01(\d+)\x02/', fn ($m) => $links[(int) $m[1]] ?? '', $html) ?? $html;
         return nl2br($html, false);
     }
 
-    /** Text version: no ** markers. */
+    /** Markdown-style link: [Text](https://…) */
+    private const LINK = '/\[([^\]\n]+)\]\((https:\/\/[^\s()<>"]+)\)/u';
+
+    /** Text version: no ** markers, links as «Text (URL)». */
     public static function plain(string $s): string
     {
+        $s = preg_replace(self::LINK, '$1 ($2)', $s) ?? $s;
         return preg_replace('/\*\*(.+?)\*\*/u', '$1', $s) ?? $s;
     }
 

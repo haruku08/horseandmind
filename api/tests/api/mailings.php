@@ -48,6 +48,12 @@ test('the light markdown becomes heading, quote, list, info card and paragraphs'
     check(str_contains($html, 'href="tel:+41765077837"'), $html);
     check(str_contains($html, 'href="https://horseandmind.ch"'), $html);
     check(str_contains($html, '<strong>fett</strong>') && str_contains($html, '&lt;b&gt;'), $html);
+    $html = MailLayout::inline('[Svevatoka Hof, Eidberg](https://maps.app.goo.gl/9XAFcsviauin62q78) · 076 507 78 37');
+    check(str_contains($html, '<a href="https://maps.app.goo.gl/9XAFcsviauin62q78" style="color:#94554B;text-decoration:underline">Svevatoka Hof, Eidberg</a>'), $html);
+    same(1, substr_count($html, 'maps.app.goo.gl'), 'URL is not linked twice');
+    check(str_contains($html, 'tel:+41765077837'), $html);
+    same('[Kein Link](javascript:alert(1))', strip_tags(MailLayout::inline('[Kein Link](javascript:alert(1))')), 'only https links');
+    same('Svevatoka Hof (https://maps.app.goo.gl/x)', MailLayout::plain('[Svevatoka Hof](https://maps.app.goo.gl/x)'));
 });
 
 test('write, change and delete a draft; audience in the snapshot skips unsubscribed and missing e-mails', function () {
