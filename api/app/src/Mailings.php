@@ -5,8 +5,11 @@ declare(strict_types=1);
  * Rundmails: one information mail to all contacts (first use: the move to the Svevatoka Hof, Dec 2026).
  * Not a marketing newsletter – no tracking, no images but the logo. Written in the CRM in a light
  * markdown (see parse()), checked with a test mail to oneself, then queued: one outbox row per
- * recipient, spread over time (mail.bulk_per_hour, default 100) so the unaxus mail server isn't flooded.
- * jobs/send-mail.php (cron, every 10 min) sends what is due; failures retry like every outbox mail.
+ * recipient, spread over time so the unaxus mail server isn't flooded (its limit is unknown): a ramp
+ * that starts at mail.bulk_start per hour (default 30) and adds mail.bulk_step each hour (default 20)
+ * up to mail.bulk_per_hour (default 100). jobs/send-mail.php (cron, every 10 min) sends what is due.
+ * If the server refuses a Rundmail, Outbox::brake() waits an hour and goes on at 80 % of what got
+ * through in the last hour – the only feedback PHP mail() gives (mails dropped later are not seen).
  *
  * Recipients: all contacts, or the ones picked in the CRM (audience = list of contact ids);
  * either way only those with a valid e-mail and not unsubscribed (withdrawn
@@ -18,6 +21,8 @@ final class Mailings
     public const KIND = 'mailing';
     public const MAX_BODY = 20000;
     public const DEFAULT_PER_HOUR = 100;
+    public const DEFAULT_START = 30;
+    public const DEFAULT_STEP = 20;
     public const FOOTER_NOTE = 'Du bekommst diese E-Mail, weil du bei Horse & Mind angemeldet warst oder bist. Keine solchen E-Mails mehr? Antworte einfach mit «Abmelden».';
 
     public function __construct(private App $app) {}
@@ -102,11 +107,12 @@ final class Mailings
         if (!is_numeric($confirm) || (int) $confirm !== count($to)) {
             throw new HttpError(400, 'Zur Bestätigung bitte die Anzahl Empfängerinnen und Empfänger eingeben (' . count($to) . ').');
         }
-        $perHour = max(10, min(1000, (int) ($this->app->config['mail']['bulk_per_hour'] ?? self::DEFAULT_PER_HOUR)));
+        $pace = self::pace($this->app->config['mail'] ?? []);
+        $offsets = self::schedule(count($to), ...$pace);
         $msg = $this->message($m);
         $outbox = $this->app->outbox();
         $start = time();
-        $db->transaction(function () use ($db, $m, $to, $msg, $outbox, $perHour, $start, $user) {
+        $db->transaction(function () use ($db, $m, $to, $msg, $outbox, $offsets, $pace, $start, $user) {
             // Claim the draft: a double click or a second tab can't send twice.
             if ($db->run("UPDATE mailings SET status = 'queued', queued_at = ?, recipients = ?, updated_at = ? WHERE id = ? AND status = 'draft'", [Db::now(), count($to), Db::now(), $m['id']])->rowCount() !== 1) {
                 throw new HttpError(409, 'Diese Rundmail wird schon gesendet.');
@@ -115,17 +121,42 @@ final class Mailings
                 $outbox->queue([
                     'kind' => self::KIND, 'mailing_id' => (int) $m['id'], 'contact_id' => (int) $c['id'],
                     'to_email' => $c['email'], 'to_name' => $c['name'],
-                    'next_at' => gmdate('Y-m-d\TH:i:s\Z', $start + intdiv($i * 3600, $perHour)),
+                    'next_at' => gmdate('Y-m-d\TH:i:s\Z', $start + $offsets[$i]),
                 ] + $msg);
             }
-            (new Audit($db))->log((int) $user['id'], 'mailing.send', 'mailing', 'ml_' . $m['id'], null, ['recipients' => count($to), 'perHour' => $perHour]);
+            (new Audit($db))->log((int) $user['id'], 'mailing.send', 'mailing', 'ml_' . $m['id'], null, ['recipients' => count($to), 'pace' => $pace]);
         });
         try {
             $outbox->send(null, $start, 5); // the first ones now, the cron job does the rest
         } catch (Throwable $e) {
             $this->app->log('error', 'mailing ml_' . $m['id'] . ' first batch: ' . $e->getMessage());
         }
-        return ['ok' => true, 'recipients' => count($to), 'hours' => round(count($to) / $perHour, 1)];
+        return ['ok' => true, 'recipients' => count($to), 'hours' => round((end($offsets) + 3600 / $pace[0]) / 3600, 1)];
+    }
+
+    /** [start, step, max] mails per hour from config.php mail.bulk_start / bulk_step / bulk_per_hour. */
+    public static function pace(array $mail): array
+    {
+        $max = max(10, min(1000, (int) ($mail['bulk_per_hour'] ?? self::DEFAULT_PER_HOUR)));
+        $start = max(10, min($max, (int) ($mail['bulk_start'] ?? self::DEFAULT_START)));
+        $step = max(0, min(500, (int) ($mail['bulk_step'] ?? self::DEFAULT_STEP)));
+        return [$start, $step, $max];
+    }
+
+    /**
+     * Seconds after the start for each of $n mails: hour h sends min(start + h·step, max) mails, evenly spaced.
+     * @return list<int>
+     */
+    public static function schedule(int $n, int $start, int $step, int $max): array
+    {
+        $out = [];
+        for ($h = 0; count($out) < $n; $h++) {
+            $rate = min($max, $start + $h * $step);
+            for ($k = 0; $k < $rate && count($out) < $n; $k++) {
+                $out[] = $h * 3600 + intdiv($k * 3600, $rate);
+            }
+        }
+        return $out;
     }
 
     /** POST /admin/mailings/{id}/cancel – stops what isn't sent yet. */
@@ -214,8 +245,17 @@ final class Mailings
             $counts[$r['mailing_id']][$r['status']] = (int) $r['n'];
         }
         $a = self::audience($db);
+        // Pace while sending: sent in the last hour, when the next one is due, whether the server refused some.
+        $since = gmdate('Y-m-d\TH:i:s\Z', time() - 3600);
+        $pace = [];
+        foreach ($db->all("SELECT mailing_id, SUM(CASE WHEN status = 'sent' AND sent_at >= ? THEN 1 ELSE 0 END) AS hour_n,
+                MIN(CASE WHEN status = 'pending' THEN next_at END) AS next_at,
+                SUM(CASE WHEN status IN ('pending', 'failed') AND attempts > 0 THEN 1 ELSE 0 END) AS refused
+            FROM mail_outbox WHERE mailing_id IS NOT NULL GROUP BY mailing_id", [$since]) as $r) {
+            $pace[$r['mailing_id']] = $r;
+        }
         return [
-            'mailings' => array_map(function ($m) use ($counts, $local, $db, $a) {
+            'mailings' => array_map(function ($m) use ($counts, $local, $db, $a, $pace) {
                 $c = $counts[$m['id']] ?? [];
                 $pick = self::picked($m);
                 $aud = $pick === null ? $a : self::audience($db, $pick);
@@ -227,6 +267,11 @@ final class Mailings
                     'audience' => $pick === null ? null : ['contactIds' => array_map(fn ($i) => 'c_' . $i, $pick)],
                     'reach' => ['recipients' => count($aud['recipients']), 'unsubscribed' => $aud['unsubscribed'], 'noEmail' => $aud['noEmail']],
                     'progress' => ['sent' => $c['sent'] ?? 0, 'pending' => $pending, 'failed' => $c['failed'] ?? 0, 'cancelled' => $c['cancelled'] ?? 0],
+                    'pace' => isset($pace[$m['id']]) ? [
+                        'lastHour' => (int) $pace[$m['id']]['hour_n'],
+                        'nextAt' => $pace[$m['id']]['next_at'] === null ? null : $local($pace[$m['id']]['next_at']),
+                        'refused' => (int) $pace[$m['id']]['refused'],
+                    ] : null,
                     'tested' => $m['test_sent_at'] !== null,
                     'queuedAt' => $m['queued_at'] === null ? null : $local($m['queued_at']),
                     'createdAt' => $local($m['created_at']), 'updatedAt' => $local($m['updated_at']),

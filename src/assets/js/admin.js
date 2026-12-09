@@ -1571,13 +1571,15 @@
   function viewMailing(id) {
     var m = mailing(id);
     if (!m) return header('Nicht gefunden', { back: ['#rundmails', 'Rundmails'] });
-    var a = m.reach || M.mailingAudience(), pr = m.progress || {};
+    var a = m.reach || M.mailingAudience(), pr = m.progress || {}, pace = m.pace;
     if (m.status !== 'draft') {
       var html = header(m.subject, { back: ['#rundmails', 'Rundmails'], sub: mailingPill(m) });
       var done = pr.sent + pr.failed + pr.cancelled, pct = m.recipients ? Math.round(pr.sent / m.recipients * 100) : 0;
       html += '<section class="card"><h2>Versand</h2><div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="' + m.recipients + '" aria-valuenow="' + pr.sent + '" aria-label="Gesendet"><span style="width:' + pct + '%"></span></div>' +
         '<dl class="dl"><dt>Empfänger</dt><dd>' + m.recipients + '</dd><dt>Gesendet</dt><dd>' + pr.sent + '</dd>' +
-        (pr.pending ? '<dt>Noch in der Warteschlange</dt><dd>' + pr.pending + ' <span class="a-muted">(etwa 100 pro Stunde, damit der Mailserver nicht blockiert)</span></dd>' : '') +
+        (pr.pending ? '<dt>Noch in der Warteschlange</dt><dd>' + pr.pending + ' <span class="a-muted">(langsam steigend: 30 in der ersten Stunde, dann 20 mehr pro Stunde – damit der Mailserver nicht blockiert)</span></dd>' : '') +
+        (pace && pr.pending ? '<dt>Letzte Stunde</dt><dd>' + pace.lastHour + ' gesendet' + (pace.nextAt ? ' · nächste ' + esc(pace.nextAt.slice(11, 16)) : '') + '</dd>' : '') +
+        (pace && pace.refused ? '<dt>Mailserver</dt><dd>' + pace.refused + ' abgewiesen <span class="a-muted">– Versand pausiert 1 Std. und läuft dann langsamer weiter (wird automatisch nochmals versucht)</span></dd>' : '') +
         (pr.failed ? '<dt>Fehlgeschlagen</dt><dd>' + pr.failed + ' <span class="a-muted">(Adresse prüfen)</span></dd>' : '') +
         (pr.cancelled ? '<dt>Gestoppt</dt><dd>' + pr.cancelled + '</dd>' : '') +
         (m.queuedAt ? '<dt>Gestartet</dt><dd>' + esc(fmtDay(m.queuedAt.slice(0, 10))) + ', ' + esc(m.queuedAt.slice(11, 16)) + '</dd>' : '') + '</dl>' +

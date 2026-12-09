@@ -25,7 +25,11 @@ return [
         'from' => ['email' => 'CHANGE-ME@horseandmind.ch', 'name' => 'Manuela Pattynama · Horse & Mind'],
         'alerts' => ['CHANGE-ME@horseandmind.ch'],   // staff alerts on every booking
         'transport' => 'mail',                        // 'mail' (server) | 'file' (dev: .eml files in var/mail)
-        // 'bulk_per_hour' => 100,                    // Rundmails: at most this many per hour (default 100, ask unaxus for their limit)
+        // Rundmails ramp up: bulk_start in the first hour, + bulk_step each hour, never more than bulk_per_hour.
+        // If the server refuses one, sending pauses 1 h and goes on at 80 % of what got through (Outbox::brake).
+        // 'bulk_start' => 30,
+        // 'bulk_step' => 20,
+        // 'bulk_per_hour' => 100,
     ],
     'site_url' => 'https://horseandmind.ch',
     // ONLY while setting up admin accounts without shell access: opens /api/setup.html.

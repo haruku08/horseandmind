@@ -14,6 +14,8 @@ final class Outbox
     public const KEEP_DAYS = 90;
     /** A row stuck in "sending" this long (process died) goes back to pending. */
     public const STUCK = 900;
+    /** Rundmail refused by the server: pause this long, then go on more slowly (see brake()). */
+    public const BRAKE_PAUSE = 3600;
 
     public function __construct(private Db $db, private ?Mailer $mailer, private ?Closure $log = null) {}
 
@@ -59,7 +61,11 @@ final class Outbox
         }
         $rows = $this->db->all($sql . ' ORDER BY id LIMIT ' . max(1, $limit), $params);
         $sent = $failed = 0;
+        $braked = [];
         foreach ($rows as $row) {
+            if ($row['mailing_id'] !== null && isset($braked[$row['mailing_id']])) {
+                continue; // that Rundmail was just slowed down – its rows have new times
+            }
             // Claim the row so a parallel run (request + cron) never sends it twice.
             if ($this->db->run("UPDATE mail_outbox SET status = 'sending', updated_at = ? WHERE id = ? AND status = 'pending'", [$nowIso, $row['id']])->rowCount() !== 1) {
                 continue;
@@ -86,9 +92,30 @@ final class Outbox
                 // Ids and kind only – never addresses or content in the log.
                 $this->log('error', sprintf('mail #%d (%s) attempt %d failed%s: %s', $row['id'], $row['kind'], $attempts, $final ? ' – giving up' : '', $e->getMessage()));
                 $failed++;
+                if ($row['kind'] === Mailings::KIND && $row['mailing_id'] !== null && !$final) {
+                    $braked[$row['mailing_id']] = true;
+                    $this->brake((int) $row['mailing_id'], $now);
+                }
             }
         }
         return [$sent, $failed];
+    }
+
+    /**
+     * The mail server refused a Rundmail – most likely its hourly limit. Wait BRAKE_PAUSE, then send the
+     * rest of that Rundmail evenly at 80 % of what got through in the last hour (at least 10 per hour),
+     * so booking mails still have room. Only refusals PHP mail() reports are seen.
+     */
+    private function brake(int $mailingId, int $now): void
+    {
+        $since = gmdate('Y-m-d\TH:i:s\Z', $now - 3600);
+        $got = (int) $this->db->value("SELECT COUNT(*) FROM mail_outbox WHERE mailing_id = ? AND status = 'sent' AND sent_at >= ?", [$mailingId, $since]);
+        $rate = max(10, intdiv($got * 4, 5));
+        $ids = array_column($this->db->all("SELECT id FROM mail_outbox WHERE mailing_id = ? AND status = 'pending' ORDER BY next_at, id", [$mailingId]), 'id');
+        foreach ($ids as $i => $id) {
+            $this->db->update('mail_outbox', (int) $id, ['next_at' => gmdate('Y-m-d\TH:i:s\Z', $now + self::BRAKE_PAUSE + intdiv($i * 3600, $rate))]);
+        }
+        $this->log('warning', sprintf('mailing ml_%d: server refused a mail after %d in the last hour – pause 1 h, then %d per hour (%d left)', $mailingId, $got, $rate, count($ids)));
     }
 
     /** Empty the content of mails sent more than KEEP_DAYS ago; keeps who/when/what kind. */

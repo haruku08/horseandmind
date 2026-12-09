@@ -94,7 +94,7 @@ test('test mail goes to the logged-in person; sending needs it, and the right nu
 });
 
 test('send: one outbox row per recipient, spread over time, first ones now, the cron sends the rest', function () {
-    [$app, $cookies, $csrf, $t] = mailing_ready(['bulk_per_hour' => 60]);
+    [$app, $cookies, $csrf, $t] = mailing_ready(['bulk_per_hour' => 60, 'bulk_start' => 60]);
     $id = mailing_create($app, $cookies, $csrf);
     admin_call($app, $cookies, 'POST', '/admin/mailings/' . $id . '/test', [], $csrf);
     $r = admin_call($app, $cookies, 'POST', '/admin/mailings/' . $id . '/send', ['confirm' => '3'], $csrf);
@@ -165,4 +165,62 @@ test('back to all contacts with audience null', function () {
     admin_call($app, $cookies, 'PATCH', '/admin/mailings/' . $id, ['audience' => null], $csrf);
     $m = admin_call($app, $cookies, 'GET', '/admin/data')->body['mailings'][0];
     same([null, 3], [$m['audience'], $m['reach']['recipients']]);
+});
+
+test('pace: starts at 30 per hour and adds 20 each hour up to the cap; config clamped', function () {
+    same([30, 20, 100], Mailings::pace([]));
+    same([10, 0, 10], Mailings::pace(['bulk_per_hour' => 1, 'bulk_start' => 5, 'bulk_step' => -3]));
+    same([50, 20, 50], Mailings::pace(['bulk_per_hour' => 50, 'bulk_start' => 80]));
+    $o = Mailings::schedule(420, 30, 20, 100);
+    $perHour = array_count_values(array_map(fn ($x) => intdiv($x, 3600), $o));
+    same([30, 50, 70, 90, 100, 80], array_values($perHour), '420 mails: 30, 50, 70, 90, then 100 per hour');
+    same(120, $o[1] - $o[0], '30 per hour = one every 2 minutes');
+    same($o, array_values(array_unique($o)));
+});
+
+test('send with the ramp: the first hour holds 30, the answer estimates the hours', function () {
+    [$app, $cookies, $csrf] = mailing_ready();
+    $db = $app->db();
+    for ($i = 1; $i <= 37; $i++) {
+        $db->insert('contacts', ['first_name' => 'P' . $i, 'last_name' => 'Test', 'email' => "p$i@example.ch", 'source' => 'zoho']);
+    }
+    $id = mailing_create($app, $cookies, $csrf);
+    admin_call($app, $cookies, 'POST', '/admin/mailings/' . $id . '/test', [], $csrf);
+    $start = time();
+    $r = admin_call($app, $cookies, 'POST', '/admin/mailings/' . $id . '/send', ['confirm' => 40], $csrf);
+    same([200, 1.2], [$r->status, $r->body['hours']], json_encode($r->body));
+    $next = array_map('strtotime', array_column($db->all("SELECT next_at FROM mail_outbox WHERE kind = 'mailing' ORDER BY id"), 'next_at'));
+    same(30, count(array_filter($next, fn ($t) => $t < $start + 3600)));
+    $d = admin_call($app, $cookies, 'GET', '/admin/data')->body['mailings'][0];
+    same([1, 0], [$d['pace']['lastHour'], $d['pace']['refused']]);
+    check($d['pace']['nextAt'] !== null);
+});
+
+test('brake: the server refuses a Rundmail → pause 1 h, then 80 % of what got through in the last hour', function () {
+    [$app, $cookies, $csrf, $t] = mailing_ready(['bulk_start' => 60, 'bulk_step' => 0]);
+    $db = $app->db();
+    for ($i = 1; $i <= 97; $i++) {
+        $db->insert('contacts', ['first_name' => 'P' . $i, 'last_name' => 'Test', 'email' => "p$i@example.ch", 'source' => 'zoho']);
+    }
+    $id = mailing_create($app, $cookies, $csrf);
+    admin_call($app, $cookies, 'POST', '/admin/mailings/' . $id . '/test', [], $csrf);
+    $start = time();
+    same(200, admin_call($app, $cookies, 'POST', '/admin/mailings/' . $id . '/send', ['confirm' => 100], $csrf)->status);
+    $out = $app->outbox();
+    $out->send(null, $start + 49 * 60, 500); // 50 sent (one per minute)
+    same(50, (int) $db->value("SELECT COUNT(*) FROM mail_outbox WHERE kind = 'mailing' AND status = 'sent'"));
+    $t->fail = true;                          // the server's limit is reached
+    $now = $start + 55 * 60;
+    same([0, 1], $out->send(null, $now, 500), 'one refusal stops this run for that Rundmail');
+    $rows = $db->all("SELECT next_at, attempts FROM mail_outbox WHERE kind = 'mailing' AND status = 'pending' ORDER BY next_at, id");
+    same(50, count($rows));
+    same($now + 3600, strtotime($rows[0]['next_at']), 'pause one hour');
+    same(90, strtotime($rows[1]['next_at']) - strtotime($rows[0]['next_at']), '80 % of 50 = 40 per hour');
+    $d = admin_call($app, $cookies, 'GET', '/admin/data')->body['mailings'][0];
+    same(1, $d['pace']['refused']);
+    $t->fail = false;
+    same([0, 0], $out->send(null, $now + 3599, 500), 'nothing during the pause');
+    $out->send(null, $now + 3600 + 3600 * 2, 500);
+    same(100, (int) $db->value("SELECT COUNT(*) FROM mail_outbox WHERE kind = 'mailing' AND status = 'sent'"), 'nobody lost');
+    same(0, (int) $db->value("SELECT COUNT(*) FROM mail_outbox WHERE kind = 'mailing' AND status = 'failed'"));
 });
