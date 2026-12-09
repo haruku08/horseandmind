@@ -577,7 +577,7 @@ final class ZohoImportEndpoint
         if (!in_array($mode, ['dry', 'run'], true)) {
             throw new HttpError(400, 'Unbekannter Modus.');
         }
-        if ($mode === 'run' && !$this->recentBackup()) {
+        if ($mode === 'run' && !self::recentBackup($this->app)) {
             throw new HttpError(409, 'Vor dem Import braucht es ein Backup der letzten 26 Stunden (läuft jede Nacht um 03:17). Bitte morgen nochmals versuchen.');
         }
         $imp = $this->importer();
@@ -589,9 +589,10 @@ final class ZohoImportEndpoint
         return $report;
     }
 
-    private function recentBackup(): bool
+    /** A nightly backup from the last 26 hours exists (required before an import writes). */
+    public static function recentBackup(App $app): bool
     {
-        $dir = (string) ($this->app->config['backup_dir'] ?? '');
+        $dir = (string) ($app->config['backup_dir'] ?? '');
         $latest = 0;
         foreach (glob($dir . '/*.enc') ?: [] as $f) {
             $latest = max($latest, (int) filemtime($f));

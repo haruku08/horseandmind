@@ -9,7 +9,7 @@ date_default_timezone_set('UTC');
 
 spl_autoload_register(function (string $class): void {
     $map = ['HttpError' => 'Http', 'Request' => 'Http', 'Response' => 'Http',
-        'ZohoImportEndpoint' => 'ZohoImport', 'MailTransport' => 'Mailer', 'PhpMailTransport' => 'Mailer', 'FileTransport' => 'Mailer', 'ArrayTransport' => 'Mailer'];
+        'ZohoImportEndpoint' => 'ZohoImport', 'BexioImportEndpoint' => 'BexioImport', 'MailTransport' => 'Mailer', 'PhpMailTransport' => 'Mailer', 'FileTransport' => 'Mailer', 'ArrayTransport' => 'Mailer'];
     $file = HM_APP . '/src/' . ($map[$class] ?? $class) . '.php';
     if (is_file($file)) {
         require_once $file;

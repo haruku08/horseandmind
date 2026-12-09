@@ -31,7 +31,9 @@ final class Request
     ) {}
 
     /** Routes that take a CSV file as the body (everything else: JSON, max 64 KB). */
-    public const UPLOAD_ROUTES = ['/admin/import/zoho/upload'];
+    public const UPLOAD_ROUTES = ['/admin/import/zoho/upload', '/admin/import/bexio/upload'];
+    /** Body types accepted there: CSV, and the bexio export as Excel. */
+    public const UPLOAD_TYPES = ['text/csv', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/octet-stream'];
     public const UPLOAD_MAX = 10 * 1024 * 1024;
 
     public static function fromGlobals(string $prefix = '/api'): self
@@ -51,7 +53,8 @@ final class Request
         }
         $body = [];
         $route = '/' . trim($path, '/');
-        if (in_array($route, self::UPLOAD_ROUTES, true) && str_starts_with(strtolower($headers['content-type'] ?? ''), 'text/csv')) {
+        $type = strtolower(trim(explode(';', $headers['content-type'] ?? '')[0]));
+        if (in_array($route, self::UPLOAD_ROUTES, true) && in_array($type, self::UPLOAD_TYPES, true)) {
             $file = file_get_contents('php://input', false, null, 0, self::UPLOAD_MAX + 1) ?: '';
             if (strlen($file) > self::UPLOAD_MAX) {
                 throw new HttpError(413, 'Die Datei ist zu gross (max. 10 MB).');

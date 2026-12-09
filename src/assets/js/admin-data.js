@@ -167,6 +167,18 @@
     importDeleteFiles: function () { return api('DELETE', '/admin/import/zoho/files', {}); },
     importMapping: function (type, mapping) { return api('PUT', '/admin/import/zoho/mapping', { type: type, mapping: mapping }); },
     importRun: function (mode) { return mode === 'run' ? write('POST', '/admin/import/zoho', { mode: 'run' }) : api('POST', '/admin/import/zoho', { mode: 'dry' }); },
+    bexioStatus: function () { return api('GET', '/admin/import/bexio'); },
+    /** Upload the bexio address export as it is (CSV or Excel). */
+    bexioUpload: function (file) {
+      var xlsx = /\.xlsx$/i.test(file.name || '');
+      return fetch(BASE + '/admin/import/bexio/upload', {
+        method: 'POST', credentials: 'same-origin', cache: 'no-store', body: file,
+        headers: { 'Content-Type': xlsx ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'text/csv', 'Accept': 'application/json', 'X-CSRF-Token': (me && me.csrf) || '' }
+      }).catch(function () { throw fail('Keine Verbindung zum Server – die Datei wurde nicht hochgeladen.'); })
+        .then(function (res) { return res.json().catch(function () { return {}; }).then(function (d) { if (res.ok) return d; throw fail(d.error || 'Hochladen fehlgeschlagen (' + res.status + ').'); }); });
+    },
+    bexioDeleteFile: function () { return api('DELETE', '/admin/import/bexio/file', {}); },
+    bexioRun: function (mode) { return mode === 'run' ? write('POST', '/admin/import/bexio', { mode: 'run' }) : api('POST', '/admin/import/bexio', { mode: 'dry' }); },
     createMember: function (f) { return write('POST', '/admin/team', f); },
     updateMember: function (id, f) { return write('PATCH', '/admin/team/' + encodeURIComponent(id), f); },
     deleteMember: function (id) { return write('DELETE', '/admin/team/' + encodeURIComponent(id), {}); },

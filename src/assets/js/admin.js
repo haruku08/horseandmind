@@ -1110,7 +1110,7 @@
 
   function viewMore() {
     var links = [['#termine', 'clock', 'Kalender', 'Termine und Verfügbarkeit'], ['#camps', 'tent', 'Camps', 'Daten, Plätze, Teilnehmerlisten'], ['#stall', 'horse', 'Stall', 'Unsere Pferde und Pensionäre'], ['#team', 'user', 'Team', 'Helferinnen, Rollen, Einsätze'], ['#rundmails', 'mail', 'Rundmails', 'Info-E-Mail an alle Kontakte']];
-    if (LIVE) links.push(['#konto', 'user', 'Konto & Zugänge', 'Passwort, Zwei-Faktor, Personen einladen'], ['#import', 'download', 'Zoho-Import', 'Kontakte und Abschlüsse aus Zoho – werden Buchungen']);
+    if (LIVE) links.push(['#konto', 'user', 'Konto & Zugänge', 'Passwort, Zwei-Faktor, Personen einladen'], ['#import', 'download', 'Zoho-Import', 'Kontakte und Abschlüsse aus Zoho – werden Buchungen'], ['#bexio', 'download', 'bexio-Import', 'Adressen aus bexio abgleichen, fehlende Kontakte ergänzen']);
     links.push(['/', 'home', 'Website', 'horseandmind.ch']);
     return header('Mehr') + '<div class="list">' + links.map(function (l) {
       return '<a class="row" href="' + l[0] + '"><span class="row-icon">' + icon(l[1]) + '</span><span class="row-main"><strong>' + l[2] + '</strong><span>' + l[3] + '</span></span>' + icon('next') + '</a>';
@@ -1322,8 +1322,69 @@
     return html + '</section>';
   }
 
+  /* ---------- bexio address import (live only) ---------- */
+  var bexioState = { status: null, report: null, loading: false, error: '' };
+  function loadBexioStatus() {
+    bexioState.loading = true;
+    M.bexioStatus().then(function (st) { bexioState.status = st; bexioState.error = ''; }, function (e) { bexioState.error = e.userMessage || 'Status nicht lesbar.'; })
+      .then(function () { bexioState.loading = false; if (/^#bexio/.test(location.hash)) render(true); });
+  }
+  function bexioList(title, items, line, open) {
+    if (!items.length) return '';
+    return '<section class="card"><details class="fold"' + (open ? ' open' : '') + '><summary><h2>' + esc(title) + ' (' + items.length + ')</h2></summary><ul class="people">' +
+      items.map(function (x) { return '<li><span><strong>' + esc(x.name) + '</strong><span class="a-muted">' + esc(line(x)) + '</span></span></li>'; }).join('') + '</ul></details></section>';
+  }
+  function bexioReportHtml(r) {
+    var c = r.counts, comp = Object.keys(r.companies).map(function (k) { return k + ' ' + r.companies[k]; }).join(' · ');
+    var dl = [
+      ['Zeilen gelesen', String(r.rows)],
+      [r.dryRun ? 'Neu ins CRM' : 'Neu im CRM', String(c.new)],
+      ['Schon im CRM', c.inCrm + (c.filled ? ' (bei ' + c.filled + ' leere Felder wie Telefon oder Adresse ergänzt)' : '') + (c.alreadyLinked ? ' · ' + c.alreadyLinked + ' schon verknüpft' : '')],
+      ['Doppelt in bexio', String(c.duplicateInFile)],
+      ['Bitte prüfen', String(c.check)],
+      ['Ohne E-Mail (nicht übernommen)', String(c.noEmail)],
+      ['Firmen (nicht übernommen)', c.companies + (comp ? ' – ' + comp : '')],
+      ['Notizen aus «Bemerkungen»', String(c.notes)]
+    ];
+    var html = '<section class="card"><h2>' + (r.dryRun ? 'Probelauf – nichts gespeichert' : 'Import abgeschlossen') + '</h2><dl class="dl">' +
+      dl.map(function (x) { return '<dt>' + esc(x[0]) + '</dt><dd>' + esc(x[1]) + '</dd>'; }).join('') + '</dl>' +
+      (r.dryRun && c.new ? '<p class="a-muted">Neue Kontakte bekommen künftige Rundmails an «Alle Kontakte».</p>' : '') + '</section>';
+    html += bexioList('Bitte prüfen', r.check, function (x) { return (x.email || 'ohne E-Mail') + ' · ' + x.what; }, true);
+    html += bexioList(r.dryRun ? 'Werden neu angelegt' : 'Neu angelegt', r['new'], function (x) { return [x.email, x.city].filter(Boolean).join(' · '); }, false);
+    html += bexioList('Ohne E-Mail – nicht übernommen', r.noEmail, function (x) { return [x.city, x.phone].filter(Boolean).join(' · ') || 'keine Angaben'; }, false);
+    html += bexioList('Schon im CRM', r.inCrm, function (x) { return (x.email || 'ohne E-Mail') + ' · gefunden über ' + x.how; }, false);
+    return html;
+  }
+  function viewBexio() {
+    var html = header('bexio-Import', { sub: 'Adressen aus bexio mit dem CRM abgleichen und fehlende Personen als Kontakte ergänzen.' });
+    html += '<p><a class="more" href="#import">Zum Zoho-Import ›</a></p>';
+    if (!LIVE) return html + empty('Nur im echten CRM', 'Der Import läuft auf horseandmind.ch – in der Demo gibt es nichts zu importieren.');
+    if (!bexioState.status && !bexioState.loading && !bexioState.error) loadBexioStatus();
+    html += '<section class="card"><h2>So geht’s</h2><ol class="steps-list">' +
+      '<li>In bexio unter <strong>Kontakte → Exportieren</strong> die Adressen als Excel oder CSV exportieren.</li>' +
+      '<li>Datei hier hochladen. Sie liegt in einem geschützten Ordner ausserhalb der Website.</li>' +
+      '<li><strong>Probelauf</strong>: zeigt, wer schon im CRM ist (gleiche E-Mail), wer neu dazukommt und wen du prüfen solltest. Dabei wird nichts gespeichert.</li>' +
+      '<li><strong>Import starten</strong>. Firmen und Personen ohne E-Mail werden nicht übernommen. Danach wird die Datei gelöscht; ein zweiter Import legt nichts doppelt an.</li></ol></section>';
+    var st = bexioState.status;
+    if (bexioState.error) html += '<p class="form-error">' + esc(bexioState.error) + '</p>';
+    if (!st) return html + '<div class="skeleton" role="status"><span class="sr">Wird geladen …</span><span class="sk sk--list"></span></div>';
+    var f = st.file;
+    html += '<section class="card"><h2>1. Datei</h2><div class="upload-line"><span class="a-muted">' + (f ? esc(f.name) + ' · ' + f.rows + ' Zeilen · ' + esc(fmtAgo(f.uploadedAt)) : 'bexio-Export der Adressen (Excel oder CSV)') + '</span>' +
+      '<label class="btn btn--ghost btn--sm">' + icon('download') + '<span>' + (f ? 'Andere Datei' : 'Datei wählen') + '</span>' +
+      '<input type="file" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="sr" data-bexio-upload aria-label="bexio-Export wählen (Excel oder CSV)"></label></div></section>';
+    html += '<section class="card"><h2>2. Probelauf und Import</h2>' +
+      (st.imported ? '<p class="a-muted">Bisher mit bexio verknüpft: ' + st.imported + ' Kontakte.</p>' : '') +
+      (f ? '' : '<p class="a-muted">Zuerst die Datei hochladen.</p>') +
+      '<div class="form-end"><button type="button" class="btn" data-action="bexio-dry"' + (f ? '' : ' disabled') + '>Probelauf</button>' +
+      (bexioState.report && bexioState.report.dryRun && f ? '<button type="button" class="btn btn--danger" data-action="bexio-run">Import starten</button>' : '') +
+      (f ? '<button type="button" class="btn-text btn-text--danger" data-action="bexio-file-delete">Datei entfernen</button>' : '') + '</div></section>';
+    if (bexioState.report) html += bexioReportHtml(bexioState.report);
+    return html;
+  }
+
   function viewImport() {
     var html = header('Zoho-Import', { sub: 'Kontakte und Abschlüsse aus Zoho einmalig ins CRM übernehmen. Jeder Abschluss wird eine Buchung.' });
+    html += '<p><a class="more" href="#bexio">Adressen aus bexio abgleichen ›</a></p>';
     if (!LIVE) return html + empty('Nur im echten CRM', 'Der Import läuft auf horseandmind.ch – in der Demo gibt es nichts zu importieren.');
     if (!importState.status && !importState.loading && !importState.error) loadImportStatus();
     html += '<section class="card"><h2>So geht’s</h2><ol class="steps-list">' +
@@ -1691,9 +1752,9 @@
 
   /* ---------- router ---------- */
   var TAB_OF = { heute: 'heute', anfragen: 'anfragen', anfrage: 'anfragen', neu: 'anfragen', aufgaben: 'aufgaben', aufgabe: 'aufgaben', 'aufgabe-neu': 'aufgaben',
-    termine: 'termine', verfuegbarkeit: 'termine', camps: 'camps', camp: 'camps', kontakte: 'kontakte', kontakt: 'kontakte', 'kontakt-loeschen': 'kontakte', konto: 'konto', mehr: 'mehr', team: 'team', person: 'team', 'person-neu': 'team', stall: 'stall', pferd: 'stall', 'pferd-neu': 'stall', import: 'import', rundmails: 'rundmails', rundmail: 'rundmails' };
+    termine: 'termine', verfuegbarkeit: 'termine', camps: 'camps', camp: 'camps', kontakte: 'kontakte', kontakt: 'kontakte', 'kontakt-loeschen': 'kontakte', konto: 'konto', mehr: 'mehr', team: 'team', person: 'team', 'person-neu': 'team', stall: 'stall', pferd: 'stall', 'pferd-neu': 'stall', import: 'import', bexio: 'import', rundmails: 'rundmails', rundmail: 'rundmails' };
   // On phones these live behind «Mehr»
-  var UNDER_MORE = { termine: 1, camps: 1, konto: 1, mehr: 1, team: 1, stall: 1, import: 1, rundmails: 1 };
+  var UNDER_MORE = { termine: 1, camps: 1, konto: 1, mehr: 1, team: 1, stall: 1, import: 1, bexio: 1, rundmails: 1 };
   var current = '';
   function render(keepFocus) {
     var hash = location.hash.replace(/^#/, '') || 'heute';
@@ -1709,7 +1770,7 @@
       camps: viewCamps, camp: viewCamp, kontakte: viewContacts, kontakt: viewContact,
       'kontakt-loeschen': viewContactDelete, neu: viewNewBooking, konto: viewAccount,
       heute: viewToday, aufgaben: viewTasks, aufgabe: viewTaskForm, 'aufgabe-neu': viewTaskForm, mehr: viewMore,
-      team: viewTeam, person: viewMember, 'person-neu': viewMemberNew, stall: viewStable, pferd: viewHorse, 'pferd-neu': viewHorseNew, import: viewImport, rundmails: viewMailings, rundmail: viewMailing
+      team: viewTeam, person: viewMember, 'person-neu': viewMemberNew, stall: viewStable, pferd: viewHorse, 'pferd-neu': viewHorseNew, import: viewImport, bexio: viewBexio, rundmails: viewMailings, rundmail: viewMailing
     };
     app.innerHTML = (views[route] || viewToday)(id);
     if (route === 'rundmail' && mailing(id)) fillPreview(mailing(id));
@@ -1799,7 +1860,7 @@
     if ((!bulkDlg || !bulkDlg.open) && selectedIds().length && app.querySelector('[data-bulk]')) bulkAction('clear');
   });
   // Re-render after data changes, but never under someone's fingers in a form.
-  M.onChange(function () { if (ready && !app.querySelector('.ie.is-editing') && !/^#(verfuegbarkeit|kontakt-loeschen|neu|konto|aufgabe|person|pferd|import|rundmail\/)/.test(location.hash)) render(true); });
+  M.onChange(function () { if (ready && !app.querySelector('.ie.is-editing') && !/^#(verfuegbarkeit|kontakt-loeschen|neu|konto|aufgabe|person|pferd|import|bexio|rundmail\/)/.test(location.hash)) render(true); });
 
   /* ---------- saving ---------- */
   var toast = document.createElement('div');
@@ -1941,6 +2002,17 @@
         say(r && r.demo ? 'Demo: im Demo-Modus wird keine E-Mail gesendet' : 'Testmail an ' + r.to + ' gesendet'); render(true);
       }, function () {}).finally(function () { t.disabled = false; });
     }
+    if (a === 'bexio-dry') {
+      t.disabled = true; t.textContent = 'Probelauf läuft …';
+      save(M.bexioRun('dry'), null).then(function (r) { bexioState.report = r; render(true); }, function () { render(true); });
+    }
+    if (a === 'bexio-run' && confirm('Jetzt importieren? ' + bexioState.report.counts['new'] + ' neue Kontakte werden gespeichert, die Datei danach gelöscht.')) {
+      t.disabled = true; t.textContent = 'Import läuft …';
+      save(M.bexioRun('run'), null, 'Import abgeschlossen').then(function (r) { bexioState.report = r; bexioState.status = null; loadBexioStatus(); render(true); }, function () { render(true); });
+    }
+    if (a === 'bexio-file-delete' && confirm('Die hochgeladene Datei löschen (ohne Import)?')) {
+      save(M.bexioDeleteFile(), null, 'Datei entfernt').then(function (st) { bexioState.status = st; bexioState.report = null; render(true); }, function () {});
+    }
     if (a === 'import-refresh') { importState.status = null; importState.report = null; loadImportStatus(); render(true); }
     if (a === 'import-dry') {
       t.disabled = true; t.textContent = 'Probelauf läuft …';
@@ -2062,6 +2134,11 @@
       var fileInfo = importState.status[mt], cc = fileInfo && fileInfo.columns.filter(function (c) { return c.name === e.target.value; })[0];
       var exCell = e.target.closest('.map-row').querySelector('[data-ex]');
       if (exCell) exCell.textContent = cc ? (cc.examples.join(' · ') || '(leer)') : '';
+      return;
+    }
+    if (e.target.hasAttribute && e.target.hasAttribute('data-bexio-upload') && e.target.files && e.target.files[0]) {
+      var blab = e.target.closest('label'), bspan = blab && blab.querySelector('span'); if (bspan) bspan.textContent = 'Lädt …';
+      save(M.bexioUpload(e.target.files[0]), null, 'Datei hochgeladen').then(function (st) { bexioState.status = st; bexioState.report = null; render(true); }, function () { render(true); });
       return;
     }
     var up = e.target.getAttribute && e.target.getAttribute('data-upload');

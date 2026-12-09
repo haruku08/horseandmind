@@ -1,0 +1,10 @@
+Kontakt Nr.;Kontaktart Beschreibung;Vorname;Nachname;Firma;Firmennamen-Zusatz;Kontakt Nr. der verknüpften Firma;Name des Empfängers;Namens-Zusatz;Hauptadresse;Ist Rechnungsadresse;Adresse;Strasse;Haus-Nr.;Adresszusatz;PLZ;Ort;Land;E-Mail;E-Mail 2;Telefon;Telefon 2;Mobile;Sprache;Korrespondenzweg;Ansprechpartner;Kategorie;Branche;Bemerkungen
+101;Privat;Neue;Kundin;;;;;;1;0;Florastr. 8;;;;8355;Aadorf;Schweiz;neue.kundin@example.ch;;;;765586261;Deutsch;Mail;Pattynama Manuela;Kunden;;
+102;Privat;Neue;Kundin;;;;;;1;0;Florastrasse 8;;;;8355;Aadorf;Schweiz;Neue.Kundin@example.ch;;;;;Deutsch;Mail;Pattynama Manuela;Kunden;;zcrm_99
+103;Privat;Anna;Elternteil;;;;;;1;0;unbekannt;;;;;;Schweiz;CAMP@example.ch;;;;+41 79 000 00 00;Deutsch;Mail;Pattynama Manuela;Kunden;;
+104;Privat;Ohne;Mail;;;;;;1;0;;Gernstrasse;9;;8400;Winterthur;Schweiz;;;;;079 111 22 33;Deutsch;Post;Pattynama Manuela;Kunden;;
+105;Firma;;;Coop;;;;;1;0;Hauptstrasse 1;;;;4002;Basel;Schweiz;info@coop.example;;;;;Deutsch;Mail;Pattynama Manuela;Lieferanten;;
+106;Firma;;;Zalando SE;;;;;1;0;;;;;;;Deutschland;;;;;;Deutsch;Mail;Pattynama Manuela;;;
+107;Privat;Zoe;Zoho;;;;;;1;0;Weg 2;;;;8404;Winterthur;Schweiz;zoe.neu@example.ch;;;;;Deutsch;Mail;Pattynama Manuela;Kunden;;zcrm_12345678
+108;Privat;Mia;Muster;;;;;;1;0;;;;;8400;Winterthur;Schweiz;mia.andere@example.ch;;;;;Deutsch;Mail;Pattynama Manuela;;;
+109;Privat;Lena;Partner;;;;;;1;0;;;;;8400;Winterthur;Schweiz;lena@example.ch;;;;;Deutsch;Mail;Pattynama Manuela;Partner;;Kennt den Stall
