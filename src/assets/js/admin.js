@@ -100,7 +100,7 @@
     var money = b.amount > 0 && b.kind !== 'pension' ? ' · ' + chf(b.amount) + (b.paidAt ? ' bezahlt' : '') : '';
     return '<a class="row' + (b.status === 'neu' ? ' row--new' : '') + '" href="#anfrage/' + esc(b.id) + '">' +
       '<span class="row-main"><strong>' + esc(opts && opts.title ? opts.title : fullName(c)) + '</strong><span>' + esc(summary(b) + money) + '</span></span>' +
-      '<span class="row-side"><span class="a-muted">' + fmtAgo(b.createdAt) + '</span>' + pill(b.status) + '</span></a>';
+      '<span class="row-side"><span class="a-muted">' + fmtAgo(b.createdAt) + '</span>' + (opts && opts.side ? '<span class="tag">' + esc(opts.side) + '</span>' : pill(b.status)) + '</span></a>';
   }
 
   function downloadCSV(name, rows) {
@@ -1044,42 +1044,91 @@
       (open.length ? taskList(open) : '<p class="a-muted">Keine offenen Aufgaben.</p>') + (extra || '') + '</section>';
   }
 
+  function addDay(iso, n) { var d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+  function groupHead(title, n, extra) {
+    return '<h2 class="group">' + esc(title) + (n ? ' <span class="group-count">' + n + '</span>' : '') + (extra || '') + '</h2>';
+  }
+  /** Heute: left = what to act on (Fällig, Neue Buchungen), right = what to glance at (Agenda, camp, payments, Rundmail).
+      Phones: one column in the order Fällig → Kalender → Neue Buchungen → rest (CSS `order`). */
   function viewToday() {
     var today = M.today(), d = new Date(today + 'T12:00:00Z');
-    var due = openTasks().filter(function (t) { return t.due <= today; }).sort(byDue);
-    var week = openTasks().filter(function (t) { var x = dayDiff(t.due, today); return x > 0 && x <= 7; }).length;
+    var open = openTasks().sort(byDue);
+    var due = open.filter(function (t) { return t.due <= today; });
     var fresh = M.data().bookings.filter(function (b) { return b.status === 'neu'; })
       .sort(function (a, b) { return b.createdAt.localeCompare(a.createdAt); });
-    var appts = M.data().bookings.filter(function (b) { return b.kind === 'appointment' && b.status !== 'abgesagt' && b.start && b.start.slice(0, 10) === today; })
+    var appts = M.data().bookings.filter(function (b) { return b.kind === 'appointment' && b.status !== 'abgesagt' && b.start; })
       .sort(function (a, b) { return a.start.localeCompare(b.start); });
-    var camps = M.upcomingCamps().filter(function (c) { return c.start <= today && (c.end || c.start) >= today; });
+    var upcoming = M.upcomingCamps();
     var html = header('Heute', { sub: WD_LONG[d.getUTCDay()] + ', ' + d.getUTCDate() + '. ' + MON[d.getUTCMonth()] + ' ' + d.getUTCFullYear(),
       action: '<a class="btn btn--sm" href="#aufgabe-neu">' + icon('plus') + 'Aufgabe</a>' });
-    html += '<section class="today-block"><h2 class="group">Fällig</h2>' +
-      (due.length ? taskList(due) : '<p class="a-empty-line">Nichts fällig.' + (week ? ' <a href="#aufgaben">' + week + (week === 1 ? ' Aufgabe' : ' Aufgaben') + ' diese Woche</a>' : '') + '</p>') + '</section>';
-    if (appts.length || camps.length) {
-      html += '<section class="today-block"><h2 class="group">Heute im Kalender</h2><div class="list">' +
-        camps.map(function (c) {
-          return '<a class="row" href="#camp/' + esc(c.id) + '"><span class="row-time">Camp</span><span class="row-main"><strong>' + esc(c.title) + '</strong><span>' + esc(c.label + (c.time ? ' · ' + c.time : '')) + '</span></span><span class="row-side">' + M.seatsTaken(c.id) + ' Kinder</span></a>';
-        }).join('') +
-        appts.map(function (b) {
-          var t = b.start.slice(11);
-          return '<a class="row" href="#anfrage/' + esc(b.id) + '"><span class="row-time">' + esc(t) + '<span>' + esc(addMin(t, M.minutesOf(b.service))) + '</span></span>' +
-            '<span class="row-main"><strong>' + esc(fullName(M.contact(b.contactId))) + '</strong><span>' + esc(M.serviceLabel(b.service)) + '</span></span><span class="row-side">' + pill(b.status) + '</span></a>';
-        }).join('') + '</div></section>';
+
+    // Fällig
+    var next = open.filter(function (t) { return t.due > today; })[0];
+    var dueHtml = '<section class="today-block today-due">' + groupHead('Fällig', due.length) +
+      (due.length ? taskList(due) : '<div class="a-done" role="status"><strong>' + icon('check') + 'Alles erledigt.</strong>' +
+        (next ? '<a href="#aufgabe/' + esc(next.id) + '">Als Nächstes: ' + esc(next.title) + ' · ' + esc(fmtDay(next.due)) + '</a>' : '<span>Keine offenen Aufgaben.</span>') + '</div>') +
+      '</section>';
+
+    // Heute im Kalender (always shown) + this week
+    function campsOn(day) { return upcoming.filter(function (c) { return c.start <= day && (c.end || c.start) >= day; }); }
+    function apptsOn(day) { return appts.filter(function (b) { return b.start.slice(0, 10) === day; }); }
+    var todayCamps = campsOn(today), todayAppts = apptsOn(today);
+    var rows = todayCamps.map(function (c) {
+      return '<a class="row" href="#camp/' + esc(c.id) + '"><span class="row-time">Camp</span><span class="row-main"><strong>' + esc(c.title) + '</strong><span>' + esc(c.label + (c.time ? ' · ' + c.time : '')) + '</span></span><span class="row-side">' + M.seatsTaken(c.id) + ' Kinder</span></a>';
+    }).concat(todayAppts.map(function (b) {
+      var t = b.start.slice(11);
+      return '<a class="row" href="#anfrage/' + esc(b.id) + '"><span class="row-time">' + esc(t) + '<span>' + esc(addMin(t, M.minutesOf(b.service))) + '</span></span>' +
+        '<span class="row-main"><strong>' + esc(fullName(M.contact(b.contactId))) + '</strong><span>' + esc(M.serviceLabel(b.service)) + '</span></span><span class="row-side">' + pill(b.status) + '</span></a>';
+    }));
+    var nextAppt = appts.filter(function (b) { return b.start.slice(0, 10) > today; })[0];
+    var nextLine = nextAppt ? '<a class="row" href="#anfrage/' + esc(nextAppt.id) + '"><span class="row-main"><span>Nächster Termin</span><strong>' +
+      esc(fmtDay(nextAppt.start.slice(0, 10)) + ', ' + nextAppt.start.slice(11)) + '</strong><span>' + esc(M.serviceLabel(nextAppt.service) + ' · ' + fullName(M.contact(nextAppt.contactId))) + '</span></span></a>' : '';
+    var week = [];
+    for (var i = 0; i < 7; i++) {
+      var day = addDay(today, i), wd = new Date(day + 'T12:00:00Z'), n = apptsOn(day).length, cn = campsOn(day).length;
+      var label = WD[wd.getUTCDay()] + ', ' + wd.getUTCDate() + '. ' + MON[wd.getUTCMonth()] + ': ' +
+        (n ? n + (n === 1 ? ' Termin' : ' Termine') : 'keine Termine') + (cn ? ', Camp' : '');
+      week.push('<li' + (i === 0 ? ' class="is-today"' : '') + '><a href="#termine" aria-label="' + esc(label) + '"><span>' + WD[wd.getUTCDay()] + '</span>' +
+        '<strong>' + (n || '–') + '</strong>' + (cn ? '<i aria-hidden="true">Camp</i>' : '') + '</a></li>');
+    }
+    var calHtml = '<section class="today-block today-cal">' + groupHead('Heute im Kalender', rows.length) +
+      '<div class="list">' + (rows.length ? rows.join('') : '<p class="row row--empty">Heute keine Termine.</p>') + nextLine + '</div>' +
+      '<h2 class="group group--sub">Diese Woche</h2><ol class="week-strip">' + week.join('') + '</ol></section>';
+
+    // Neue Buchungen: every row is new → the dot marks it, the side shows the kind instead of a second «Neu»
+    var newHtml = '<section class="today-block today-new">' + groupHead('Neue Buchungen', fresh.length) +
+      (fresh.length ? '<div class="list">' + fresh.slice(0, 5).map(function (b) { return row(b, { side: KIND_LABEL[b.kind] }); }).join('') + '</div>' +
+        (fresh.length > 5 ? '<p><a href="#anfragen" data-filter-link="neu">Alle ' + fresh.length + ' neuen ansehen</a></p>' : '')
+        : '<p class="a-empty-line">Keine neuen Buchungen.</p>') + '</section>';
+
+    // Side: next camp, open payments, Rundmail being sent
+    var side = '';
+    var camp = upcoming.filter(function (c) { return c.start > today; })[0];
+    if (camp) {
+      var taken = M.seatsTaken(camp.id), total = M.seatsTotal(camp.id), pct = total ? Math.min(100, Math.round(taken / total * 100)) : 0;
+      side += '<section class="today-block">' + groupHead('Nächstes Camp') + '<div class="list"><a class="row row--camp" href="#camp/' + esc(camp.id) + '"><span class="row-main"><strong>' + esc(camp.label) + '</strong><span>' + esc(camp.title) + '</span>' +
+        (total != null ? '<span class="bar" role="img" aria-label="' + taken + ' von ' + total + ' Plätzen belegt"><span style="width:' + pct + '%"></span></span>' : '') + '</span>' +
+        '<span class="row-side"><strong class="seats">' + taken + (total != null ? '/' + total : '') + '</strong><span class="a-muted">Plätze</span></span></a></div></section>';
     }
     var unpaid = M.data().bookings.filter(isOpenPayment).sort(function (a, b) { return a.createdAt.localeCompare(b.createdAt); });
     if (unpaid.length) {
-      var total = unpaid.reduce(function (n, b) { return n + b.amount; }, 0);
-      html += '<section class="today-block"><h2 class="group">Offene Zahlungen <span class="a-muted">' + esc(chf(total)) + '</span></h2><div class="list">' +
-        unpaid.slice(0, 6).map(function (b) { return row(b); }).join('') + '</div>' +
-        (unpaid.length > 6 ? '<p><a href="#anfragen" data-filter-link="gebucht">Alle ' + unpaid.length + ' ansehen</a></p>' : '') + '</section>';
+      var sum = unpaid.reduce(function (n, b) { return n + b.amount; }, 0);
+      side += '<section class="today-block">' + groupHead('Offene Zahlungen', unpaid.length, ' <span class="a-muted">' + esc(chf(sum)) + '</span>') + '<div class="list">' +
+        unpaid.slice(0, 4).map(function (b) { return row(b); }).join('') + '</div>' +
+        (unpaid.length > 4 ? '<p><a href="#anfragen" data-filter-link="gebucht">Alle ' + unpaid.length + ' ansehen</a></p>' : '') + '</section>';
     }
-    html += '<section class="today-block"><h2 class="group">Neue Buchungen</h2>' +
-      (fresh.length ? '<div class="list">' + fresh.slice(0, 5).map(function (b) { return row(b); }).join('') + '</div>' +
-        (fresh.length > 5 ? '<p><a href="#anfragen" data-filter-link="neu">Alle ' + fresh.length + ' neuen ansehen</a></p>' : '')
-        : '<p class="a-empty-line">Keine neuen Buchungen.</p>') + '</section>';
-    return html;
+    var sending = (M.mailings ? M.mailings() : []).filter(function (m) { return m.status === 'queued' && m.progress && m.progress.pending > 0; });
+    if (sending.length) {
+      side += '<section class="today-block">' + groupHead('Rundmail wird gesendet') + '<div class="list">' + sending.map(function (m) {
+        var sent = m.progress.sent || 0, pct = m.recipients ? Math.round(sent / m.recipients * 100) : 0;
+        return '<a class="row row--camp" href="#rundmail/' + esc(m.id) + '"><span class="row-main"><strong>' + esc(m.subject) + '</strong>' +
+          '<span class="bar" role="img" aria-label="' + sent + ' von ' + m.recipients + ' gesendet"><span style="width:' + pct + '%"></span></span></span>' +
+          '<span class="row-side"><strong class="seats">' + sent + '/' + m.recipients + '</strong><span class="a-muted">gesendet</span></span></a>';
+      }).join('') + '</div></section>';
+    }
+
+    return html + '<div class="today"><div class="today-col today-col--act">' + dueHtml + newHtml + '</div>' +
+      '<div class="today-col today-col--look">' + calHtml + side + '</div></div>';
   }
 
   var taskFilter = 'offen', taskPerson = '';

@@ -329,7 +329,7 @@ textarea { resize: vertical; width: 100%; }
 .due { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap; }
 .due .i { width: 14px; height: 14px; }
 .due--over { color: var(--warn); }
-.due--today { color: var(--accent); }
+.due--today { color: var(--ink); }  /* today is normal work; only overdue is red (+ icon) */
 @media (max-width: 479px) {
   .task { flex-wrap: wrap; row-gap: 0; }
   .task-main { flex-basis: calc(100% - 56px); }
@@ -350,6 +350,34 @@ textarea { resize: vertical; width: 100%; }
 .today-block .group { margin-top: 0; }
 .row-icon { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 9px; background: var(--accent-soft); color: var(--accent); flex: none; }
 .group .a-muted { font-weight: 600; }
+
+/* Heute (9 Dec 2026): phones = one column Fällig → Kalender → Neue Buchungen → rest; from 1180px act | glance */
+.today { display: flex; flex-direction: column; gap: var(--s5); }
+.today-col { display: contents; }
+.today-col > * { order: 4; }
+.today-due { order: 1; } .today-cal { order: 2; } .today-new { order: 3; }
+@media (min-width: 1180px) {
+  .today { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(320px, 1fr); align-items: start; }
+  .today-col { display: flex; flex-direction: column; gap: var(--s5); }
+}
+.group-count { display: inline-block; min-width: 20px; margin-left: 4px; padding: 0 6px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 11px; line-height: 18px; text-align: center; letter-spacing: 0; vertical-align: 1px; }
+.today-block .group--sub { margin-top: var(--s2); }
+.tag { font-size: 12px; font-weight: 600; color: var(--ink); background: var(--beige); border-radius: 999px; padding: 1px 8px; }
+.row--empty { color: var(--muted); cursor: default; }
+.row--empty:hover { background: none; }
+.a-done { display: flex; flex-direction: column; gap: 2px; padding: var(--s4); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); }
+.a-done strong { display: inline-flex; align-items: center; gap: var(--s2); font-weight: 600; }
+.a-done strong .i { width: 18px; height: 18px; color: var(--ok); stroke-width: 3; }
+.a-done span, .a-done a { font-size: 13px; color: var(--muted); padding-left: 26px; }
+.a-done a { color: var(--accent); min-height: 24px; }
+.week-strip { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--s1); }
+.week-strip a { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 56px; padding: var(--s2) 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); color: var(--ink); text-decoration: none; font-variant-numeric: tabular-nums; }
+.week-strip a:hover { border-color: var(--accent); }
+.week-strip a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.week-strip span { font-size: 11px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.week-strip strong { font-size: 16px; }
+.week-strip i { font-style: normal; font-size: 10px; font-weight: 700; color: var(--accent); }
+.week-strip .is-today a { border-color: var(--accent); background: var(--accent-soft); }
 
 /* Betrag + Zeitlinie (crm-structure step 2) */
 .pay { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; }
