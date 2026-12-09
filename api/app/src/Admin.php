@@ -35,7 +35,7 @@ final class Admin
         return [
             'contacts' => array_map(fn ($c) => [
                 'id' => 'c_' . $c['id'], 'salutation' => $c['salutation'], 'firstName' => $c['first_name'], 'lastName' => $c['last_name'], 'email' => $c['email'],
-                'phone' => $c['phone'], 'street' => $c['street'], 'zip' => $c['zip'], 'city' => $c['city'],
+                'email2' => (string) ($c['email2'] ?? ''), 'phone' => $c['phone'], 'street' => $c['street'], 'zip' => $c['zip'], 'city' => $c['city'],
                 'source' => $c['source'], 'createdAt' => $this->local($c['created_at']), 'noMail' => isset($optedOut[(int) $c['id']]),
             ], $db->all('SELECT * FROM contacts WHERE deleted_at IS NULL ORDER BY id')),
             'children' => array_map(fn ($k) => [

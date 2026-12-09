@@ -35,7 +35,7 @@ test('GET /admin/data has the shape the CRM reads', function () {
     $d = admin_call($app, $cookies, 'GET', '/admin/data')->body;
     same(['contacts', 'children', 'bookings', 'notes', 'offers', 'campSeats', 'availability', 'mails', 'tasks', 'team', 'assignments', 'horses', 'stable', 'invitations', 'users', 'mailings', 'mailingAudience'], array_keys($d));
     $c = $d['contacts'][0];
-    same(['id', 'salutation', 'firstName', 'lastName', 'email', 'phone', 'street', 'zip', 'city', 'source', 'createdAt', 'noMail'], array_keys($c));
+    same(['id', 'salutation', 'firstName', 'lastName', 'email', 'email2', 'phone', 'street', 'zip', 'city', 'source', 'createdAt', 'noMail'], array_keys($c));
     check((bool) preg_match('/^c_\d+$/', $c['id']) && (bool) preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/', $c['createdAt']));
     $b = $d['bookings'][0];
     same(['camp', 'neu', 'ldg-2027-04', false], [$b['kind'], $b['status'], $b['campId'], $b['waitlist']]);

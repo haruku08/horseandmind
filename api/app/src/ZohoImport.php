@@ -25,7 +25,7 @@ final class ZohoImport
      */
     public const FIELDS = [
         'contacts' => [
-            'Eintrag-ID' => ['Zoho-ID des Kontakts', true], 'E-Mail' => ['E-Mail', true], 'Vorname' => ['Vorname', true], 'Nachname' => ['Nachname', true],
+            'Eintrag-ID' => ['Zoho-ID des Kontakts', true], 'E-Mail' => ['E-Mail', true], 'Zweite E-Mail-Adresse' => ['Zweite E-Mail', false], 'Vorname' => ['Vorname', true], 'Nachname' => ['Nachname', true],
             'Anrede' => ['Anrede', false], 'Mobil' => ['Mobile', false], 'Telefon privat' => ['Telefon (falls kein Mobile)', false],
             'Postadresse Straße' => ['Strasse', false], 'Postadresse PLZ' => ['PLZ', false], 'Postadresse Stadt' => ['Ort', false],
             'Lead-Quelle' => ['Quelle (woher)', false], 'Fax' => ['Produkt / Camp (bei euch im Feld «Fax»)', false],
@@ -215,15 +215,17 @@ final class ZohoImport
             $this->report['check'][] = ['what' => 'Kontakt ohne gültige E-Mail – nicht importiert', 'who' => $name ?: $zid];
             return;
         }
+        $email2 = mb_strtolower(trim($r['Zweite E-Mail-Adresse'] ?? ''));
+        $email2 = $email2 !== $email && filter_var($email2, FILTER_VALIDATE_EMAIL) && !$db->value('SELECT id FROM contacts WHERE email = ? OR email2 = ?', [$email2, $email2]) ? $email2 : '';
         $values = [
-            'first_name' => self::cut($r['Vorname'] ?? '', 100), 'last_name' => self::cut($r['Nachname'] ?? '', 100),
+            'first_name' => self::cut($r['Vorname'] ?? '', 100), 'last_name' => self::cut($r['Nachname'] ?? '', 100), 'email2' => $email2,
             'phone' => self::cut(trim($r['Mobil'] ?? '') !== '' ? $r['Mobil'] : ($r['Telefon privat'] ?? ''), 40),
             'street' => self::cut($r['Postadresse Straße'] ?? '', 150), 'zip' => self::cut($r['Postadresse PLZ'] ?? '', 10), 'city' => self::cut($r['Postadresse Stadt'] ?? '', 100),
             'salutation' => self::salutation($r['Anrede'] ?? ''),
         ];
-        $existing = $db->one('SELECT * FROM contacts WHERE email = ?', [$email]);
+        $existing = $db->one('SELECT * FROM contacts WHERE email = ?', [$email]) ?? $db->one('SELECT * FROM contacts WHERE email2 = ? ORDER BY id LIMIT 1', [$email]);
         if ($existing) {
-            // same e-mail (twice in Zoho, or already booked on the new site): fill only empty fields
+            // same e-mail (main or second address) (twice in Zoho, or already booked on the new site): fill only empty fields
             $fill = array_filter($values, fn ($v, $k) => $v !== '' && (string) $existing[$k] === '', ARRAY_FILTER_USE_BOTH);
             $db->update('contacts', (int) $existing['id'], $fill + ($existing['zoho_id'] === null ? ['zoho_id' => $zid] : []));
             $cid = (int) $existing['id'];

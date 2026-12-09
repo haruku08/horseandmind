@@ -228,6 +228,9 @@ final class BexioImport
             'phone' => self::cut(self::phone(trim($r['Mobile'] ?? '') !== '' ? $r['Mobile'] : ($r['Telefon'] ?? '')), 40),
             'street' => self::cut(self::street($r), 150), 'zip' => self::cut($r['PLZ'] ?? '', 10), 'city' => self::cut($r['Ort'] ?? '', 100),
         ];
+        if (count($emails) > 1 && $emails[1] !== $emails[0] && !$db->value('SELECT id FROM contacts WHERE email = ? OR email2 = ?', [$emails[1], $emails[1]])) {
+            $values['email2'] = $emails[1];
+        }
         $item = ['name' => $name, 'email' => $emails[0] ?? '', 'city' => $values['city'], 'nr' => $nr];
 
         // 1. linked in an earlier import
@@ -237,7 +240,7 @@ final class BexioImport
         }
         // 2. same e-mail
         foreach ($emails as $email) {
-            if ($existing = $db->one('SELECT * FROM contacts WHERE email = ?', [$email])) {
+            if ($existing = $db->one('SELECT * FROM contacts WHERE email = ?', [$email]) ?? $db->one('SELECT * FROM contacts WHERE email2 = ? ORDER BY id LIMIT 1', [$email])) {
                 if (isset($this->createdEmails[$email]) || isset($this->seen[$existing['id']])) {
                     $c['duplicateInFile']++;
                     $this->fill($existing, $values, null);

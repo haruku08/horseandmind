@@ -393,8 +393,16 @@
           if (other) throw userError('Diese E-Mail gehört schon zu ' + (other.firstName + ' ' + other.lastName).trim() + '.');
           fields.email = email;
         }
+        if (fields.email2 !== undefined) {
+          var email2 = String(fields.email2).trim().toLowerCase();
+          if (email2 && !EMAIL.test(email2)) throw userError('Bitte gib eine gültige E-Mail-Adresse ein.');
+          var other2 = email2 && db.contacts.filter(function (x) { return x.id !== id && (x.email.toLowerCase() === email2 || (x.email2 || '') === email2); })[0];
+          if (other2) throw userError('Diese E-Mail gehört schon zu ' + (other2.firstName + ' ' + other2.lastName).trim() + '.');
+          if (email2 && email2 === (fields.email || c.email).toLowerCase()) throw userError('Die zweite E-Mail ist gleich wie die Haupt-E-Mail.');
+          fields.email2 = email2;
+        }
         if (fields.noMail !== undefined) c.noMail = !!fields.noMail;
-        ['salutation', 'firstName', 'lastName', 'email', 'phone', 'street', 'zip', 'city'].forEach(function (k) {
+        ['salutation', 'firstName', 'lastName', 'email', 'email2', 'phone', 'street', 'zip', 'city'].forEach(function (k) {
           if (fields[k] !== undefined) c[k] = String(fields[k]).trim();
         });
       });
@@ -600,6 +608,28 @@
       });
     },
     cancelMailing: function () { throw userError('Diese Rundmail wird gerade nicht gesendet.'); },
+    // Same as POST /admin/contacts/{id}/merge: everything moves to «into», children with the same name become one.
+    mergeContact: function (id, intoId) {
+      change(function (db) {
+        var from = db.contacts.filter(function (x) { return x.id === id; })[0], into = db.contacts.filter(function (x) { return x.id === intoId; })[0];
+        if (!from || !into) throw userError('Diesen Kontakt gibt es nicht.');
+        if (from === into) throw userError('Bitte einen anderen Kontakt wählen.');
+        db.children.filter(function (k) { return k.contactId === id; }).forEach(function (k) {
+          var same = db.children.filter(function (x) { return x.contactId === intoId && x.name.toLowerCase() === k.name.toLowerCase(); })[0];
+          if (!same) { k.contactId = intoId; return; }
+          if (same.age == null) same.age = k.age;
+          if (!same.notes) same.notes = k.notes;
+          db.bookings.forEach(function (b) { if (b.childIds) b.childIds = b.childIds.map(function (c) { return c === k.id ? same.id : c; }).filter(function (c, i, a) { return a.indexOf(c) === i; }); });
+          db.children = db.children.filter(function (x) { return x !== k; });
+        });
+        db.bookings.forEach(function (b) { if (b.contactId === id) b.contactId = intoId; });
+        db.notes.forEach(function (n) { if (n.contactId === id) n.contactId = intoId; });
+        db.tasks.forEach(function (t) { if (t.contactId === id) t.contactId = intoId; });
+        (db.horses || []).forEach(function (h) { if (h.ownerId === id) h.ownerId = intoId; });
+        ['firstName', 'lastName', 'phone', 'street', 'zip', 'city', 'salutation'].forEach(function (k) { if (!into[k] && from[k]) into[k] = from[k]; });
+        db.contacts = db.contacts.filter(function (x) { return x.id !== id; });
+      });
+    },
     deleteContact: function (id, confirmEmail) {
       change(function (db) {
         var c = db.contacts.filter(function (x) { return x.id === id; })[0];

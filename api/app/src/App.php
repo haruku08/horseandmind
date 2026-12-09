@@ -53,6 +53,7 @@ final class App
         $r->add('POST', '/admin/password', fn (Request $q) => $admin->changePassword($q));
         $records = new AdminRecords($this);
         $r->add('PATCH', '/admin/contacts/{id}', fn (Request $q, array $p) => $records->updateContact($q, $p['id']));
+        $r->add('POST', '/admin/contacts/{id}/merge', fn (Request $q, array $p) => $records->mergeContact($q, $p['id']));
         $r->add('DELETE', '/admin/contacts/{id}', fn (Request $q, array $p) => $records->deleteContact($q, $p['id']));
         $r->add('PATCH', '/admin/children/{id}', fn (Request $q, array $p) => $records->updateChild($q, $p['id']));
         $r->add('POST', '/admin/bookings', fn (Request $q) => $records->createBooking($q));

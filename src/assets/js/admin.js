@@ -481,10 +481,10 @@
     return M.data().contacts.map(function (c) {
       var kids = M.childrenOf(c.id).map(function (k) { return k.name; });
       var act = latest[c.id];
-      return { c: c, name: fullName(c), email: c.email || '', phone: c.phone || '', address: addressOf(c), kids: kids.join(', '),
+      return { c: c, name: fullName(c), email: c.email || '', email2: c.email2 || '', phone: c.phone || '', address: addressOf(c), kids: kids.join(', '),
         bookings: M.bookingsOf(c.id).length, activity: act ? act[0] : '', activityText: act ? act[2] : '', since: c.createdAt || '' };
     }).filter(function (r) {
-      return !q || [r.name, r.email, r.phone, r.address, r.kids].join(' ').toLowerCase().indexOf(q) !== -1;
+      return !q || [r.name, r.email, r.email2, r.phone, r.address, r.kids].join(' ').toLowerCase().indexOf(q) !== -1;
     });
   }
   function sortRecords(list) {
@@ -595,11 +595,11 @@
   function setSel(ids, on) { ids.forEach(function (id) { if (on) contactSel[id] = true; else delete contactSel[id]; }); syncSelection(); }
 
   function contactsCSV(ids) {
-    var rows = [['Anrede', 'Vorname', 'Nachname', 'E-Mail', 'Mobile', 'Strasse', 'PLZ', 'Ort', 'Kinder', 'Anfragen', 'Kontakt seit', 'Letzte Aktivität', 'Aktivität']];
+    var rows = [['Anrede', 'Vorname', 'Nachname', 'E-Mail', 'Zweite E-Mail', 'Mobile', 'Strasse', 'PLZ', 'Ort', 'Kinder', 'Anfragen', 'Kontakt seit', 'Letzte Aktivität', 'Aktivität']];
     var latestAct = latestActivity();
     (ids ? ids.map(M.contact).filter(Boolean) : M.data().contacts).forEach(function (c) {
       var la = latestAct[c.id];
-      rows.push([c.salutation || '', c.firstName, c.lastName, c.email, c.phone, c.street, c.zip, c.city,
+      rows.push([c.salutation || '', c.firstName, c.lastName, c.email, c.email2 || '', c.phone, c.street, c.zip, c.city,
         M.childrenOf(c.id).map(function (k) { return k.name + (k.age ? ' (' + k.age + ')' : ''); }).join(', '),
         M.bookingsOf(c.id).length, c.createdAt.slice(0, 10), la ? la[0].slice(0, 16).replace('T', ' ') : '', la ? la[2] : '']);
     });
@@ -760,6 +760,8 @@
       show: function (c) { return (c.salutation ? '<span class="a-muted">' + esc(c.salutation) + '</span> ' : '') + esc(fullName(c)); } },
     { key: 'email', label: 'E-Mail', inputs: [['email', 'E-Mail', { type: 'email', inputmode: 'email' }]],
       show: function (c) { return c.email ? '<a href="mailto:' + esc(c.email) + '">' + esc(c.email) + '</a>' : ''; } },
+    { key: 'email2', label: 'Zweite E-Mail', inputs: [['email2', 'Zweite E-Mail', { type: 'email', inputmode: 'email' }]],
+      show: function (c) { return c.email2 ? '<a href="mailto:' + esc(c.email2) + '">' + esc(c.email2) + '</a> <span class="a-muted">(keine Rundmails)</span>' : ''; } },
     { key: 'phone', label: 'Mobile', inputs: [['phone', 'Mobile', { type: 'tel', inputmode: 'tel' }]],
       show: function (c) { return c.phone ? '<a href="tel:' + esc(c.phone.replace(/\s/g, '')) + '">' + esc(c.phone) + '</a>' : ''; } },
     { key: 'address', label: 'Adresse', inputs: [['street', 'Strasse', { wide: true }], ['zip', 'PLZ', { inputmode: 'numeric', short: true }], ['city', 'Ort', {}]],
@@ -838,7 +840,8 @@
     if (kids.length) side += '<section class="card c-kids"><h2>Kinder</h2><dl class="ie-list ie-list--kids">' + kids.map(kidRow).join('') + '</dl></section>';
     var owned = (M.horses ? M.horses() : []).filter(function (h) { return h.ownerId === c.id; });
     if (owned.length) side += '<section class="card"><div class="card-head"><h2>Pferde</h2><a class="btn btn--ghost btn--sm" href="#pferd-neu/' + esc(c.id) + '">' + icon('plus') + 'Pferd</a></div><div class="list">' + owned.map(horseRow).join('') + '</div></section>';
-    side += '<p class="danger-line"><a class="btn-text btn-text--danger" href="#kontakt-loeschen/' + esc(c.id) + '">' + icon('trash') + 'Kontakt löschen</a></p>';
+    side += '<p class="danger-line"><a class="btn-text" href="#kontakt-zusammenfuehren/' + esc(c.id) + '">Duplikat? Mit anderem Kontakt zusammenführen</a>' +
+      '<a class="btn-text btn-text--danger" href="#kontakt-loeschen/' + esc(c.id) + '">' + icon('trash') + 'Kontakt löschen</a></p>';
 
     var bookings = all.slice().sort(function (a, b) { return b.createdAt.localeCompare(a.createdAt); });
     var main = tasksCard(M.tasks().filter(function (t) { return t.contactId === c.id; }), c.id) +
@@ -873,6 +876,37 @@
       SALUTATIONS.map(function (o) { return '<option value="' + o[0] + '"' + ((value || '') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>';
   }
   function formError() { return '<p class="form-error" role="alert" data-error hidden></p>'; }
+  /* Merge a duplicate into another contact (the one that stays). */
+  var mergeQuery = '';
+  function mergeCandidates(c) {
+    var q = mergeQuery.trim().toLowerCase(), ln = (c.lastName || '').toLowerCase(), fn = (c.firstName || '').toLowerCase(), ph = (c.phone || '').replace(/\D/g, '').slice(-9);
+    return M.data().contacts.filter(function (x) {
+      if (x.id === c.id) return false;
+      if (q) return [fullName(x), x.email, x.email2 || '', x.phone, x.city].join(' ').toLowerCase().indexOf(q) !== -1;
+      return (ln && (x.lastName || '').toLowerCase() === ln && (x.firstName || '').toLowerCase().slice(0, 3) === fn.slice(0, 3)) || (ph.length === 9 && (x.phone || '').replace(/\D/g, '').slice(-9) === ph);
+    }).slice(0, 20);
+  }
+  function mergeOptions(c) {
+    var list = mergeCandidates(c);
+    if (!list.length) return '<p class="a-muted">' + (mergeQuery ? 'Kein Kontakt gefunden.' : 'Kein ähnlicher Kontakt gefunden – suche nach Name oder E-Mail.') + '</p>';
+    return '<div class="list">' + list.map(function (x) {
+      return '<label class="row"><input type="radio" name="into" value="' + esc(x.id) + '"><span class="row-main"><strong>' + esc(fullName(x)) + '</strong><span>' +
+        esc([x.email, x.email2, x.phone, x.city].filter(Boolean).join(' · ')) + ' · ' + plural(M.bookingsOf(x.id).length, 'Buchung', 'Buchungen') + '</span></span></label>';
+    }).join('') + '</div>';
+  }
+  function viewContactMerge(id) {
+    var c = M.contact(id);
+    if (!c) return header('Nicht gefunden', { back: ['#kontakte', 'Kontakte'] });
+    var n = M.bookingsOf(id).length, kids = M.childrenOf(id).length;
+    return header('Kontakt zusammenführen', { back: ['#kontakt/' + id, fullName(c)], sub: 'Für doppelte Einträge derselben Person.' }) +
+      '<form class="card" data-form="contact-merge" data-id="' + esc(id) + '" novalidate>' +
+      '<p><strong>' + esc(fullName(c)) + '</strong> · ' + esc(c.email) + ' wird in den Kontakt übernommen, den du hier wählst – mit ' + plural(n, 'Buchung', 'Buchungen') + ', ' +
+      (kids === 1 ? '1 Kind' : kids + ' Kindern') + ', Notizen und Aufgaben. Kinder mit gleichem Namen werden eins. Danach ist dieser Eintrag weg.</p>' +
+      '<p class="a-muted">Die E-Mail ' + esc(c.email) + ' wird nicht übernommen. Falls sie noch gebraucht wird: beim gewählten Kontakt als «Zweite E-Mail» eintragen.</p>' +
+      '<div class="field field--wide"><label for="f-merge-q">Kontakt suchen (Name, E-Mail, Ort)</label><input id="f-merge-q" type="search" value="' + esc(mergeQuery) + '" data-merge-search autocomplete="off"></div>' +
+      '<fieldset class="field field--wide"><legend data-merge-legend>' + (mergeQuery ? 'Treffer' : 'Ähnliche Kontakte') + '</legend><div data-merge-list>' + mergeOptions(c) + '</div></fieldset>' +
+      formError() + '<div class="form-end"><button class="btn" type="submit">Zusammenführen</button><a class="btn btn--ghost" href="#kontakt/' + esc(id) + '">Abbrechen</a></div></form>';
+  }
   function viewContactDelete(id) {
     var c = M.contact(id);
     if (!c) return header('Nicht gefunden', { back: ['#kontakte', 'Kontakte'] });
@@ -1707,6 +1741,13 @@
     if (save) save.classList.toggle('btn--ghost', !pickState.dirty);
   }
   app.addEventListener('input', function (e) {
+    if (!e.target.hasAttribute || !e.target.hasAttribute('data-merge-search')) return;
+    mergeQuery = e.target.value;
+    var mc = M.contact(decodeURIComponent(location.hash.split('/')[1] || '')), box = app.querySelector('[data-merge-list]');
+    if (mc && box) box.innerHTML = mergeOptions(mc);
+    var lg = app.querySelector('[data-merge-legend]'); if (lg) lg.textContent = mergeQuery.trim() ? 'Treffer' : 'Ähnliche Kontakte';
+  });
+  app.addEventListener('input', function (e) {
     if (!pickState) return;
     if (e.target.matches('[data-pick-search]')) { pickState.q = e.target.value; refreshPick(); }
   });
@@ -1752,7 +1793,7 @@
 
   /* ---------- router ---------- */
   var TAB_OF = { heute: 'heute', anfragen: 'anfragen', anfrage: 'anfragen', neu: 'anfragen', aufgaben: 'aufgaben', aufgabe: 'aufgaben', 'aufgabe-neu': 'aufgaben',
-    termine: 'termine', verfuegbarkeit: 'termine', camps: 'camps', camp: 'camps', kontakte: 'kontakte', kontakt: 'kontakte', 'kontakt-loeschen': 'kontakte', konto: 'konto', mehr: 'mehr', team: 'team', person: 'team', 'person-neu': 'team', stall: 'stall', pferd: 'stall', 'pferd-neu': 'stall', import: 'import', bexio: 'import', rundmails: 'rundmails', rundmail: 'rundmails' };
+    termine: 'termine', verfuegbarkeit: 'termine', camps: 'camps', camp: 'camps', kontakte: 'kontakte', kontakt: 'kontakte', 'kontakt-loeschen': 'kontakte', 'kontakt-zusammenfuehren': 'kontakte', konto: 'konto', mehr: 'mehr', team: 'team', person: 'team', 'person-neu': 'team', stall: 'stall', pferd: 'stall', 'pferd-neu': 'stall', import: 'import', bexio: 'import', rundmails: 'rundmails', rundmail: 'rundmails' };
   // On phones these live behind «Mehr»
   var UNDER_MORE = { termine: 1, camps: 1, konto: 1, mehr: 1, team: 1, stall: 1, import: 1, bexio: 1, rundmails: 1 };
   var current = '';
@@ -1768,7 +1809,7 @@
     var views = {
       anfragen: viewInbox, anfrage: viewBooking, termine: viewAppointments, verfuegbarkeit: viewAvailability,
       camps: viewCamps, camp: viewCamp, kontakte: viewContacts, kontakt: viewContact,
-      'kontakt-loeschen': viewContactDelete, neu: viewNewBooking, konto: viewAccount,
+      'kontakt-loeschen': viewContactDelete, 'kontakt-zusammenfuehren': viewContactMerge, neu: viewNewBooking, konto: viewAccount,
       heute: viewToday, aufgaben: viewTasks, aufgabe: viewTaskForm, 'aufgabe-neu': viewTaskForm, mehr: viewMore,
       team: viewTeam, person: viewMember, 'person-neu': viewMemberNew, stall: viewStable, pferd: viewHorse, 'pferd-neu': viewHorseNew, import: viewImport, bexio: viewBexio, rundmails: viewMailings, rundmail: viewMailing
     };
@@ -1860,7 +1901,7 @@
     if ((!bulkDlg || !bulkDlg.open) && selectedIds().length && app.querySelector('[data-bulk]')) bulkAction('clear');
   });
   // Re-render after data changes, but never under someone's fingers in a form.
-  M.onChange(function () { if (ready && !app.querySelector('.ie.is-editing') && !/^#(verfuegbarkeit|kontakt-loeschen|neu|konto|aufgabe|person|pferd|import|bexio|rundmail\/)/.test(location.hash)) render(true); });
+  M.onChange(function () { if (ready && !app.querySelector('.ie.is-editing') && !/^#(verfuegbarkeit|kontakt-loeschen|kontakt-zusammenfuehren|neu|konto|aufgabe|person|pferd|import|bexio|rundmail\/)/.test(location.hash)) render(true); });
 
   /* ---------- saving ---------- */
   var toast = document.createElement('div');
@@ -1941,6 +1982,7 @@
     Array.prototype.forEach.call(form.querySelectorAll('[aria-invalid]'), function (el) { el.removeAttribute('aria-invalid'); });
     if (kind === 'contact' && key === 'name' && !v.firstName.trim() && !v.lastName.trim()) return fail('Bitte gib einen Vor- oder Nachnamen ein.', 'firstName');
     if (kind === 'contact' && key === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email.trim())) return fail('Bitte gib eine gültige E-Mail-Adresse ein.', 'email');
+    if (kind === 'contact' && key === 'email2' && v.email2.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email2.trim())) return fail('Bitte gib eine gültige E-Mail-Adresse ein.', 'email2');
     if (kind === 'child' && !v.name.trim()) return fail('Bitte gib den Namen des Kindes ein.', 'name');
     var p = kind === 'child' ? M.updateChild(id, v) : M.updateContact(id, v);
     save(p, form, 'Gespeichert').then(function () { ieClose(true); }, function () {
@@ -2226,6 +2268,13 @@
         say(r && r.demo ? 'Demo: als gesendet markiert – es wurden keine E-Mails verschickt' : 'Versand gestartet – ' + r.recipients + ' E-Mails, etwa ' + r.hours + ' Std.');
         render(true);
       }, function () {});
+    }
+    if (f === 'contact-merge') {
+      var into = form.querySelector('input[name="into"]:checked');
+      if (!into) { var eb = form.querySelector('[data-error]'); eb.textContent = 'Bitte wähle den Kontakt, der bleiben soll.'; eb.hidden = false; return; }
+      var keepC = M.contact(into.value), dupC = M.contact(form.getAttribute('data-id'));
+      if (!confirm(fullName(dupC) + ' (' + dupC.email + ') in ' + fullName(keepC) + ' (' + keepC.email + ') übernehmen? Das lässt sich nicht rückgängig machen.')) return;
+      save(M.mergeContact(form.getAttribute('data-id'), into.value), form, 'Zusammengeführt').then(function () { mergeQuery = ''; location.hash = '#kontakt/' + into.value; render(); }, function () {});
     }
     if (f === 'contact-delete') {
       save(M.deleteContact(form.getAttribute('data-id'), v.confirm), form, 'Kontakt gelöscht').then(function () { location.hash = '#kontakte'; render(); }, function () {});

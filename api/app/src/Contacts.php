@@ -11,7 +11,9 @@ final class Contacts
     /** Find by email or create; non-empty form values overwrite older ones (like the demo). Returns the id. */
     public function upsert(array $f): int
     {
-        $existing = $this->db->one('SELECT * FROM contacts WHERE email = ?', [$f['email']]);
+        // the main address first, then the second address of a contact (owner, 9 Dec 2026)
+        $existing = $this->db->one('SELECT * FROM contacts WHERE email = ?', [$f['email']])
+            ?? ($f['email'] !== '' ? $this->db->one('SELECT * FROM contacts WHERE email2 = ? ORDER BY id LIMIT 1', [$f['email']]) : null);
         $values = [];
         foreach (self::COLUMNS as $field => $col) {
             if (($f[$field] ?? '') !== '') {

@@ -8,7 +8,7 @@ declare(strict_types=1);
 final class AdminRecords
 {
     public const SALUTATIONS = ['', 'Frau', 'Herr', 'Familie'];
-    private const CONTACT_FIELDS = ['firstName' => 'first_name', 'lastName' => 'last_name', 'email' => 'email', 'phone' => 'phone', 'street' => 'street', 'zip' => 'zip', 'city' => 'city'];
+    private const CONTACT_FIELDS = ['firstName' => 'first_name', 'lastName' => 'last_name', 'email' => 'email', 'email2' => 'email2', 'phone' => 'phone', 'street' => 'street', 'zip' => 'zip', 'city' => 'city'];
 
     public function __construct(private App $app) {}
 
@@ -37,12 +37,12 @@ final class AdminRecords
                 throw new HttpError(400, 'Die Angaben konnten nicht gelesen werden.');
             }
             $v = trim((string) $v);
-            if (mb_strlen($v) > Input::FIELDS[$field]) {
+            if (mb_strlen($v) > (Input::FIELDS[$field] ?? 190)) {
                 throw new HttpError(400, 'Eine Angabe ist zu lang. Bitte kürze sie.');
             }
-            if ($field === 'email') {
+            if ($field === 'email' || $field === 'email2') {
                 $v = mb_strtolower($v);
-                if (!filter_var($v, FILTER_VALIDATE_EMAIL)) {
+                if (($field === 'email' || $v !== '') && !filter_var($v, FILTER_VALIDATE_EMAIL)) {
                     throw new HttpError(400, 'Bitte gib eine gültige E-Mail-Adresse ein.');
                 }
             }
@@ -50,11 +50,19 @@ final class AdminRecords
                 $change[$col] = $v;
             }
         }
-        if (isset($change['email'])) {
-            $other = $db->one('SELECT id, first_name, last_name FROM contacts WHERE email = ? AND id <> ?', [$change['email'], $c['id']]);
+        foreach (['email', 'email2'] as $col) {
+            if (($change[$col] ?? '') === '') {
+                continue;
+            }
+            $other = $db->one('SELECT id, first_name, last_name FROM contacts WHERE (email = ? OR email2 = ?) AND id <> ?', [$change[$col], $change[$col], $c['id']]);
             if ($other) {
                 throw new HttpError(409, 'Diese E-Mail gehört schon zu ' . trim($other['first_name'] . ' ' . $other['last_name']) . '.');
             }
+        }
+        $main = $change['email'] ?? $c['email'];
+        $second = $change['email2'] ?? $c['email2'];
+        if ($second !== '' && $second === $main) {
+            throw new HttpError(400, 'Die zweite E-Mail ist gleich wie die Haupt-E-Mail.');
         }
         if ($change) {
             $db->transaction(function () use ($db, $c, $change, $user) {
@@ -196,6 +204,77 @@ final class AdminRecords
     }
 
     /** DELETE /admin/contacts/{id} {confirm: <the contact's e-mail>} – erases everything about the person. */
+    /**
+     * POST /admin/contacts/{id}/merge {into: "c_…"} – a duplicate is merged into another contact and then removed:
+     * bookings, notes, tasks, consents, mails and horses move over; children with the same name become one
+     * (the bookings keep them); empty fields of the kept contact are filled. The duplicate's e-mail is not kept
+     * (add it as second e-mail by hand if it is still used).
+     */
+    public function mergeContact(Request $req, string $id): array
+    {
+        [$user] = $this->app->auth()->require($req, true);
+        $db = $this->app->db();
+        $from = $this->contact($id);
+        $into = $this->contact((string) ($req->body['into'] ?? ''));
+        if ((int) $from['id'] === (int) $into['id']) {
+            throw new HttpError(400, 'Bitte einen anderen Kontakt wählen.');
+        }
+        $counts = $db->transaction(function () use ($db, $from, $into, $user) {
+            $f = (int) $from['id'];
+            $t = (int) $into['id'];
+            $now = Db::now();
+            $n = ['bookings' => 0, 'children' => 0, 'notes' => 0, 'tasks' => 0];
+            foreach ($db->all('SELECT * FROM children WHERE contact_id = ?', [$f]) as $k) {
+                $same = $db->one('SELECT * FROM children WHERE contact_id = ? AND LOWER(name) = ?', [$t, mb_strtolower(trim($k['name']))]);
+                if ($same) {
+                    foreach ($db->all('SELECT booking_id FROM booking_children WHERE child_id = ?', [$k['id']]) as $bc) {
+                        $dup = $db->value('SELECT booking_id FROM booking_children WHERE booking_id = ? AND child_id = ?', [$bc['booking_id'], $same['id']]);
+                        if ($dup === null) {
+                            $db->run('UPDATE booking_children SET child_id = ? WHERE booking_id = ? AND child_id = ?', [$same['id'], $bc['booking_id'], $k['id']]);
+                        }
+                    }
+                    $db->run('DELETE FROM booking_children WHERE child_id = ?', [$k['id']]);
+                    $fill = array_filter(['birth_year' => $k['birth_year'], 'notes' => $k['notes']], fn ($v, $col) => $v !== null && $v !== '' && ($same[$col] === null || $same[$col] === ''), ARRAY_FILTER_USE_BOTH);
+                    if ($fill) {
+                        $db->run('UPDATE children SET ' . implode(', ', array_map(fn ($c) => "$c = ?", array_keys($fill))) . ', updated_at = ? WHERE id = ?', [...array_values($fill), $now, $same['id']]);
+                    }
+                    $db->run('DELETE FROM children WHERE id = ?', [$k['id']]);
+                } else {
+                    $db->run('UPDATE children SET contact_id = ?, updated_at = ? WHERE id = ?', [$t, $now, $k['id']]);
+                }
+                $n['children']++;
+            }
+            $n['bookings'] = $db->run('UPDATE bookings SET contact_id = ? WHERE contact_id = ?', [$t, $f])->rowCount();
+            $n['notes'] = $db->run('UPDATE notes SET contact_id = ? WHERE contact_id = ?', [$t, $f])->rowCount();
+            $n['tasks'] = $db->run('UPDATE tasks SET contact_id = ? WHERE contact_id = ?', [$t, $f])->rowCount();
+            $db->run('UPDATE mail_outbox SET contact_id = ? WHERE contact_id = ?', [$t, $f]);
+            $db->run('UPDATE horses SET owner_contact_id = ? WHERE owner_contact_id = ?', [$t, $f]);
+            // consents: keep the kept contact's own; a withdrawal (Rundmail opt-out) of the duplicate is not carried over
+            $db->run('DELETE FROM consents WHERE contact_id = ?', [$f]);
+            $fill = [];
+            foreach (['first_name', 'last_name', 'phone', 'street', 'zip', 'city', 'salutation'] as $col) {
+                if ((string) $into[$col] === '' && (string) $from[$col] !== '') {
+                    $fill[$col] = $from[$col];
+                }
+            }
+            foreach (['zoho_id', 'bexio_contact_id'] as $col) {
+                if ($into[$col] === null && $from[$col] !== null) {
+                    $fill[$col] = $from[$col];
+                }
+            }
+            if ($from['created_at'] < $into['created_at']) {
+                $fill['created_at'] = $from['created_at'];
+            }
+            $db->run('DELETE FROM contacts WHERE id = ?', [$f]);
+            if ($fill) {
+                $db->update('contacts', $t, $fill);
+            }
+            (new Audit($db))->log((int) $user['id'], 'contact.merge', 'contact', 'c_' . $t, null, $n + ['from' => 'c_' . $f]);
+            return $n;
+        });
+        return ['ok' => true, 'into' => 'c_' . $into['id'], 'moved' => $counts];
+    }
+
     public function deleteContact(Request $req, string $id): array
     {
         [$user] = $this->app->auth()->require($req, true);
