@@ -199,3 +199,24 @@ test('mapping: columns with examples and a proposal; own column names work; requ
     same(2, $r['bookings']['fromProductField'], 'products came through the mapped «Produkt» column');
     same(0, $r['children'], 'children column not mapped → none');
 });
+
+test('«Interesse nächstes Camp» → Camp-Interesse (Warteliste) with the children and their ages, no fake camp', function () {
+    same(['interest', null], [ZohoImport::product('Interesse nächstes Camp')['kind'], ZohoImport::product('Interesse nächstes Camp')['from']]);
+    same(['mia' => 9, 'noah' => 6], ZohoImport::childAges("Quelle: web:kids-camp\nKind 1: Mia , 9 Jahre\nKind 2: Noah, 6 Jahre"));
+    [$app, $cookies, $csrf, $import] = zoho_ready();
+    foreach (glob($import . '/*.csv') as $f) {
+        unlink($f);
+    }
+    $h = ['Eintrag-ID', 'Vorname', 'Nachname', 'E-Mail', 'Mobil', 'Fax', 'Twitter', 'Beschreibung', 'Lead-Quelle', 'Zeitpunkt der Erstellung'];
+    $f = fopen($import . '/Kontakte_leads.csv', 'w');
+    fputcsv($f, $h, ',', '"', '');
+    fputcsv($f, ['zcrm_900', 'Lea', 'Muster', 'lea.muster@example.ch', '0790000000', 'Interesse nächstes Camp', 'Mia, Noah', "Quelle: web:kids-camp\nKind 1: Mia , 9 Jahre\nKind 2: Noah, 6 Jahre", 'Web: Kids Mini Camp', '2027-02-20 08:00:00'], ',', '"', '');
+    fclose($f);
+    zoho_map($app, $cookies, $csrf);
+    $offers = (int) $app->db()->value('SELECT COUNT(*) FROM offers');
+    same(200, admin_call($app, $cookies, 'POST', '/admin/import/zoho', ['mode' => 'run'], $csrf)->status);
+    $b = $app->db()->one("SELECT * FROM bookings WHERE zoho_id = 'fax:zcrm_900'");
+    same(['interest', 'neu', null], [$b['kind'], $b['status'], $b['offer_id']]);
+    same($offers, (int) $app->db()->value('SELECT COUNT(*) FROM offers'), 'no offer created');
+    same([['Mia', 9], ['Noah', 6]], array_map(fn ($r) => [$r['name'], (int) $r['age']], $app->db()->all('SELECT c.name, bc.age_at_booking AS age FROM booking_children bc JOIN children c ON c.id = bc.child_id WHERE bc.booking_id = ? ORDER BY c.name', [$b['id']])));
+});

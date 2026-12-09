@@ -302,7 +302,9 @@ final class ZohoImport
             return;
         }
         $created = self::time($r['Zeitpunkt der Änderung'] ?? '') ?? self::time($r['Zeitpunkt der Erstellung'] ?? '') ?? Db::now();
-        $this->createBooking($cid, self::product($fax), ['zoho_id' => $zid, 'created' => $created, 'stage' => 'Closed Won', 'amount' => null, 'message' => '']);
+        $p = self::product($fax);
+        $this->createBooking($cid, $p, ['zoho_id' => $zid, 'created' => $created, 'stage' => $p['kind'] === 'interest' ? 'Lead' : 'Closed Won', 'amount' => null,
+            'message' => $p['kind'] === 'interest' ? trim($r['Beschreibung'] ?? '') : '', 'ages' => self::childAges($r['Beschreibung'] ?? '')]);
         $this->report['bookings']['fromProductField']++;
     }
 
@@ -326,9 +328,9 @@ final class ZohoImport
             'details' => json_encode(['product' => $p['raw']], JSON_UNESCAPED_UNICODE), 'amount_rp' => $o['amount'],
             'zoho_id' => $o['zoho_id'], 'created_at' => $o['created'], 'updated_at' => Db::now(),
         ], false);
-        if ($kind === 'camp') {
-            foreach ($db->all('SELECT id FROM children WHERE contact_id = ?', [$cid]) as $k) {
-                $db->insert('booking_children', ['booking_id' => $bid, 'child_id' => $k['id'], 'age_at_booking' => null], false);
+        if ($kind === 'camp' || $kind === 'interest') {
+            foreach ($db->all('SELECT id, name FROM children WHERE contact_id = ?', [$cid]) as $k) {
+                $db->insert('booking_children', ['booking_id' => $bid, 'child_id' => $k['id'], 'age_at_booking' => $o['ages'][mb_strtolower(trim($k['name']))] ?? null], false);
             }
         }
         $this->report['bookings']['byKind'][$kind] = ($this->report['bookings']['byKind'][$kind] ?? 0) + 1;
@@ -400,9 +402,22 @@ final class ZohoImport
             $title = $from ? str_replace($m[0], '', $text) : $text;
         }
         $title = trim((string) preg_replace('/[\s\-–:]+$/u', '', trim($title)));
-        $kind = preg_match('/camp|land der gef|ich bin wertvoll|workshop/iu', $text) ? 'camp'
-            : (preg_match('/reitp(ä|ae)d|mittwoch|\bgr\s?\d|gruppe/iu', $text) ? 'group' : 'service');
+        // «Interesse nächstes Camp» (camp form without a date, 9 Dec 2026) = Camp-Interesse, i.e. the waiting list for the next camp
+        $kind = $from === null && preg_match('/^interesse\b/iu', $text) ? 'interest'
+            : (preg_match('/camp|land der gef|ich bin wertvoll|workshop/iu', $text) ? 'camp'
+            : (preg_match('/reitp(ä|ae)d|mittwoch|\bgr\s?\d|gruppe/iu', $text) ? 'group' : 'service'));
         return ['kind' => $kind, 'title' => $title !== '' ? $title : $raw, 'from' => $from, 'to' => $to, 'waitlist' => $wait, 'raw' => $raw];
+    }
+
+    /** Ages from the web form text in «Beschreibung»: «Kind 1: Clara , 9 Jahre» → ['clara' => 9] */
+    public static function childAges(string $desc): array
+    {
+        preg_match_all('/Kind\s*\d+\s*:\s*([^,\n]+?)\s*,\s*(\d{1,2})\s*Jahre/iu', $desc, $m, PREG_SET_ORDER);
+        $out = [];
+        foreach ($m as [, $name, $age]) {
+            $out[mb_strtolower(trim($name))] = (int) $age;
+        }
+        return $out;
     }
 
     /** «Mia», «Mia, Noah», «Mia und Noah», «Mia & Noah» */
