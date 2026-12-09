@@ -10,7 +10,7 @@
   var TZ = CFG.timezone || 'Europe/Zurich';
   var STATUSES = ['neu', 'kontaktiert', 'gebucht', 'bezahlt', 'abgeschlossen', 'abgesagt'];
   // Durations are examples until the real ones are known (site.json → services)
-  var DEMO_MINUTES = { erstgespraech: 30, coaching: 60, reitpaedagogik: 60 };
+  var DEMO_MINUTES = { erstgespraech: 15, coaching: 60, reitpaedagogik: 60 };
 
   /* ---------- dates (Swiss time, as YYYY-MM-DD / HH:MM strings) ---------- */
   function today() {

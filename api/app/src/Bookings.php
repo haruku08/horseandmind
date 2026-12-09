@@ -111,6 +111,9 @@ final class Bookings
         if (!preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/', $f['start'])) {
             throw new HttpError(400, 'Bitte wähle einen Termin.');
         }
+        if ($f['service'] === 'erstgespraech' && trim($f['phone']) === '') {
+            throw new HttpError(400, 'Bitte gib deine Telefonnummer an, damit ich dich anrufen kann.');
+        }
         $this->limit($req);
         [$response, $bookingId] = $db->withLock('appointments', function () use ($db, $slots, $f, $details, $req, $ok) {
             return $db->transaction(function () use ($db, $slots, $f, $details, $req, $ok) {

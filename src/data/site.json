@@ -121,13 +121,14 @@
     ]
   },
   "apiBase": "/api",
-  "apiForms": ["camp"],
+  "apiForms": ["camp", "appointment"],
   "zohoBackup": ["camp"],
   "services": [
     {
       "id": "erstgespraech",
       "label": "Erstgespräch",
-      "minutes": 30
+      "minutes": 15,
+      "online": true
     },
     {
       "id": "coaching",

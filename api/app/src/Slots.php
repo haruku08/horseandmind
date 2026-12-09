@@ -8,7 +8,7 @@ declare(strict_types=1);
 final class Slots
 {
     /** Minutes per service; same examples as the demo until the real durations are known (site.json → services). */
-    public const MINUTES = ['erstgespraech' => 30, 'coaching' => 60, 'reitpaedagogik' => 60];
+    public const MINUTES = ['erstgespraech' => 15, 'coaching' => 60, 'reitpaedagogik' => 60];
     public const STEP = 30;
     public const MAX_DAYS = 60;
 

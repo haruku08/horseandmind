@@ -47,6 +47,7 @@ test('appointment validation', function () {
     same(400, call($app, 'POST', '/bookings/appointment', appointment_form(['start' => 'morgen']))->status);
     same('Bitte prüfe deine E-Mail-Adresse.', call($app, 'POST', '/bookings/appointment', appointment_form(['email' => 'x']))->body['error']);
     same(409, call($app, 'POST', '/bookings/appointment', appointment_form(['start' => '2027-03-03T14:00']))->status, 'closed day');
+    same('Bitte gib deine Telefonnummer an, damit ich dich anrufen kann.', call($app, 'POST', '/bookings/appointment', appointment_form(['phone' => ' ']))->body['error'], 'Erstgespräch is a phone call');
     same(201, call($app, 'POST', '/bookings/appointment', appointment_form(['company' => 'bot']))->status, 'honeypot');
     same(0, (int) $app->db()->value('SELECT COUNT(*) FROM bookings'));
 });

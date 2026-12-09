@@ -42,7 +42,25 @@ test('slots follow opening hours in 30-minute steps', function () {
 
 test('shorter service fits more slots', function () {
     $days = (new Slots(slots_app()->db()))->free('erstgespraech', 1, '2027-03-01');
-    same('17:00', end($days[0]['slots']));
+    same('17:00', end($days[0]['slots']), '15 min, Tue until 17:30');
+});
+
+test('seeded Erstgespräch hours: Mo, Di, Do 14:00–16:30, 15 minutes; never over hours already set', function () {
+    $app = test_app();
+    $db = $app->db();
+    $sql = (string) file_get_contents(__DIR__ . '/../../app/migrations/015_erstgespraech_hours.sql');
+    $sql = trim((string) preg_replace('/^\s*--.*$/m', '', $sql));
+    $db->pdo->exec($db->sql(rtrim($sql, ';')));
+    same(15, (new Slots($db))->minutesOf('erstgespraech'));
+    $days = (new Slots($db))->free('erstgespraech', 7, '2027-03-01'); // Tue 2.3. … Mon 8.3.
+    $grid = ['14:00', '14:30', '15:00', '15:30', '16:00', '16:30'];
+    same($grid, $days[0]['slots'], 'Tue');
+    same([], $days[1]['slots'], 'Wed');
+    same($grid, $days[2]['slots'], 'Thu');
+    same([], $days[3]['slots'], 'Fri');
+    same($grid, $days[6]['slots'], 'Mon');
+    $db->pdo->exec($db->sql(rtrim($sql, ';')));
+    same(3, (int) $db->value('SELECT COUNT(*) FROM availability'), 'runs only into an empty table');
 });
 
 test('booked appointments block overlapping slots, cancelled ones do not', function () {

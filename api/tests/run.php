@@ -61,6 +61,8 @@ function test_app(array $config = []): App
         $db->pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
     }
     $app->migrate();
+    // Tests set their own opening hours; the seeded Erstgespräch hours (migration 015) are checked in unit/slots.
+    $app->db()->pdo->exec('DELETE FROM availability');
     return $app;
 }
 

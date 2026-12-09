@@ -74,23 +74,23 @@ test('appointment: confirmation with .ics for the client and for staff', functio
     $client = sent_to($t, 'thomas.meier@example.ch')[0];
     same('Anmeldebestätigung: Erstgespräch am Di, 2.3.2027 um 14:00 Uhr', mb_decode_mimeheader($client['subject']));
     $text = mail_text($client['body']);
-    foreach (['Kostenloses Erstgespräch', 'Datum: Di, 2.3.2027', 'Zeit: 14:00–14:30 Uhr', 'Wo: Am Telefon', 'unter +41 78 222 33 44 an', 'verschieben musst'] as $s) {
+    foreach (['Kostenloses Erstgespräch', 'Datum: Di, 2.3.2027', 'Zeit: 14:00–14:15 Uhr', 'Wo: Am Telefon', 'unter +41 78 222 33 44 an', 'verschieben musst'] as $s) {
         check(str_contains($text, $s), "missing «{$s}» in:\n$text");
     }
     preg_match('#name="termin\.ics"\r\nContent-Disposition: attachment; filename="termin\.ics"\r\nContent-Transfer-Encoding: base64\r\n\r\n([A-Za-z0-9+/=\r\n]+)#', $client['body'], $m);
     $ics = base64_decode(str_replace("\r\n", '', $m[1] ?? ''));
     check(str_contains($ics, 'DTSTART;TZID=Europe/Zurich:20270302T140000'), $ics);
-    check(str_contains($ics, 'DTEND;TZID=Europe/Zurich:20270302T143000'));
+    check(str_contains($ics, 'DTEND;TZID=Europe/Zurich:20270302T141500'));
     check(str_contains($ics, 'mailto:manuela@example.ch'));
     $alert = sent_to($t, 'manuela@example.ch')[0];
     same('Neuer Termin: Erstgespräch Di, 2.3.2027 14:00 – Thomas Meier', mb_decode_mimeheader($alert['subject']));
     check(str_contains($alert['body'], 'termin.ics'), 'staff alert carries the event too');
 });
 
-test('appointment without phone asks for the number; contact message alerts staff only', function () {
+test('Erstgespräch without phone is refused, no mail; contact message alerts staff only', function () {
     [$app, $t] = notify_app();
-    call($app, 'POST', '/bookings/appointment', appointment_form(['phone' => '']));
-    check(str_contains(mail_text(sent_to($t, 'thomas.meier@example.ch')[0]['body']), 'antworte kurz mit deiner Telefonnummer'));
+    same(400, call($app, 'POST', '/bookings/appointment', appointment_form(['phone' => '']))->status);
+    same([], sent_to($t, 'thomas.meier@example.ch'));
     call($app, 'POST', '/contact', ['firstName' => 'Lea', 'lastName' => 'Frei', 'email' => 'lea@example.ch', 'message' => 'Hallo!', 'source' => 'web:kontakt'], [], '203.0.113.21');
     same([], sent_to($t, 'lea@example.ch'), 'no customer mail for contact messages');
     $kinds = array_column(outbox_rows($app), 'kind');

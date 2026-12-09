@@ -28,6 +28,7 @@ function setup() {
     $app = new App(hm_config());
     $app->migrate();
     (new Offers($app->db()))->syncCamps(json_decode(file_get_contents('${camps}'), true)['camps']);
+    $app->db()->pdo->exec('DELETE FROM availability');
     foreach (json_decode('${JSON.stringify(DEMO_HOURS)}', true) as $wd => $ranges) {
       foreach ($ranges as [$from, $to]) { $app->db()->insert('availability', ['weekday' => (int) $wd, 'time_from' => $from, 'time_to' => $to]); }
     }`], { env: { ...process.env, HM_CONFIG: config } });

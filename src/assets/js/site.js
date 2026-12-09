@@ -378,8 +378,10 @@
   if (picker && usesApi('appointment')) {
     $('[data-booking-fallback]').hidden = true;
     picker.hidden = false;
-    var services = (CFG.services || []);
-    var state = { service: params.get('angebot') || (services[0] && services[0].id), day: null, slot: null, days: [] };
+    // Only services marked online in site.json are bookable here (9 Dec 2026: the Erstgespräch); the rest stays «auf Anfrage».
+    var services = (CFG.services || []).filter(function (s) { return s.online; });
+    var wanted = services.filter(function (s) { return s.id === params.get('angebot'); })[0];
+    var state = { service: (wanted || services[0] || {}).id, day: null, slot: null, days: [] };
     var elServices = $('[data-services]', picker), elDays = $('[data-days]', picker), elSlots = $('[data-slots]', picker);
     var elEmpty = $('[data-slots-empty]', picker), elMonth = $('[data-month]', picker), elDur = $('[data-duration]', picker);
     var form = $('[data-booking-form]', picker);
@@ -393,6 +395,7 @@
       b.addEventListener('click', onClick);
       return b;
     }
+    if (services.length < 2) elServices.closest('.picker-step').hidden = true;
     function renderServices() {
       elServices.innerHTML = '';
       services.forEach(function (s) {
