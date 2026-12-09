@@ -63,6 +63,10 @@
     var d = new Date(day + 'T12:00:00Z');
     return d.getUTCDate() + '. ' + MON[d.getUTCMonth()];
   }
+  // fmtAgo with the year on absolute dates (older than a week): "12. Okt. 2026"
+  function fmtAgoYear(stamp) {
+    return fmtAgo(stamp) + (dayDiff(M.today(), stamp.slice(0, 10)) >= 7 ? ' ' + stamp.slice(0, 4) : '');
+  }
   function addMin(hhmm, min) {
     var t = +hhmm.slice(0, 2) * 60 + +hhmm.slice(3, 5) + min;
     return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0');
@@ -504,7 +508,7 @@
     if (key === 'address') return '<td class="c-address">' + esc(r.address) + '</td>';
     if (key === 'kids') return '<td class="c-kids">' + esc(r.kids) + '</td>';
     if (key === 'bookings') return '<td class="c-num">' + r.bookings + '<span class="c-unit"> ' + (r.bookings === 1 ? 'Anfrage' : 'Anfragen') + '</span></td>';
-    if (key === 'activity') return '<td class="c-activity">' + (r.activity ? '<time datetime="' + esc(r.activity) + '">' + esc(fmtAgo(r.activity)) + '</time><span title="' + esc(r.activityText) + '">' + esc(r.activityText) + '</span>' : '') + '</td>';
+    if (key === 'activity') return '<td class="c-activity">' + (r.activity ? '<time datetime="' + esc(r.activity) + '">' + esc(fmtAgoYear(r.activity)) + '</time><span title="' + esc(r.activityText) + '">' + esc(r.activityText) + '</span>' : '') + '</td>';
     if (key === 'since') return '<td class="c-since">' + (r.since ? '<span class="c-unit">seit </span><time datetime="' + esc(r.since) + '">' + esc(fmtAgo(r.since)) + '</time>' : '') + '</td>';
     return '<td></td>';
   }
