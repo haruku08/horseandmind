@@ -467,7 +467,7 @@ function lastmod(file) {
 }
 
 const clientConfig = JSON.stringify({
-  apiBase: site.apiBase, services: site.services, timezone: site.timezone, email: site.email, zoho: site.zoho,
+  apiBase: site.apiBase, apiForms: site.apiForms || null, zohoBackup: site.zohoBackup || [], services: site.services, timezone: site.timezone, email: site.email, zoho: site.zoho,
   gaId: PROD && site.analytics ? site.analytics.gaId : null,   // Analytics only loads on the live site
   consentBanner: !!site.analytics,                             // the banner also shows on previews
   base: BASE,

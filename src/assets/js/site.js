@@ -3,6 +3,10 @@
   'use strict';
   var CFG = window.HM_CONFIG || {};
   var API = (CFG.apiBase || '').replace(/\/$/, '');
+  /** Does this form use the booking API? (site.json apiForms; the demo uses it for everything) */
+  function usesApi(kind) { return !!API && (API === 'mock' || !CFG.apiForms || CFG.apiForms.indexOf(kind) !== -1); }
+  /** Parallel run: after the API saved it, the form is also posted to Zoho (never in the demo). */
+  function zohoBackup(kind) { return API !== 'mock' && (CFG.zohoBackup || []).indexOf(kind) !== -1; }
   var TZ = CFG.timezone || 'Europe/Zurich';
   var BASE = CFG.base || ''; // subfolder prefix when the site is not served from the domain root
 
@@ -341,14 +345,18 @@
       var data = formToJSON(form);
       if (data.company) { showStatus(form, true, OK_TEXT[kind]); return; } // honeypot: pretend success
       delete data.company;
-      if (!API) {
+      if (!usesApi(kind)) {
         if (sendToZoho(form, kind, data)) return;
         showStatus(form, false, 'Das Formular ist noch nicht verbunden. Bitte schreib mir direkt an ' + (CFG.email || 'info@horseandmind.ch') + '.');
         return;
       }
       var btn = $('button[type="submit"]', form);
       btn.disabled = true;
+      var zohoData = JSON.parse(JSON.stringify(data));
       request('POST', ENDPOINT[kind], data).then(function (res) {
+        // Parallel run: saved in our CRM (which sends the mails) → copy to Zoho, Zoho then opens /danke/.
+        // CRM not reachable or broken (5xx) → Zoho only, so no sign-up is lost.
+        if (zohoBackup(kind) && (res.ok || res.status >= 500) && sendToZoho(form, kind, zohoData)) return;
         if (res.ok) {
           showStatus(form, true, (res.body && res.body.message) || OK_TEXT[kind]);
           form.dispatchEvent(new CustomEvent('hm:booked'));
@@ -358,6 +366,7 @@
           btn.disabled = false;
         }
       }).catch(function () {
+        if (zohoBackup(kind) && sendToZoho(form, kind, zohoData)) return;
         showStatus(form, false, 'Keine Verbindung. Bitte prüfe dein Internet und versuche es nochmals.');
         btn.disabled = false;
       });
@@ -366,7 +375,7 @@
 
   /* Appointment picker (needs the booking API; until then the Calendly fallback stays visible) */
   var picker = $('[data-picker]');
-  if (picker && API) {
+  if (picker && usesApi('appointment')) {
     $('[data-booking-fallback]').hidden = true;
     picker.hidden = false;
     var services = (CFG.services || []);

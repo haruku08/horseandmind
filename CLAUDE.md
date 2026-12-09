@@ -46,6 +46,8 @@ Rebuild of **horseandmind.ch**, the website of Manuela Pattynama (pferdegestütz
 
 11. **Zweite E-Mail + Kontakte zusammenführen (9 Dec 2026, owner):** `contacts.email2` (migration `014_contact_email2.sql`), edited in place on the contact («Zweite E-Mail», shown with «keine Rundmails»), searchable, in the CSV export; forms and the Zoho/bexio imports find a contact by either address (Zoho column «Zweite E-Mail-Adresse», bexio «E-Mail 2»); Rundmails and booking mails go to the main address only (owner). An address can belong to only one contact (main or second). **Merge:** contact page → «Duplikat? Mit anderem Kontakt zusammenführen» (`#kontakt-zusammenfuehren/<id>`, `POST /admin/contacts/{id}/merge {into}`): bookings, notes, tasks, horses move; children with the same name become one (bookings keep them); empty fields filled; the duplicate's e-mail and consents are dropped; then the duplicate is deleted. Tests `api/tests/api/contact_email2_merge.php`. bexio data (9 Dec 2026): 322 already in the CRM, 29 double in bexio, 8 duplicates decided by the owner (corrections by hand, checklist kept outside the repo – personal data), 10 without e-mail skipped, 64 new imported via the Zoho import as a Zoho-format CSV (Manuela's own entry left out).
 
+12. **Camp form → CRM + Zoho in parallel (9 Dec 2026, owner):** `site.json` `apiBase: "/api"`, `apiForms: ["camp"]` (only the camp sign-up uses our API; /termin/ stays on Calendly until Google Calendar is connected), `zohoBackup: ["camp"]`. `site.js`: the camp form posts to the CRM first (the CRM sends the confirmation mail to the family + alert to Manuela), then the same data goes to the Zoho webform as before (backup; Zoho then opens /danke/). CRM unreachable or 5xx → Zoho only, nothing lost; CRM 4xx (input error) → message on the form, nothing sent. GitHub Pages demo (`API_BASE=mock`) never posts to Zoho. To end the parallel run: `zohoBackup: []`.
+
 ## Options considered and set aside
 
 - ~~PHP on the shared host~~ – first dropped over security/maintenance concerns; **chosen after all on 15 Nov 2026** (data on own hosting). Supabase/Workers set aside instead.
@@ -98,7 +100,7 @@ Website:
 - [x] 22 Nov 2026: kids 1:1 price = «Auf Anfrage» (owner); Starlett/Zappa texts written from the owner's brief (Starlett cute and fine, Zappa nice and gentle). Camp price confirmed CHF 360 (15 Nov 2026, camps.json price; null shows [PREIS CAMP])
 - [x] 22 Nov 2026: AGB + Datenschutz approved by owner, todo boxes removed (Kursort «Anreise» = Google Maps route link, owner 15 Nov 2026)
 - [ ] Original photos to replace the web versions (same file names), photo og-image
-- [ ] Switch forms to Zoho for go-live: `site.json` apiBase `""` (now `"mock"` for the demo); keys are filled. Send one real test lead per form
+- [ ] Camp form now CRM + Zoho (decision 12, 9 Dec 2026): send one real test sign-up, check it in the CRM, the Zoho lead and the confirmation mail; after 1–2 weeks without problems set `zohoBackup: []`
 - [ ] Next camp dates in `camps.json` (all 2026 dates are past)
 - [ ] Legal check of Impressum, Datenschutz (now incl. Google Analytics, Zoho EU, Calendly), AGB
 - [ ] Google Business Profile with Hegifeldstrasse 6B
