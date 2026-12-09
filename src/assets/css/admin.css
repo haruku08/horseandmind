@@ -542,7 +542,7 @@ body.is-login .login { margin: 0 auto; width: 100%; }
 .ctable tbody tr { position: relative; }
 .ctable tbody tr:hover { background: var(--hover); }
 .ctable .c-activity time { white-space: nowrap; }
-.ctable .c-activity span { display: block; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
+.ctable .c-activity span { display: block; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 160px; }
 .ctable .c-name .a-muted { font-size: 11px; }
 .ctable .c-num { font-variant-numeric: tabular-nums; }
 .sort { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 0; border: 0; background: none; cursor: pointer;
@@ -555,9 +555,9 @@ body.is-login .login { margin: 0 auto; width: 100%; }
 
 @media (min-width: 900px) {
   .c-sort-phone { display: none; }
-  .ctable th { text-align: left; padding: 6px var(--s3); background: var(--page); border-bottom: 1px solid var(--line);
+  .ctable th { text-align: left; padding: 6px var(--s2); background: var(--page); border-bottom: 1px solid var(--line);
     font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
-  .ctable td { padding: 10px var(--s3); border-top: 1px solid var(--line); height: 52px; }
+  .ctable td { padding: 10px var(--s2); border-top: 1px solid var(--line); height: 52px; }
   .ctable tbody tr:first-child td { border-top: 0; }
   .ctable th:first-child, .ctable td:first-child { padding-left: var(--s4); }
   .ctable th:last-child, .ctable td:last-child { padding-right: var(--s4); }

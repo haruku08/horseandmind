@@ -67,6 +67,8 @@
   function fmtAgoYear(stamp) {
     return fmtAgo(stamp) + (dayDiff(M.today(), stamp.slice(0, 10)) >= 7 ? ' ' + stamp.slice(0, 4) : '');
   }
+  // Plain date with year: "7. Dez. 2026" (for «Kontakt seit»)
+  function fmtDate(stamp) { var d = new Date(stamp.slice(0, 10) + 'T12:00:00Z'); return d.getUTCDate() + '. ' + MON[d.getUTCMonth()] + ' ' + d.getUTCFullYear(); }
   function addMin(hhmm, min) {
     var t = +hhmm.slice(0, 2) * 60 + +hhmm.slice(3, 5) + min;
     return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0');
@@ -425,11 +427,13 @@
     ['kids', 'Kinder', true, 'text'],
     ['bookings', 'Anfragen', true, 'num'],
     ['activity', 'Letzte Aktivität', true, 'date'],
-    ['since', 'Kontakt seit', false, 'date']
+    ['since', 'Kontakt seit', true, 'date']
   ];
   function stored(key, fallback) { try { var v = JSON.parse(localStorage.getItem(key)); return v == null ? fallback : v; } catch (e) { return fallback; } }
   function store(key, v) { try { localStorage.setItem(key, JSON.stringify(v)); } catch (e) {} }
   var contactCols = stored('hm-crm-contact-cols', CONTACT_COLS.filter(function (c) { return c[2]; }).map(function (c) { return c[0]; }));
+  // 10 Dec 2026: «Kontakt seit» shown by default – also for people who saved their own column choice before
+  if (!stored('hm-crm-since-on', false)) { if (contactCols.indexOf('since') === -1) { contactCols.push('since'); store('hm-crm-contact-cols', contactCols); } store('hm-crm-since-on', true); }
   var contactSort = stored('hm-crm-contact-sort', { key: 'name', dir: 'asc' });
   if (!CONTACT_COLS.some(function (c) { return c[0] === contactSort.key; })) contactSort = { key: 'name', dir: 'asc' };
   function colOn(key) { return key === 'name' || contactCols.indexOf(key) !== -1; }
@@ -509,7 +513,7 @@
     if (key === 'kids') return '<td class="c-kids">' + esc(r.kids) + '</td>';
     if (key === 'bookings') return '<td class="c-num">' + r.bookings + '<span class="c-unit"> ' + (r.bookings === 1 ? 'Anfrage' : 'Anfragen') + '</span></td>';
     if (key === 'activity') return '<td class="c-activity">' + (r.activity ? '<time datetime="' + esc(r.activity) + '">' + esc(fmtAgoYear(r.activity)) + '</time><span title="' + esc(r.activityText) + '">' + esc(r.activityText) + '</span>' : '') + '</td>';
-    if (key === 'since') return '<td class="c-since">' + (r.since ? '<span class="c-unit">seit </span><time datetime="' + esc(r.since) + '">' + esc(fmtAgo(r.since)) + '</time>' : '') + '</td>';
+    if (key === 'since') return '<td class="c-since">' + (r.since ? '<span class="c-unit">seit </span><time datetime="' + esc(r.since) + '">' + esc(fmtDate(r.since)) + '</time>' : '') + '</td>';
     return '<td></td>';
   }
   function contactTable() {
@@ -824,7 +828,7 @@
     var open = all.filter(isOpenPayment).reduce(function (n, b) { return n + b.amount; }, 0);
     var ev = contactEvents(c.id), last = ev[0];
     var html = header(fullName(c), { back: ['#kontakte', 'Kontakte'],
-      sub: esc((c.salutation ? c.salutation + ' · ' : '') + 'Kontakt seit ' + fmtAgo(c.createdAt)) + (c.example ? ' · Beispiel' : '') });
+      sub: esc((c.salutation ? c.salutation + ' · ' : '') + 'Kontakt seit ' + fmtDate(c.createdAt)) + (c.example ? ' · Beispiel' : '') });
     html += '<div class="actions">' + (c.phone ? '<a class="btn" href="tel:' + esc(c.phone.replace(/\s/g, '')) + '">' + icon('phone') + 'Anrufen</a>' : '') +
       (c.email ? '<a class="btn' + (c.phone ? ' btn--ghost' : '') + '" href="mailto:' + esc(c.email) + '">' + icon('mail') + 'E-Mail</a>' : '') +
       '<a class="btn btn--ghost" href="#neu/' + esc(c.id) + '">' + icon('plus') + 'Buchung</a></div>';
