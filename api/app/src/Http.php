@@ -94,18 +94,22 @@ final class Response
         public readonly int $status,
         public readonly array $body = [],
         public array $headers = [],
+        /** Non-JSON body (calendar file); its type comes from $headers['Content-Type']. */
+        public readonly ?string $raw = null,
     ) {}
 
     public function send(): void
     {
         http_response_code($this->status);
-        header('Content-Type: application/json; charset=utf-8');
+        header('Content-Type: ' . ($this->raw !== null ? ($this->headers['Content-Type'] ?? 'text/plain; charset=utf-8') : 'application/json; charset=utf-8'));
         header('Cache-Control: no-store');
         header('X-Content-Type-Options: nosniff');
         header('Referrer-Policy: no-referrer');
         foreach ($this->headers as $k => $v) {
-            header("$k: $v", false);
+            if ($k !== 'Content-Type') {
+                header("$k: $v", false);
+            }
         }
-        echo json_encode($this->body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        echo $this->raw ?? json_encode($this->body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
 }

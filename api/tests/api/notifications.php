@@ -179,3 +179,33 @@ test('/_mailtest sends one example of every mail to one address, token required,
     same(0, (int) $app->db()->value('SELECT COUNT(*) FROM mail_outbox'));
     same(409, call(camp_app(['deploy_token' => DEPLOY_TOKEN]), 'POST', '/_mailtest', ['to' => 'kim@example.ch'], ['X-Deploy-Token' => DEPLOY_TOKEN])->status, 'no mail config');
 });
+
+test('«In Kalender eintragen»: links in both mails and in the booking response; signed .ics download', function () {
+    [$app, $t] = notify_app(['site_url' => 'https://horseandmind.ch']);
+    $r = call($app, 'POST', '/bookings/appointment', appointment_form());
+    same(201, $r->status);
+    $cal = $r->body['calendar'];
+    check((bool) preg_match('#^https://horseandmind\.ch/api/calendar/1-c-[a-f0-9]{24}\.ics$#', $cal['ics']), $cal['ics']);
+    check(str_starts_with($cal['google'], 'https://calendar.google.com/calendar/render?action=TEMPLATE'));
+    check(str_contains($cal['google'], 'dates=20270302T140000%2F20270302T141500') && str_contains($cal['google'], 'ctz=Europe%2FZurich'), $cal['google']);
+
+    $client = sent_to($t, 'thomas.meier@example.ch')[0];
+    $text = mail_text($client['body']);
+    check(str_contains($text, 'Apple Kalender / Outlook: ' . $cal['ics']), $text);
+    check(str_contains($text, 'Google Kalender: https://calendar.google.com/'), $text);
+    check(str_contains($client['body'], 'name="termin.ics"'), 'attachment stays');
+    $alert = mail_text(sent_to($t, 'manuela@example.ch')[0]['body']);
+    check((bool) preg_match('#Apple Kalender / Outlook: (https://horseandmind\.ch/api/calendar/(1-s-[a-f0-9]{24})\.ics)#', $alert, $m), $alert);
+
+    $d = call($app, 'GET', '/calendar/' . $m[2] . '.ics');
+    same(200, $d->status);
+    same('text/calendar; charset=utf-8', $d->headers['Content-Type']);
+    check(str_contains($d->raw, 'SUMMARY:Erstgespräch: Thomas Meier') && str_contains($d->raw, 'LOCATION:Telefon +41 78 222 33 44'), $d->raw);
+    $mine = call($app, 'GET', '/calendar/' . basename($cal['ics'], '.ics') . '.ics');
+    check(str_contains($mine->raw, 'SUMMARY:Erstgespräch mit Manuela Pattynama') && !str_contains($mine->raw, 'Thomas'), $mine->raw);
+
+    same(404, call($app, 'GET', '/calendar/1-c-000000000000000000000000.ics')->status, 'wrong signature');
+    same(404, call($app, 'GET', '/calendar/2-c-' . substr(basename($cal['ics'], '.ics'), 4) . '.ics')->status, 'other booking');
+    $app->db()->run("UPDATE bookings SET status = 'abgesagt'");
+    same(404, call($app, 'GET', '/calendar/' . basename($cal['ics'], '.ics') . '.ics')->status, 'cancelled');
+});

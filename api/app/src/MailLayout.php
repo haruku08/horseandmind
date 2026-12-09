@@ -9,7 +9,8 @@ declare(strict_types=1);
  * Table layout + inline styles, because that's what mail clients render reliably.
  *
  * Content: ['chip' => [text, tone], 'heading', 'intro' => [paragraphs], 'details' => [[label, value]],
- *           'after' => [paragraphs], 'button' => [label, url], 'signature' => string,
+ *           'after' => [paragraphs], 'links' => [[label, url], …] (row of outlined buttons, e.g. «In Kalender eintragen»),
+ *           'later' => [paragraphs after the links], 'button' => [label, url], 'signature' => string,
  *           'preheader' => string (preview line in the inbox, hidden in the mail),
  *           'blocks' => [['h2', text] | ['p', text] | ['ul', [items]] | ['quote', text] | ['details', [[label, value]]]]]
  * Text in blocks may use **bold**; addresses, links and phone numbers become clickable.
@@ -51,6 +52,12 @@ final class MailLayout
         foreach ($c['after'] ?? [] as $p) {
             $parts[] = $p;
         }
+        if (!empty($c['links'])) {
+            $parts[] = implode("\n", array_map(fn ($l) => $l[0] . ': ' . $l[1], $c['links']));
+        }
+        foreach ($c['later'] ?? [] as $p) {
+            $parts[] = $p;
+        }
         foreach ($c['blocks'] ?? [] as [$type, $value]) {
             $parts[] = match ($type) {
                 'h2' => mb_strtoupper(self::plain($value)),
@@ -87,6 +94,14 @@ final class MailLayout
         }
         $card .= self::detailCard($c['details'] ?? [], fn ($v) => self::linkify(nl2br($e((string) $v), false)));
         foreach ($c['after'] ?? [] as $para) {
+            $card .= $p($para);
+        }
+        if (!empty($c['links'])) {
+            // inline-blocks in one paragraph: side by side, wrapping on narrow phones
+            $card .= '<p style="margin:0 0 16px">' . implode(' ', array_map(fn ($l) => '<a href="' . $e($l[1]) . '" style="display:inline-block;margin:0 6px 8px 0;padding:10px 18px;border:1.5px solid ' . self::ACCENT
+                . ';border-radius:999px;font:600 15px/1.2 ' . self::SANS . ';color:' . self::ACCENT . ';text-decoration:none;white-space:nowrap">' . $e($l[0]) . '</a>', $c['links'])) . '</p>';
+        }
+        foreach ($c['later'] ?? [] as $para) {
             $card .= $p($para);
         }
         $rich = fn (string $s, string $style = '') => '<p style="margin:0 0 16px;font:16px/1.6 ' . self::SANS . ';color:' . self::INK . ';' . $style . '">' . self::inline($s) . '</p>';

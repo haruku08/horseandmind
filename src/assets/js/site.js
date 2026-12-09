@@ -357,6 +357,12 @@
         // Parallel run: saved in our CRM (which sends the mails) → copy to Zoho, Zoho then opens /danke/.
         // CRM not reachable or broken (5xx) → Zoho only, so no sign-up is lost.
         if (zohoBackup(kind) && (res.ok || res.status >= 500) && sendToZoho(form, kind, zohoData)) return;
+        if (res.ok && kind === 'appointment') {
+          // Thank-you page with the time and «In Kalender eintragen» (links from the API; no personal data in the URL)
+          try { sessionStorage.setItem('hm-termin', JSON.stringify({ summary: ($('[data-summary]', form) || {}).textContent || '', calendar: (res.body && res.body.calendar) || null })); } catch (e) { /* private mode: page shows without details */ }
+          location.href = BASE + '/termin/danke/';
+          return;
+        }
         if (res.ok) {
           showStatus(form, true, (res.body && res.body.message) || OK_TEXT[kind]);
           form.dispatchEvent(new CustomEvent('hm:booked'));
@@ -372,6 +378,20 @@
       });
     });
   });
+
+  /* Thank-you page after an appointment */
+  var done = $('[data-termin-done]');
+  if (done) {
+    var booked = null;
+    try { booked = JSON.parse(sessionStorage.getItem('hm-termin') || 'null'); } catch (e) { booked = null; }
+    if (booked && booked.summary) { var sum = $('[data-termin-summary]', done); sum.textContent = booked.summary; sum.hidden = false; }
+    var cal = booked && booked.calendar;
+    if (cal && /^https?:\/\//.test(cal.ics) && /^https:\/\/calendar\.google\.com\//.test(cal.google)) {
+      $('[data-cal-ics]', done).href = cal.ics;
+      $('[data-cal-google]', done).href = cal.google;
+      $('[data-termin-calendar]', done).hidden = false;
+    }
+  }
 
   /* Appointment picker (needs the booking API; until then the Calendly fallback stays visible) */
   var picker = $('[data-picker]');

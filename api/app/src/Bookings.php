@@ -132,7 +132,9 @@ final class Bookings
                 ]);
                 $contacts->recordConsents($contactId, $details, $f['source'], $this->ipHash($req));
                 $this->queueMails($bookingId);
-                return [new Response(201, ['message' => $ok]), $bookingId];
+                $b = $db->one('SELECT * FROM bookings WHERE id = ?', [$bookingId]);
+                $calendar = (new Calendar($this->app))->links($b, $db->one('SELECT * FROM contacts WHERE id = ?', [$contactId]), 'c');
+                return [new Response(201, ['message' => $ok] + ($calendar ? ['calendar' => $calendar] : [])), $bookingId];
             });
         });
         if ($bookingId !== null) {

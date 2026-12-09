@@ -155,18 +155,11 @@ final class Notifications
                 ? 'Ich rufe dich zur vereinbarten Zeit unter ' . $c['phone'] . ' an.'
                 : 'Bitte antworte kurz mit deiner Telefonnummer, damit ich dich anrufen kann.';
         }
-        $after[] = 'Im Anhang findest du den Termin für deinen Kalender.';
-        $after[] = 'Falls du den Termin verschieben musst oder Fragen hast, kannst du mich telefonisch erreichen unter ' . self::PHONE . ' oder einfach auf diese E-Mail antworten.';
-        $from = $this->app->config['mail']['from'] ?? null;
-        $ics = Ics::event(
-            'booking-' . $b['id'] . '@horseandmind.ch',
-            (string) $b['start'],
-            $minutes,
-            $name . ' mit Manuela Pattynama',
-            $phoneCall ? 'Kostenloses Erstgespräch am Telefon. Manuela ruft dich an.' : $label . ' bei Horse & Mind',
-            $phoneCall ? 'Telefon' : '',
-            !empty($from['email']) ? ['email' => $from['email'], 'name' => 'Manuela Pattynama'] : null
-        );
+        $cal = new Calendar($this->app);
+        $links = $cal->links($b, $c, 'c');
+        $after[] = $links ? 'Trag den Termin gleich in deinen Kalender ein (die Datei ist auch im Anhang):' : 'Im Anhang findest du den Termin für deinen Kalender.';
+        $later = ['Falls du den Termin verschieben musst oder Fragen hast, kannst du mich telefonisch erreichen unter ' . self::PHONE . ' oder einfach auf diese E-Mail antworten.'];
+        $ics = $cal->ics($b, $c, 'c');
         return [
             'kind' => 'appointment.confirmation',
             'subject' => 'Anmeldebestätigung: ' . $name . ' am ' . self::date($date) . ' um ' . $time . ' Uhr',
@@ -180,6 +173,8 @@ final class Notifications
                 ['Wo', $phoneCall ? 'Am Telefon' : ''],
             ],
             'after' => $after,
+            'links' => $links ? [['Apple Kalender / Outlook', $links['ics']], ['Google Kalender', $links['google']]] : [],
+            'later' => $later,
             'signature' => self::SIGNATURE,
             'attachments' => [['name' => 'termin.ics', 'type' => 'text/calendar; method=PUBLISH; charset=UTF-8', 'content' => $ics]],
         ];
@@ -243,15 +238,12 @@ final class Notifications
             'button' => ['Im CRM öffnen', $site . '/admin/'],
         ];
         if ($b['kind'] === 'appointment') {
-            $minutes = Slots::MINUTES[$b['service']] ?? 60;
-            $alert['attachments'] = [[
-                'name' => 'termin.ics',
-                'type' => 'text/calendar; method=PUBLISH; charset=UTF-8',
-                'content' => Ics::event('booking-' . $b['id'] . '-staff@horseandmind.ch', (string) $b['start'], $minutes,
-                    (self::SERVICES[$b['service']] ?? $b['service']) . ': ' . $name,
-                    "Telefon: {$c['phone']}\nE-Mail: {$c['email']}" . (trim((string) $b['message']) !== '' ? "\n\n" . trim((string) $b['message']) : ''),
-                    $b['service'] === 'erstgespraech' ? 'Telefon ' . $c['phone'] : ''),
-            ]];
+            $cal = new Calendar($this->app);
+            $links = $cal->links($b, $c, 's');
+            if ($links) {
+                $alert['links'] = [['Apple Kalender / Outlook', $links['ics']], ['Google Kalender', $links['google']]];
+            }
+            $alert['attachments'] = [['name' => 'termin.ics', 'type' => 'text/calendar; method=PUBLISH; charset=UTF-8', 'content' => $cal->ics($b, $c, 's')]];
         }
         return $alert;
     }

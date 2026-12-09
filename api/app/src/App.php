@@ -31,6 +31,7 @@ final class App
         $bookings = new Bookings($this);
         $r->add('GET', '/offers', fn () => ['offers' => $offers->upcoming($this->today())]);
         $r->add('GET', '/slots', fn (Request $q) => $bookings->slots($q));
+        $r->add('GET', '/calendar/{token}.ics', fn (Request $q, array $p) => (new Calendar($this))->download($p['token']));
         $r->add('POST', '/bookings/camp', fn (Request $q) => $bookings->camp($q));
         $r->add('POST', '/bookings/appointment', fn (Request $q) => $bookings->appointment($q));
         $r->add('POST', '/contact', fn (Request $q) => $bookings->contact($q));
