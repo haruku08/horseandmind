@@ -59,7 +59,9 @@ final class Mailings
         $m = $this->draft($id);
         $db = $this->app->db();
         $db->run('DELETE FROM mailings WHERE id = ?', [$m['id']]);
-        (new Audit($db))->log((int) $user['id'], 'mailing.delete', 'mailing', 'ml_' . $m['id'], ['subject' => $m['subject']], null);
+        // Keep the whole draft (text + picked recipients) in the change log, so a draft deleted by mistake can be put back.
+        (new Audit($db))->log((int) $user['id'], 'mailing.delete', 'mailing', 'ml_' . $m['id'],
+            array_intersect_key($m, array_flip(['subject', 'preheader', 'body', 'audience', 'created_at', 'updated_at'])), null);
         return ['ok' => true];
     }
 

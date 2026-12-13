@@ -166,3 +166,25 @@ test('back to all contacts with audience null', function () {
     $m = admin_call($app, $cookies, 'GET', '/admin/data')->body['mailings'][0];
     same([null, 3], [$m['audience'], $m['reach']['recipients']]);
 });
+
+test('a deleted draft stays recoverable: full text + picked recipients in the change log, Rundmails in the nightly backup', function () {
+    [$app, $cookies, $csrf] = mailing_ready();
+    $id = mailing_create($app, $cookies, $csrf);
+    $petra = (int) $app->db()->value("SELECT id FROM contacts WHERE email = 'petra@example.ch'");
+    same(200, admin_call($app, $cookies, 'PATCH', '/admin/mailings/' . $id, ['audience' => ['contactIds' => ['c_' . $petra]]], $csrf)->status);
+
+    $dir = sys_get_temp_dir() . '/hm-ml-bk-' . bin2hex(random_bytes(4));
+    mkdir($dir);
+    $file = (new Backup($app->db(), new Crypto($app->config['secret_key'])))->create($dir);
+    $data = (new Backup($app->db(), new Crypto($app->config['secret_key'])))->read($file);
+    same(1, count($data['tables']['mailings'] ?? []), 'the draft is in the backup');
+    same(MAILING_BODY, $data['tables']['mailings'][0]['body']);
+    array_map('unlink', glob("$dir/*") ?: []);
+    rmdir($dir);
+
+    same(200, admin_call($app, $cookies, 'DELETE', '/admin/mailings/' . $id, [], $csrf)->status);
+    $log = json_decode((string) $app->db()->value("SELECT before_json FROM audit_log WHERE action = 'mailing.delete'"), true);
+    same('Horse & Mind zieht um', $log['subject']);
+    same(MAILING_BODY, $log['body']);
+    same([$petra], json_decode($log['audience'], true));
+});

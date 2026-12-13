@@ -2086,7 +2086,10 @@
       var tp = MAIL_TEMPLATES.filter(function (x) { return x.key === t.getAttribute('data-template'); })[0];
       save(M.createMailing({ subject: tp.subject, preheader: tp.preheader, body: tp.body }), null, 'Entwurf angelegt').then(function (r) { location.hash = '#rundmail/' + r.id; }, function () {});
     }
-    if (a === 'mailing-delete' && confirm('Diesen Entwurf löschen?')) {
+    if (a === 'mailing-delete' && (function () {
+      var dm = mailing(t.getAttribute('data-id')), n = dm && dm.audience ? dm.audience.contactIds.length : 0;
+      return confirm('Entwurf «' + (dm ? dm.subject : '') + '» wirklich löschen?' + (n ? '\n\nDie ausgewählten ' + n + ' Empfängerinnen und Empfänger gehen damit auch verloren.' : '') + '\n\nZum Versenden nicht löschen – einfach «Senden» wählen.');
+    })()) {
       save(M.deleteMailing(t.getAttribute('data-id')), null, 'Entwurf gelöscht').then(function () { location.hash = '#rundmails'; }, function () {});
     }
     if (a === 'mailing-cancel' && confirm('Den Versand stoppen? Wer die E-Mail schon bekommen hat, behält sie.')) {
