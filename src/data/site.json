@@ -62,8 +62,16 @@
     "addressRegion": "ZH",
     "addressCountry": "CH"
   },
-  "_venue_help": "Course location (schema.org Event location, llms.txt). null = none shown. Binzenloo (Eidbergstrasse 57, 8405 Winterthur) switched off 29 Nov 2026 – new location (svevatoka) follows mid-December 2026.",
-  "venue": null,
+  "_venue_help": "Course location (schema.org Event location, llms.txt). null = none shown. Binzenloo (Eidbergstrasse 57, 8405 Winterthur) switched off 29 Nov 2026; Svevatoka Hof since 13 Dec 2026 (offers from 4 Jan 2027).",
+  "venue": {
+    "name": "Svevatoka Hof",
+    "address": {
+      "streetAddress": "Hulmenweg",
+      "postalCode": "8405",
+      "addressLocality": "Winterthur",
+      "addressCountry": "CH"
+    }
+  },
   "areaServed": [
     "Winterthur",
     "Kanton Zürich"

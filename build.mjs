@@ -316,7 +316,7 @@ function serviceFor(o, meta) {
     ...(o.price ? { offers: { '@type': 'Offer', price: o.price, priceCurrency: 'CHF', url: site.siteUrl + o.url } } : {})
   };
 }
-// site.json → venue: null while there is no course location to show (Binzenloo switched off 29 Nov 2026).
+// site.json → venue: course location (Svevatoka Hof since 13 Dec 2026); null = none shown.
 const venue = site.venue ? {
   '@type': 'Place',
   name: site.venue.name,
@@ -419,6 +419,7 @@ const MENU = [
   { key: 'camps', label: 'Camps', href: '/kids/land-der-gefuehle/' },
   { key: 'ueber', label: 'Über mich', href: '/ueber-uns/', photo: 'manuela-mit-pferd', photoAlt: 'Manuela Pattynama mit zwei Pferden', links: [
     ['Manuela Pattynama', '/ueber-uns/', 'Mein Weg zu den Pferden'],
+    ['Kursort', '/ueber-uns/kursort-svevatoka-hof-winterthur/', 'Svevatoka Hof, Winterthur-Eidberg'],
     ['Partner', '/ueber-uns/meine-partner/', 'Mit wem ich zusammenarbeite']] },
   { key: 'kontakt', label: 'Kontakt', href: '/kontakt/' }
 ];
