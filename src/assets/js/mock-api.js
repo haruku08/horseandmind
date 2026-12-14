@@ -608,6 +608,29 @@
       });
     },
     cancelMailing: function () { throw userError('Diese Rundmail wird gerade nicht gesendet.'); },
+    // Same as POST /admin/bounces: every address in the text matched against the contacts.
+    bounces: function (text, mode) {
+      text = String(text || '');
+      if (!text.trim()) throw userError('Bitte füge die Liste mit den unzustellbaren Adressen ein.');
+      var found = (text.toLowerCase().match(/[a-z0-9._%+'-]+@[a-z0-9.-]+\.[a-z]{2,}/g) || []).map(function (a) { return a.replace(/^[.'-]+|[.'-]+$/g, ''); })
+        .filter(function (a, i, all) { return all.indexOf(a) === i; });
+      if (!found.length) throw userError('Im eingefügten Text ist keine E-Mail-Adresse zu finden.');
+      var run = mode === 'run';
+      return (run ? change : function (fn) { return fn(read()); })(function (db) {
+        var r = { dryRun: !run, demo: true, found: found.length, mark: [], already: [], second: [], unknown: [], ignored: [], marked: 0 };
+        found.forEach(function (a) {
+          var main = db.contacts.filter(function (c) { return (c.email || '').toLowerCase() === a; })[0];
+          var sec = !main && db.contacts.filter(function (c) { return (c.email2 || '').toLowerCase() === a; })[0];
+          var row = function (c) { return { id: c.id, name: (c.firstName + ' ' + c.lastName).trim(), email: a }; };
+          if (/@horseandmind\.ch$/.test(a) || /^(mailer-daemon|postmaster|no-?reply|do-?not-?reply|bounces?|abuse|root|cpanel|exim)[^@]*@/.test(a)) r.ignored.push(a);
+          else if (main) { if (main.noMail || r.mark.some(function (x) { return x.id === main.id; })) r.already.push(row(main)); else r.mark.push(row(main)); }
+          else if (sec) r.second.push(row(sec));
+          else r.unknown.push(a);
+        });
+        if (run) r.mark.forEach(function (x) { db.contacts.filter(function (c) { return c.id === x.id; })[0].noMail = true; r.marked++; });
+        return r;
+      });
+    },
     // Same as POST /admin/contacts/{id}/merge: everything moves to «into», children with the same name become one.
     mergeContact: function (id, intoId) {
       change(function (db) {

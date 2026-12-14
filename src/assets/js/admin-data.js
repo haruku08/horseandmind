@@ -64,7 +64,7 @@
       setStatus: later(MOCK.setStatus), setWaitlist: later(MOCK.setWaitlist), addNote: later(MOCK.addNote), updateBooking: later(MOCK.updateBooking),
       setSeats: later(MOCK.setSeats), setAvailability: later(MOCK.setAvailability),
       updateContact: later(MOCK.updateContact), updateChild: later(MOCK.updateChild),
-      createBooking: later(MOCK.createBooking), deleteContact: later(MOCK.deleteContact), mergeContact: later(MOCK.mergeContact),
+      createBooking: later(MOCK.createBooking), deleteContact: later(MOCK.deleteContact), mergeContact: later(MOCK.mergeContact), bounces: later(MOCK.bounces),
       resendMail: function () { return Promise.reject(fail('Im Demo-Modus werden keine E-Mails gesendet.')); },
       bulk: sequence,
       mailings: MOCK.mailings, mailingAudience: MOCK.mailingAudience,
@@ -179,6 +179,8 @@
     },
     bexioDeleteFile: function () { return api('DELETE', '/admin/import/bexio/file', {}); },
     bexioRun: function (mode) { return mode === 'run' ? write('POST', '/admin/import/bexio', { mode: 'run' }) : api('POST', '/admin/import/bexio', { mode: 'dry' }); },
+    /** Unzustellbare Adressen: pasted text → dry run report, or «run» = mark them «Keine Rundmails». */
+    bounces: function (text, mode) { return mode === 'run' ? write('POST', '/admin/bounces', { text: text, mode: 'run' }) : api('POST', '/admin/bounces', { text: text, mode: 'dry' }); },
     createMember: function (f) { return write('POST', '/admin/team', f); },
     updateMember: function (id, f) { return write('PATCH', '/admin/team/' + encodeURIComponent(id), f); },
     deleteMember: function (id) { return write('DELETE', '/admin/team/' + encodeURIComponent(id), {}); },

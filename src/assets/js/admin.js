@@ -874,7 +874,7 @@
     opts = opts || {};
     var id = 'f-' + name.replace(/[^a-z0-9]/gi, '-');
     return '<div class="field' + (opts.wide ? ' field--wide' : '') + '"><label for="' + id + '">' + esc(label) + (opts.required ? ' <span class="req" aria-hidden="true">*</span>' : '') + '</label>' +
-      (opts.textarea ? '<textarea id="' + id + '" name="' + esc(name) + '" rows="3">' + esc(value) + '</textarea>'
+      (opts.textarea ? '<textarea id="' + id + '" name="' + esc(name) + '" rows="' + (opts.rows || 3) + '">' + esc(value) + '</textarea>'
         : '<input id="' + id + '" name="' + esc(name) + '" type="' + (opts.type || 'text') + '" value="' + esc(value == null ? '' : value) + '"' +
           (opts.required ? ' required' : '') + (opts.autocomplete ? ' autocomplete="' + opts.autocomplete + '"' : ' autocomplete="off"') +
           (opts.inputmode ? ' inputmode="' + opts.inputmode + '"' : '') + (opts.min != null ? ' min="' + opts.min + '"' : '') + (opts.max != null ? ' max="' + opts.max + '"' : '') + '>') + '</div>';
@@ -1199,8 +1199,45 @@
     return html;
   }
 
+  /* ---------- Unzustellbare Adressen (bounces) ---------- */
+  var bounceState = { text: '', report: null };
+  function bounceList(title, items, open, hint) {
+    if (!items.length) return '';
+    return '<section class="card"><details class="fold"' + (open ? ' open' : '') + '><summary><h2>' + esc(title) + ' (' + items.length + ')</h2></summary>' +
+      (hint ? '<p class="a-muted">' + hint + '</p>' : '') + '<ul class="people">' +
+      items.map(function (x) {
+        return typeof x === 'string' ? '<li><span><span>' + esc(x) + '</span></span></li>'
+          : '<li><a href="#kontakt/' + esc(x.id) + '"><strong>' + esc(x.name || x.email) + '</strong><span class="a-muted">' + esc(x.email) + '</span></a></li>';
+      }).join('') + '</ul></details></section>';
+  }
+  function viewBounces() {
+    var r = bounceState.report;
+    var html = header('Unzustellbare Adressen', { back: ['#rundmails', 'Rundmails'], sub: 'Adressen, bei denen eine Rundmail zurückkam, bekommen keine Rundmails mehr.' });
+    html += '<section class="card"><h2>So geht’s</h2><ol class="steps-list">' +
+      '<li>In cPanel unter <strong>E-Mail → Track Delivery</strong> «Show Failures» einschalten, die Liste markieren und kopieren. Oder: den Text der Rückläufer-Mails («Mail delivery failed», «Undelivered Mail») aus dem Postfach kopieren.</li>' +
+      '<li>Hier einfügen und <strong>Prüfen</strong>. Alle E-Mail-Adressen im Text werden mit den Kontakten verglichen – dabei wird nichts gespeichert.</li>' +
+      '<li><strong>Markieren</strong>: die gefundenen Kontakte bekommen «Keine Rundmails» und eine Notiz. Stimmt eine Adresse doch, auf dem Kontakt den Haken wieder entfernen.</li></ol>' +
+      '<p class="a-muted">Unsere eigenen Adressen und Absender wie «mailer-daemon» werden übersprungen. Buchungsbestätigungen gehen weiterhin an alle.</p></section>';
+    html += '<form class="card" data-form="bounces" novalidate><h2>Liste einfügen</h2>' +
+      field('text', 'Text mit den unzustellbaren Adressen', bounceState.text, { textarea: true, wide: true, rows: 8 }) + formError() +
+      '<div class="form-end"><button class="btn" type="submit">Prüfen</button>' +
+      (r && r.dryRun && r.mark.length ? '<button type="button" class="btn btn--danger" data-action="bounces-run">' + r.mark.length + (r.mark.length === 1 ? ' Kontakt' : ' Kontakte') + ' markieren</button>' : '') + '</div></form>';
+    if (!r) return html;
+    var head = r.dryRun ? 'Prüfung – nichts gespeichert' : 'Erledigt';
+    var line = r.dryRun
+      ? (r.mark.length ? r.mark.length + ' von ' + r.found + ' Adressen gehören zu Kontakten, die noch Rundmails bekommen.' : 'Keine der ' + r.found + ' Adressen muss markiert werden.')
+      : r.marked + (r.marked === 1 ? ' Kontakt bekommt' : ' Kontakte bekommen') + ' keine Rundmails mehr.';
+    html += '<section class="card" role="status"><h2>' + head + '</h2><p>' + esc(line) + '</p>' + (r.demo && !r.dryRun ? '<p class="a-muted">Demo: nur in diesem Browser gespeichert.</p>' : '') + '</section>';
+    html += bounceList(r.dryRun ? 'Wird markiert' : 'Markiert', r.mark, true);
+    html += bounceList('Schon abgemeldet', r.already, false);
+    html += bounceList('Nur zweite E-Mail eines Kontakts', r.second, true, 'Rundmails gehen nur an die Haupt-E-Mail – hier ändert sich nichts. Am besten die zweite Adresse auf dem Kontakt löschen.');
+    html += bounceList('Nicht im CRM', r.unknown, false);
+    html += bounceList('Übersprungen', r.ignored, false, 'Eigene Adressen und Absender des Mailsystems.');
+    return html;
+  }
+
   function viewMore() {
-    var links = [['#termine', 'clock', 'Kalender', 'Termine und Verfügbarkeit'], ['#camps', 'tent', 'Camps', 'Daten, Plätze, Teilnehmerlisten'], ['#stall', 'horse', 'Stall', 'Unsere Pferde und Pensionäre'], ['#team', 'user', 'Team', 'Helferinnen, Rollen, Einsätze'], ['#rundmails', 'mail', 'Rundmails', 'Info-E-Mail an alle Kontakte']];
+    var links = [['#termine', 'clock', 'Kalender', 'Termine und Verfügbarkeit'], ['#camps', 'tent', 'Camps', 'Daten, Plätze, Teilnehmerlisten'], ['#stall', 'horse', 'Stall', 'Unsere Pferde und Pensionäre'], ['#team', 'user', 'Team', 'Helferinnen, Rollen, Einsätze'], ['#rundmails', 'mail', 'Rundmails', 'Info-E-Mail an alle Kontakte'], ['#unzustellbar', 'mail', 'Unzustellbare Adressen', 'Rückläufer einfügen – keine Rundmails mehr an diese Adressen']];
     if (LIVE) links.push(['#konto', 'user', 'Konto & Zugänge', 'Passwort, Zwei-Faktor, Personen einladen'], ['#import', 'download', 'Zoho-Import', 'Kontakte und Abschlüsse aus Zoho – werden Buchungen'], ['#bexio', 'download', 'bexio-Import', 'Adressen aus bexio abgleichen, fehlende Kontakte ergänzen']);
     links.push(['/', 'home', 'Website', 'horseandmind.ch']);
     return header('Mehr') + '<div class="list">' + links.map(function (l) {
@@ -1637,6 +1674,7 @@
         (pr.pending ? '<dt>Noch in der Warteschlange</dt><dd>' + pr.pending + ' <span class="a-muted">(etwa 100 pro Stunde, damit der Mailserver nicht blockiert)</span></dd>' : '') +
         (pr.failed ? '<dt>Fehlgeschlagen</dt><dd>' + pr.failed + ' <span class="a-muted">(Adresse prüfen)</span></dd>' : '') +
         (pr.cancelled ? '<dt>Gestoppt</dt><dd>' + pr.cancelled + '</dd>' : '') +
+        (m.status !== 'queued' || !pr.pending ? '<dt>Rückläufer</dt><dd><a class="more" href="#unzustellbar">Unzustellbare Adressen eintragen ›</a></dd>' : '') +
         (m.queuedAt ? '<dt>Gestartet</dt><dd>' + esc(fmtDay(m.queuedAt.slice(0, 10))) + ', ' + esc(m.queuedAt.slice(11, 16)) + '</dd>' : '') + '</dl>' +
         (m.status === 'queued' ? '<p><button type="button" class="btn btn--ghost" data-action="mailing-cancel" data-id="' + esc(m.id) + '">' + icon('x') + 'Versand stoppen</button></p>' : '') +
         (done < m.recipients && m.status === 'queued' ? '<p class="a-muted">Du kannst das Fenster schliessen – der Server sendet weiter.</p>' : '') + '</section>';
@@ -1850,7 +1888,7 @@
 
   /* ---------- router ---------- */
   var TAB_OF = { heute: 'heute', anfragen: 'anfragen', anfrage: 'anfragen', neu: 'anfragen', aufgaben: 'aufgaben', aufgabe: 'aufgaben', 'aufgabe-neu': 'aufgaben',
-    termine: 'termine', verfuegbarkeit: 'termine', camps: 'camps', camp: 'camps', kontakte: 'kontakte', kontakt: 'kontakte', 'kontakt-loeschen': 'kontakte', 'kontakt-zusammenfuehren': 'kontakte', konto: 'konto', mehr: 'mehr', team: 'team', person: 'team', 'person-neu': 'team', stall: 'stall', pferd: 'stall', 'pferd-neu': 'stall', import: 'import', bexio: 'import', rundmails: 'rundmails', rundmail: 'rundmails' };
+    termine: 'termine', verfuegbarkeit: 'termine', camps: 'camps', camp: 'camps', kontakte: 'kontakte', kontakt: 'kontakte', 'kontakt-loeschen': 'kontakte', 'kontakt-zusammenfuehren': 'kontakte', konto: 'konto', mehr: 'mehr', team: 'team', person: 'team', 'person-neu': 'team', stall: 'stall', pferd: 'stall', 'pferd-neu': 'stall', import: 'import', bexio: 'import', rundmails: 'rundmails', rundmail: 'rundmails', unzustellbar: 'rundmails' };
   // On phones these live behind «Mehr»
   var UNDER_MORE = { termine: 1, camps: 1, konto: 1, mehr: 1, team: 1, stall: 1, import: 1, bexio: 1, rundmails: 1 };
   var current = '';
@@ -1868,7 +1906,7 @@
       camps: viewCamps, camp: viewCamp, kontakte: viewContacts, kontakt: viewContact,
       'kontakt-loeschen': viewContactDelete, 'kontakt-zusammenfuehren': viewContactMerge, neu: viewNewBooking, konto: viewAccount,
       heute: viewToday, aufgaben: viewTasks, aufgabe: viewTaskForm, 'aufgabe-neu': viewTaskForm, mehr: viewMore,
-      team: viewTeam, person: viewMember, 'person-neu': viewMemberNew, stall: viewStable, pferd: viewHorse, 'pferd-neu': viewHorseNew, import: viewImport, bexio: viewBexio, rundmails: viewMailings, rundmail: viewMailing
+      team: viewTeam, person: viewMember, 'person-neu': viewMemberNew, stall: viewStable, pferd: viewHorse, 'pferd-neu': viewHorseNew, import: viewImport, bexio: viewBexio, rundmails: viewMailings, rundmail: viewMailing, unzustellbar: viewBounces
     };
     app.innerHTML = (views[route] || viewToday)(id);
     if (route === 'rundmail' && mailing(id)) fillPreview(mailing(id));
@@ -2104,6 +2142,10 @@
         say(r && r.demo ? 'Demo: im Demo-Modus wird keine E-Mail gesendet' : 'Testmail an ' + r.to + ' gesendet'); render(true);
       }, function () {}).finally(function () { t.disabled = false; });
     }
+    if (a === 'bounces-run' && confirm('Jetzt ' + bounceState.report.mark.length + ' Kontakte als «Keine Rundmails» markieren?')) {
+      t.disabled = true; t.textContent = 'Wird gespeichert …';
+      save(M.bounces(bounceState.text, 'run'), null).then(function (r) { bounceState.report = r; render(true); }, function () { render(true); });
+    }
     if (a === 'bexio-dry') {
       t.disabled = true; t.textContent = 'Probelauf läuft …';
       save(M.bexioRun('dry'), null).then(function (r) { bexioState.report = r; render(true); }, function () { render(true); });
@@ -2281,6 +2323,9 @@
     if (f === 'note') {
       if (!v.text.trim()) return;
       save(M.addNote(bookingId(), v.text), form, 'Notiz gespeichert').then(function () { render(true); }, function () {});
+    }
+    if (f === 'bounces') {
+      save(M.bounces(v.text, 'dry'), form).then(function (r) { bounceState.text = v.text; bounceState.report = r; render(true); var o = app.querySelector('[role=status]'); if (o) o.scrollIntoView({ block: 'nearest' }); }, function () {});
     }
     if (f === 'mapping') {
       var mp = {}; Array.prototype.forEach.call(form.querySelectorAll('select[name]'), function (sel) { mp[sel.name] = sel.value; });

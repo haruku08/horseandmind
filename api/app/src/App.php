@@ -95,6 +95,8 @@ final class App
         $r->add('POST', '/admin/mailings/{id}/test', fn (Request $q, array $p) => $mailings->test($q, $p['id']));
         $r->add('POST', '/admin/mailings/{id}/send', fn (Request $q, array $p) => $mailings->send($q, $p['id']));
         $r->add('POST', '/admin/mailings/{id}/cancel', fn (Request $q, array $p) => $mailings->cancel($q, $p['id']));
+        $bounces = new Bounces($this);
+        $r->add('POST', '/admin/bounces', fn (Request $q) => $bounces->run($q));
         $r->add('POST', '/admin/mails/{id}/resend', fn (Request $q, array $p) => $records->resendMail($q, $p['id']));
         $r->add('POST', '/_deploy', fn (Request $q) => (new Deploy($this))->run($q));
         $r->add('POST', '/_mailtest', fn (Request $q) => (new Deploy($this))->mailTest($q));
