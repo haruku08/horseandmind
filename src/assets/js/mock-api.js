@@ -607,6 +607,40 @@
         return { ok: true, recipients: n, hours: Math.round(n / 10) / 10, demo: true };
       });
     },
+    // Same as POST /admin/mailings/{id}/resend (demo: every contact with e-mail counts as a recipient of the sent mail).
+    resendMailing: function (id, text, mode) {
+      text = String(text || '').replace(/\r/g, '');
+      if (!text.trim()) throw userError('Bitte füge die Fehlerliste aus «Track Delivery» ein.');
+      var SUSP = /outgoing mail suspension|enforce_mail_permissions|has exceeded the max (emails|defers)/i, RE = /[a-z0-9._%+'-]+@[a-z0-9.-]+\.[a-z]{2,}/g;
+      var entries = /^\s*Event\s*:/mi.test(text) ? text.split(/^(?=\s*Event\s*:)/mi) : text.split('\n'), found = [];
+      entries.forEach(function (e) {
+        if (!SUSP.test(e)) return;
+        var sm = /Sender\s+(\S+@\S+)\s+has an outgoing/i.exec(e), sender = sm ? sm[1].toLowerCase().replace(/\.$/, '') : '';
+        var rm = /^\s*Recipient\s*:\s*(.+)$/mi.exec(e);
+        ((rm ? rm[1] : e).toLowerCase().match(RE) || []).forEach(function (a) { if (a !== sender && found.indexOf(a) === -1) found.push(a); });
+      });
+      if (!found.length) throw userError('Im Text steht keine Zeile mit «outgoing mail suspension». Bitte in «Track Delivery» die Fehler (Failures) kopieren.');
+      var run = mode === 'run';
+      return (run ? change : function (fn) { return fn(read()); })(function (db) {
+        var m = db.mailings.filter(function (x) { return x.id === id; })[0];
+        if (!m) throw userError('Diese Rundmail gibt es nicht.');
+        if (m.status === 'draft') throw userError('Diese Rundmail wurde noch nicht gesendet.');
+        var r = { dryRun: !run, demo: true, found: found.length, missed: [], unsubscribed: [], gone: [], other: [] };
+        found.forEach(function (a) {
+          var c = db.contacts.filter(function (x) { return (x.email || '').toLowerCase() === a; })[0];
+          if (!c) { r.other.push(a); return; }
+          var row = { id: c.id, name: (c.firstName + ' ' + c.lastName).trim(), email: c.email };
+          if (c.noMail) r.unsubscribed.push(row); else r.missed.push(row);
+        });
+        if (run) {
+          if (!r.missed.length) throw userError('Niemand aus der Liste muss die Rundmail nochmals bekommen.');
+          var n = { id: uid('ml'), status: 'draft', subject: m.subject, preheader: m.preheader, body: m.body, audience: { contactIds: r.missed.map(function (x) { return x.id; }) },
+            recipients: 0, progress: { sent: 0, pending: 0, failed: 0, cancelled: 0 }, tested: false, queuedAt: null, createdAt: nowStamp(), updatedAt: nowStamp() };
+          db.mailings.push(n); r.id = n.id;
+        }
+        return r;
+      });
+    },
     cancelMailing: function () { throw userError('Diese Rundmail wird gerade nicht gesendet.'); },
     // Same as POST /admin/bounces: every address in the text matched against the contacts.
     bounces: function (text, mode) {

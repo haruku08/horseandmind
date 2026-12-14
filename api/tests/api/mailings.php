@@ -205,3 +205,28 @@ test('mail.bulk_from: Rundmails (and their test mail) leave from their own mailb
     $app->mailer()->send(['to_email' => 'x@example.ch', 'to_name' => 'X', 'subject' => 'Buchung', 'body_text' => 'Hallo', 'body_html' => '<p>Hallo</p>']);
     same('m@example.ch', $t->sent[0]['from'], 'booking mails keep the main sender');
 });
+
+test('resend: Track Delivery «outgoing mail suspension» entries → who missed it → new draft only for them', function () {
+    [$app, $cookies, $csrf] = mailing_ready();
+    $id = mailing_create($app, $cookies, $csrf);
+    same(409, admin_call($app, $cookies, 'POST', '/admin/mailings/' . $id . '/resend', ['text' => 'x'], $csrf)->status, 'not for drafts');
+    admin_call($app, $cookies, 'POST', '/admin/mailings/' . $id . '/test', [], $csrf);
+    same(200, admin_call($app, $cookies, 'POST', '/admin/mailings/' . $id . '/send', ['confirm' => '3'], $csrf)->status);
+    $app->outbox()->send(null, time() + 7200);
+    $detail = "Event:\tfailure error\nFrom Address:\tm@example.ch\nRecipient:\tPetra@example.ch\nRouter:\tenforce_mail_permissions\nResult:\tSender m@example.ch has an outgoing mail suspension. Message discarded.\n"
+        . "Event:\tfailure error\nRecipient:\truedi@example.ch\nResult:\t550 5.1.1 User unknown\n"
+        . "Event:\tfailure error\nRecipient:\tfremd@example.org\nResult:\tSender m@example.ch has an outgoing mail suspension. Message discarded.\n";
+    $r = admin_call($app, $cookies, 'POST', '/admin/mailings/' . $id . '/resend', ['text' => $detail], $csrf);
+    same(200, $r->status, json_encode($r->body));
+    same([true, ['petra@example.ch'], ['fremd@example.org']], [$r->body['dryRun'], array_column($r->body['missed'], 'email'), $r->body['other']]);
+    same(1, (int) $app->db()->value('SELECT COUNT(*) FROM mailings'), 'dry run creates nothing');
+    // table copy (one line per entry) works the same; the real bounce (ruedi) is not resent
+    $table = "failure\thoraeand\tm@example.ch\tpetra@example.ch\tSender m@example.ch has an outgoing mail suspension. Message discarded.\nfailure\thorseand\tm@example.ch\truedi@example.ch\t550 User unknown";
+    same(['petra@example.ch'], Mailings::suspended($table));
+    $r = admin_call($app, $cookies, 'POST', '/admin/mailings/' . $id . '/resend', ['text' => $table, 'mode' => 'run'], $csrf);
+    same(200, $r->status, json_encode($r->body));
+    $new = $app->db()->one('SELECT * FROM mailings WHERE id = ?', [(int) substr($r->body['id'], 3)]);
+    $petra = (int) $app->db()->value("SELECT id FROM contacts WHERE email = 'petra@example.ch'");
+    same(['draft', 'Horse & Mind zieht um', json_encode([$petra]), null], [$new['status'], $new['subject'], $new['audience'], $new['test_sent_at']]);
+    same(400, admin_call($app, $cookies, 'POST', '/admin/mailings/' . $id . '/resend', ['text' => 'ruedi@example.ch 550 User unknown'], $csrf)->status, 'needs suspension entries');
+});

@@ -69,7 +69,7 @@
       bulk: sequence,
       mailings: MOCK.mailings, mailingAudience: MOCK.mailingAudience,
       createMailing: later(MOCK.createMailing), updateMailing: later(MOCK.updateMailing), deleteMailing: later(MOCK.deleteMailing),
-      testMailing: later(MOCK.testMailing), sendMailing: later(MOCK.sendMailing), cancelMailing: later(MOCK.cancelMailing),
+      testMailing: later(MOCK.testMailing), sendMailing: later(MOCK.sendMailing), resendMailing: later(MOCK.resendMailing), cancelMailing: later(MOCK.cancelMailing),
       reset: MOCK.reset, onChange: MOCK.onChange
     };
     return;
@@ -214,6 +214,7 @@
     updateMailing: function (id, f) { return write('PATCH', '/admin/mailings/' + encodeURIComponent(id), f); },
     deleteMailing: function (id) { return write('DELETE', '/admin/mailings/' + encodeURIComponent(id), {}); },
     testMailing: function (id) { return write('POST', '/admin/mailings/' + encodeURIComponent(id) + '/test', {}); },
+    resendMailing: function (id, text, mode) { return mode === 'run' ? write('POST', '/admin/mailings/' + encodeURIComponent(id) + '/resend', { text: text, mode: 'run' }) : api('POST', '/admin/mailings/' + encodeURIComponent(id) + '/resend', { text: text, mode: 'dry' }); },
     sendMailing: function (id, confirmCount) { return write('POST', '/admin/mailings/' + encodeURIComponent(id) + '/send', { confirm: confirmCount }); },
     cancelMailing: function (id) { return write('POST', '/admin/mailings/' + encodeURIComponent(id) + '/cancel', {}); },
 

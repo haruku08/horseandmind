@@ -94,6 +94,7 @@ final class App
         $r->add('DELETE', '/admin/mailings/{id}', fn (Request $q, array $p) => $mailings->delete($q, $p['id']));
         $r->add('POST', '/admin/mailings/{id}/test', fn (Request $q, array $p) => $mailings->test($q, $p['id']));
         $r->add('POST', '/admin/mailings/{id}/send', fn (Request $q, array $p) => $mailings->send($q, $p['id']));
+        $r->add('POST', '/admin/mailings/{id}/resend', fn (Request $q, array $p) => $mailings->resend($q, $p['id']));
         $r->add('POST', '/admin/mailings/{id}/cancel', fn (Request $q, array $p) => $mailings->cancel($q, $p['id']));
         $bounces = new Bounces($this);
         $r->add('POST', '/admin/bounces', fn (Request $q) => $bounces->run($q));

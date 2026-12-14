@@ -130,6 +130,98 @@ final class Mailings
         return ['ok' => true, 'recipients' => count($to), 'hours' => round(count($to) / $perHour, 1)];
     }
 
+    public const SUSPENSION = '/outgoing mail suspension|enforce_mail_permissions|has exceeded the max (emails|defers)/i';
+
+    /**
+     * POST /admin/mailings/{id}/resend {text, mode: dry|run} – who didn't get a sent Rundmail.
+     * The owner pastes cPanel «Track Delivery» failures. Only entries our own server dropped because the
+     * sender was blocked («outgoing mail suspension») count; real bounces are left out. Those addresses are
+     * matched with this Rundmail's recipients (the CRM counted them as sent: mail() had accepted them).
+     * run = a new draft with the same text, addressed only to them – test mail and typed count as always.
+     */
+    public function resend(Request $req, string $id): array
+    {
+        [$user] = $this->app->auth()->require($req, true);
+        $m = $this->find($id);
+        if ($m['status'] === 'draft') {
+            throw new HttpError(409, 'Diese Rundmail wurde noch nicht gesendet.');
+        }
+        $text = $req->body['text'] ?? '';
+        if (!is_string($text) || trim($text) === '') {
+            throw new HttpError(400, 'Bitte füge die Fehlerliste aus «Track Delivery» ein.');
+        }
+        if (strlen($text) > Bounces::MAX_TEXT) {
+            throw new HttpError(400, 'Der Text ist zu lang. Bitte in mehreren Teilen einfügen.');
+        }
+        $addresses = self::suspended($text);
+        if (!$addresses) {
+            throw new HttpError(400, 'Im Text steht keine Zeile mit «outgoing mail suspension». Bitte in «Track Delivery» die Fehler (Failures) kopieren.');
+        }
+        $db = $this->app->db();
+        $out = self::optedOut($db);
+        $rows = $db->all("SELECT o.to_email, o.contact_id, c.first_name, c.last_name, c.email FROM mail_outbox o
+            LEFT JOIN contacts c ON c.id = o.contact_id AND c.deleted_at IS NULL WHERE o.mailing_id = ? AND o.status = 'sent'", [$m['id']]);
+        $byEmail = [];
+        foreach ($rows as $r) {
+            $byEmail[strtolower((string) $r['to_email'])] = $r;
+        }
+        $report = ['dryRun' => ($req->body['mode'] ?? 'dry') !== 'run', 'found' => count($addresses), 'missed' => [], 'unsubscribed' => [], 'gone' => [], 'other' => []];
+        $ids = [];
+        foreach ($addresses as $a) {
+            $r = $byEmail[$a] ?? null;
+            if (!$r) {
+                $report['other'][] = $a;
+            } elseif ($r['email'] === null) {
+                $report['gone'][] = $a;
+            } else {
+                $row = ['id' => 'c_' . $r['contact_id'], 'name' => trim($r['first_name'] . ' ' . $r['last_name']), 'email' => (string) $r['email']];
+                if (isset($out[(int) $r['contact_id']])) {
+                    $report['unsubscribed'][] = $row;
+                } elseif (!isset($ids[(int) $r['contact_id']])) {
+                    $report['missed'][] = $row;
+                    $ids[(int) $r['contact_id']] = true;
+                }
+            }
+        }
+        if (!$report['dryRun']) {
+            if (!$ids) {
+                throw new HttpError(409, 'Niemand aus der Liste muss die Rundmail nochmals bekommen.');
+            }
+            $keys = array_keys($ids);
+            sort($keys);
+            $report['id'] = 'ml_' . $db->transaction(function () use ($db, $m, $keys, $user) {
+                $new = $db->insert('mailings', ['subject' => $m['subject'], 'preheader' => $m['preheader'], 'body' => $m['body'],
+                    'audience' => json_encode($keys), 'status' => 'draft', 'created_by' => $user['id']]);
+                (new Audit($db))->log((int) $user['id'], 'mailing.resend', 'mailing', 'ml_' . $new, null, ['from' => 'ml_' . $m['id'], 'recipients' => count($keys)]);
+                return $new;
+            });
+        }
+        return $report;
+    }
+
+    /** Recipient addresses in the Track Delivery entries that were dropped for a sender block. */
+    public static function suspended(string $text): array
+    {
+        $text = str_replace("\r", '', $text);
+        // Detail view: one entry = several «Label: value» lines starting with «Event:»; table copy: one entry per line.
+        $entries = preg_match('/^\s*Event\s*:/mi', $text) ? preg_split('/^(?=\s*Event\s*:)/mi', $text) : explode("\n", $text);
+        $seen = [];
+        foreach ($entries as $e) {
+            if (!preg_match(self::SUSPENSION, $e)) {
+                continue;
+            }
+            // The recipient: the «Recipient:» line if there is one, else every address that isn't the blocked sender.
+            $sender = preg_match('/Sender\s+(\S+@\S+)\s+has an outgoing/i', $e, $sm) ? strtolower(rtrim($sm[1], '.')) : '';
+            $cand = preg_match('/^\s*Recipient\s*:\s*(.+)$/mi', $e, $rm) ? Bounces::addresses($rm[1]) : Bounces::addresses($e);
+            foreach ($cand as $a) {
+                if ($a !== $sender && !preg_match('/^(from|sender)\b/i', $a)) {
+                    $seen[$a] = true;
+                }
+            }
+        }
+        return array_keys($seen);
+    }
+
     /** POST /admin/mailings/{id}/cancel – stops what isn't sent yet. */
     public function cancel(Request $req, string $id): array
     {
