@@ -1217,7 +1217,7 @@
       '<li>In cPanel unter <strong>E-Mail → Track Delivery</strong> «Show Failures» einschalten, die Liste markieren und kopieren. Oder: den Text der Rückläufer-Mails («Mail delivery failed», «Undelivered Mail») aus dem Postfach kopieren.</li>' +
       '<li>Hier einfügen und <strong>Prüfen</strong>. Alle E-Mail-Adressen im Text werden mit den Kontakten verglichen – dabei wird nichts gespeichert.</li>' +
       '<li><strong>Markieren</strong>: die gefundenen Kontakte bekommen «Keine Rundmails» und eine Notiz. Stimmt eine Adresse doch, auf dem Kontakt den Haken wieder entfernen.</li></ol>' +
-      '<p class="a-muted">Unsere eigenen Adressen und Absender wie «mailer-daemon» werden übersprungen. Buchungsbestätigungen gehen weiterhin an alle.</p></section>';
+      '<p class="a-muted">Nur echte Rückläufer einfügen («User unknown», «mailbox does not exist»). Zeilen mit «outgoing mail suspension» heissen: unser Absender war gesperrt – diese Adressen sind in Ordnung. Unsere eigenen Adressen und Absender wie «mailer-daemon» werden übersprungen. Buchungsbestätigungen gehen weiterhin an alle.</p></section>';
     html += '<form class="card" data-form="bounces" novalidate><h2>Liste einfügen</h2>' +
       field('text', 'Text mit den unzustellbaren Adressen', bounceState.text, { textarea: true, wide: true, rows: 8 }) + formError() +
       '<div class="form-end"><button class="btn" type="submit">Prüfen</button>' +

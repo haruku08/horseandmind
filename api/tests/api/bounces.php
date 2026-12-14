@@ -51,3 +51,12 @@ test('empty text or text without addresses is refused', function () {
     same(400, admin_call($app, $cookies, 'POST', '/admin/bounces', ['text' => '  '], $csrf)->status);
     same(400, admin_call($app, $cookies, 'POST', '/admin/bounces', ['text' => 'keine Adresse hier'], $csrf)->status);
 });
+
+test('a Track Delivery list of our own «outgoing mail suspension» is refused – those addresses are fine', function () {
+    [$app, $cookies, $csrf] = mailing_ready();
+    $text = "Event: failure error\nRecipient: petra@example.ch\nRouter: enforce_mail_permissions\nResult: Sender m@example.ch has an outgoing mail suspension. Message discarded.";
+    $r = admin_call($app, $cookies, 'POST', '/admin/bounces', ['text' => $text, 'mode' => 'run'], $csrf);
+    same(400, $r->status);
+    check(str_contains($r->body['error'], 'outgoing mail suspension'));
+    same(0, count(Mailings::optedOut($app->db())) - 1, 'only Weg stays unsubscribed');
+});

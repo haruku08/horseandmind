@@ -188,3 +188,20 @@ test('a deleted draft stays recoverable: full text + picked recipients in the ch
     same(MAILING_BODY, $log['body']);
     same([$petra], json_decode($log['audience'], true));
 });
+
+test('mail.bulk_from: Rundmails (and their test mail) leave from their own mailbox, replies still go to the main address; booking mails unchanged', function () {
+    [$app, $cookies, $csrf, $t] = mailing_ready(['bulk_from' => ['email' => 'rundmail@example.ch']]);
+    $id = mailing_create($app, $cookies, $csrf);
+    admin_call($app, $cookies, 'POST', '/admin/mailings/' . $id . '/test', [], $csrf);
+    same(200, admin_call($app, $cookies, 'POST', '/admin/mailings/' . $id . '/send', ['confirm' => '3'], $csrf)->status);
+    $bulk = array_filter($t->sent, fn ($m) => str_contains($m['headers'], 'Precedence: bulk'));
+    check(count($bulk) >= 2, 'test mail + first Rundmail');
+    foreach ($bulk as $m) {
+        same('rundmail@example.ch', $m['from'], 'envelope sender');
+        check(str_contains($m['headers'], 'From: "Horse & Mind" <rundmail@example.ch>') || str_contains($m['headers'], 'From: Horse & Mind <rundmail@example.ch>'), $m['headers']);
+        check(str_contains($m['headers'], 'Reply-To: m@example.ch') || str_contains($m['headers'], 'Reply-To: <m@example.ch>'), 'replies to the main address');
+    }
+    $t->sent = [];
+    $app->mailer()->send(['to_email' => 'x@example.ch', 'to_name' => 'X', 'subject' => 'Buchung', 'body_text' => 'Hallo', 'body_html' => '<p>Hallo</p>']);
+    same('m@example.ch', $t->sent[0]['from'], 'booking mails keep the main sender');
+});

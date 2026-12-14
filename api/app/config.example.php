@@ -25,6 +25,9 @@ return [
         'from' => ['email' => 'CHANGE-ME@horseandmind.ch', 'name' => 'Manuela Pattynama · Horse & Mind'],
         'alerts' => ['CHANGE-ME@horseandmind.ch'],   // staff alerts on every booking
         'transport' => 'mail',                        // 'mail' (server) | 'file' (dev: .eml files in var/mail)
+        // Rundmails from their own mailbox (create it in cPanel first). If the host ever blocks it,
+        // booking confirmations and Manuela's own mail keep working. Replies still go to 'from'.
+        // 'bulk_from' => ['email' => 'CHANGE-ME@horseandmind.ch'],
         // 'bulk_per_hour' => 100,                    // Rundmails: at most this many per hour (default 100, ask unaxus for their limit)
     ],
     'site_url' => 'https://horseandmind.ch',

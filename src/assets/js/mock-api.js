@@ -612,6 +612,7 @@
     bounces: function (text, mode) {
       text = String(text || '');
       if (!text.trim()) throw userError('Bitte füge die Liste mit den unzustellbaren Adressen ein.');
+      if (/outgoing mail suspension|enforce_mail_permissions|has exceeded the max (emails|defers)/i.test(text)) throw userError('Diese Liste enthält Mails, die unser eigener Server wegen einer Sperre des Absenders nicht verschickt hat («outgoing mail suspension»). Diese Adressen sind in Ordnung – bitte nur echte Rückläufer einfügen (z. B. «User unknown», «mailbox does not exist»).');
       var found = (text.toLowerCase().match(/[a-z0-9._%+'-]+@[a-z0-9.-]+\.[a-z]{2,}/g) || []).map(function (a) { return a.replace(/^[.'-]+|[.'-]+$/g, ''); })
         .filter(function (a, i, all) { return all.indexOf(a) === i; });
       if (!found.length) throw userError('Im eingefügten Text ist keine E-Mail-Adresse zu finden.');

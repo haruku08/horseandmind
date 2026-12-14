@@ -15,15 +15,17 @@ final class Mailer
      * @param array{email:string,name?:string} $from
      * @param string|null $logo PNG embedded as cid:logo when the HTML asks for it
      */
-    public function __construct(private MailTransport $transport, private array $from, private ?string $logo = null) {}
+    /** @param array{email:string,name?:string}|null $bulkFrom own sender for Rundmails (mail.bulk_from), so a block on it never stops booking mails */
+    public function __construct(private MailTransport $transport, private array $from, private ?string $logo = null, private ?array $bulkFrom = null) {}
 
     public function send(array $m): void
     {
         if ($this->logo && is_file($this->logo) && str_contains((string) $m['body_html'], 'cid:logo')) {
             $m['inline'][] = ['cid' => 'logo', 'name' => 'horseandmind.png', 'type' => 'image/png', 'content' => (string) file_get_contents($this->logo)];
         }
-        [$to, $subject, $headers, $body] = self::build($this->from, $m);
-        $this->transport->send($to, $subject, $headers, $body, $this->from['email']);
+        $from = !empty($m['bulk']) && !empty($this->bulkFrom['email']) ? $this->bulkFrom + ['name' => $this->from['name'] ?? ''] : $this->from;
+        [$to, $subject, $headers, $body] = self::build($from, $m);
+        $this->transport->send($to, $subject, $headers, $body, $from['email']);
     }
 
     /** @return array{0:string,1:string,2:string,3:string} to, encoded subject, header block, body */

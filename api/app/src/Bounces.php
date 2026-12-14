@@ -33,6 +33,11 @@ final class Bounces
         if (strlen($text) > self::MAX_TEXT) {
             throw new HttpError(400, 'Der Text ist zu lang. Bitte in mehreren Teilen einfügen.');
         }
+        // cPanel «Track Delivery» also lists mails our own server threw away because the sender was blocked
+        // («outgoing mail suspension»). Those addresses are fine – marking them would wrongly unsubscribe people.
+        if (preg_match('/outgoing mail suspension|enforce_mail_permissions|has exceeded the max (emails|defers)/i', $text)) {
+            throw new HttpError(400, 'Diese Liste enthält Mails, die unser eigener Server wegen einer Sperre des Absenders nicht verschickt hat («outgoing mail suspension»). Diese Adressen sind in Ordnung – bitte nur echte Rückläufer einfügen (z. B. «User unknown», «mailbox does not exist»).');
+        }
         $run = ($req->body['mode'] ?? 'dry') === 'run';
         $db = $this->app->db();
         $addresses = self::addresses($text);

@@ -119,7 +119,7 @@ final class App
             $t === 'file' => new FileTransport((string) ($cfg['file_dir'] ?? HM_APP . '/var/mail')),
             default => new PhpMailTransport(),
         };
-        return new Mailer($transport, $cfg['from'], HM_APP . '/assets/mail-logo.png');
+        return new Mailer($transport, $cfg['from'], HM_APP . '/assets/mail-logo.png', $cfg['bulk_from'] ?? null);
     }
 
     public function outbox(): Outbox
