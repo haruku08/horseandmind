@@ -13,8 +13,9 @@ RewriteRule ^api(/|$) - [L]
 # Old WordPress URLs → new pages (keeps Google rankings and old links working).
 # Complete list from the crawl of 13 Nov 2026 (all 54 pages of the old sitemap + older addresses from Google).
 # First match wins. NE keeps the # in targets intact.
-# Old course location page (Binzenloo, switched off 29 Nov 2026) → new location Svevatoka Hof (13 Dec 2026):
-RewriteRule ^ueber-uns/kursort-binzenloo-winterthur/?$ /ueber-uns/kursort-svevatoka-hof-winterthur/ [R=301,L,NE]
+# Course location pages switched off (Binzenloo 29 Nov 2026, Svevatoka Hof 16 Dec 2026, owner) → Über mich.
+# 302 (temporary), so a page can come back later without search engines having dropped it for good.
+RewriteRule ^ueber-uns/kursort-(binzenloo|svevatoka-hof)-winterthur/?$ /ueber-uns/ [R=302,L,NE]
 RewriteRule ^kids-mini-camp/?$ /kids/land-der-gefuehle/ [R=301,L,NE]
 RewriteRule ^kids/workshop/?$ /kids/ [R=301,L,NE]
 RewriteRule ^kids/kinder-jugendliche/?$ /kids/in-der-ruhe-liegt-die-kraft-mit-pferden/ [R=301,L,NE]

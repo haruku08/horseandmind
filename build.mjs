@@ -419,7 +419,6 @@ const MENU = [
   { key: 'camps', label: 'Camps', href: '/kids/land-der-gefuehle/' },
   { key: 'ueber', label: 'Über mich', href: '/ueber-uns/', photo: 'manuela-mit-pferd', photoAlt: 'Manuela Pattynama mit zwei Pferden', links: [
     ['Manuela Pattynama', '/ueber-uns/', 'Mein Weg zu den Pferden'],
-    ['Kursort', '/ueber-uns/kursort-svevatoka-hof-winterthur/', 'Svevatoka Hof, Winterthur-Eidberg'],
     ['Partner', '/ueber-uns/meine-partner/', 'Mit wem ich zusammenarbeite']] },
   { key: 'kontakt', label: 'Kontakt', href: '/kontakt/' }
 ];
