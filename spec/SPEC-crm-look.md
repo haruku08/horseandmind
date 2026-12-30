@@ -1,6 +1,6 @@
 # Spec Delta: crm-look (new look for the CRM) — V1
 
-Status: **approved** (30 Dec 2026, owner). Plan: [`tasks/plan-crm-look.md`](../tasks/plan-crm-look.md). Module id `crm-look` in the [capability map](capability-map.md). Changes only the look of what [`crm-admin`](SPEC-crm-admin.md), [`crm-structure`](SPEC-crm-structure.md) and the later modules (Rundmails, imports, bounces) built; everything not mentioned here stays as specified there.
+Status: **implemented, live since 30 Dec 2026** (approved by the owner). Plan: [`tasks/plan-crm-look.md`](../tasks/plan-crm-look.md). Module id `crm-look` in the [capability map](capability-map.md). Changes only the look of what [`crm-admin`](SPEC-crm-admin.md), [`crm-structure`](SPEC-crm-structure.md) and the later modules (Rundmails, imports, bounces) built; everything not mentioned here stays as specified there.
 
 **Design source:** [Horse & Mind brand guidelines](https://claude.ai/artifact/Xa2hkA4PuigoXgssFAJomK) (30 Dec 2026): tokens, 17 components, voice. Component structure from the [Biings Design System](https://biings.design) (CC BY 4.0, credited); colours, fonts and logo are Horse & Mind's own.
 

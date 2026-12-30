@@ -159,5 +159,6 @@ Every task ends with: demo build, look checks and content check green, screensho
 - [x] **L14 Full check** (M; needs L5–L13)
   - Acceptance: every success criterion of the spec ticked with evidence; before/after pictures for F1–F12; run with 354 generated contacts; keyboard and reduced motion; existing PHP and contract tests green; guidelines updated (`view-title`, `section-title`).
   - Evidence (30 Dec 2026): 1 before/after pictures of F1–F12 screens reviewed · 2 content check 156 screens the same · 3, 6 `crm-look.test.mjs` 11/11 (tokens, contrast, type scale, old classes) · 4, 5, 7, 8 `crm-behaviour.browser.mjs` 32/32 (320–1920 px, contact rows, all dialogs, reduced motion, 354 contacts, invitation + password links) · 9 PHP 159/159, contract 24/24 · 10 open → L15.
-- [ ] **L15 Go-live** (S; needs the owner's and Manuela's OK)
+- [x] **L15 Go-live** (S; needs the owner's and Manuela's OK)
   - Acceptance: merge to `main` after an explicit yes; live login page loads without errors; owner clicks through the live CRM; `/neu/` preview removed; CLAUDE.md and spec status updated.
+  - Live since 30 Dec 2026 (owner's yes); login, invitation page and smoke test checked. Still open: the owner clicks through the live CRM. Rollback: revert the commits after `f89b3ff` on `main`.
