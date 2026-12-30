@@ -702,6 +702,18 @@
         (db.horses || []).forEach(function (h) { if (h.ownerId === id) { h.ownerId = null; h.active = false; } });
       });
     },
+    // Same rules as AdminRecords::deleteBooking: contact + children stay, notes move to the contact,
+    // open to-dos go, finished ones stay on the contact.
+    deleteBooking: function (id) {
+      change(function (db) {
+        var b = db.bookings.filter(function (x) { return x.id === id; })[0];
+        if (!b) throw userError('Diese Buchung gibt es nicht.');
+        db.notes.forEach(function (n) { if (n.bookingId === id) { n.bookingId = null; n.contactId = b.contactId; } });
+        db.tasks = db.tasks.filter(function (t) { return t.bookingId !== id || t.doneAt; });
+        db.tasks.forEach(function (t) { if (t.bookingId === id) { t.bookingId = null; t.contactId = t.contactId || b.contactId; } });
+        db.bookings = db.bookings.filter(function (x) { return x.id !== id; });
+      });
+    },
     reset: function () { try { localStorage.removeItem(KEY); } catch (e) { /* ignore */ } memory = null; return read(); },
     onChange: function (fn) { window.addEventListener('storage', function (e) { if (e.key === KEY) fn(); }); }
   };

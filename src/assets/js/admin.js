@@ -319,6 +319,7 @@
       (notes.length ? '<ul class="notes">' + notes.map(function (n) {
         return '<li><span class="a-muted">' + fmtAgo(n.createdAt) + '</span><p>' + nl2br(n.text) + '</p></li>';
       }).join('') + '</ul>' : '') + '</section>';
+    html += '<p class="danger-line"><button type="button" class="btn-text btn-text--danger" data-action="booking-delete" data-id="' + esc(b.id) + '">' + icon('trash') + 'Buchung löschen</button></p>';
     return html;
   }
 
@@ -2211,6 +2212,15 @@
     if (a === 'task-done' || a === 'task-toggle') {
       var tk = M.tasks().filter(function (x) { return x.id === t.getAttribute('data-id'); })[0];
       if (tk) save(M.updateTask(tk.id, { done: !tk.doneAt }), null, tk.doneAt ? 'Wieder offen' : 'Erledigt ✓').then(function () { render(true); }, function () {});
+    }
+    if (a === 'booking-delete') {
+      var db0 = M.booking(t.getAttribute('data-id'));
+      var who = db0 ? fullName(M.contact(db0.contactId) || {}) : '';
+      if (db0 && confirm(KIND_LABEL[db0.kind] + ' von ' + who + ' (' + summary(db0) + ') endgültig löschen?' +
+        '\n\nDer Kontakt und die Kinder bleiben, Notizen kommen zum Kontakt. Offene Aufgaben und noch nicht gesendete E-Mails dieser Buchung fallen weg.' +
+        (db0.status !== 'abgesagt' ? '\n\nHat die Person abgesagt? Dann besser «Absagen» – so bleibt die Buchung sichtbar.' : ''))) {
+        save(M.deleteBooking(db0.id), null, 'Buchung gelöscht').then(function () { location.hash = '#kontakt/' + db0.contactId; }, function () {});
+      }
     }
     if (a === 'task-delete' && confirm('Diese Aufgabe löschen?')) {
       save(M.deleteTask(t.getAttribute('data-id')), null, 'Aufgabe gelöscht').then(function () { history.length > 1 ? history.back() : (location.hash = '#aufgaben'); }, function () {});
