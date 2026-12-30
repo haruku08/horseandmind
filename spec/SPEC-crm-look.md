@@ -1,6 +1,6 @@
 # Spec Delta: crm-look (new look for the CRM) — V1
 
-Status: **proposed** (30 Dec 2026), waiting for owner approval. Module id `crm-look` in the [capability map](capability-map.md). Changes only the look of what [`crm-admin`](SPEC-crm-admin.md), [`crm-structure`](SPEC-crm-structure.md) and the later modules (Rundmails, imports, bounces) built; everything not mentioned here stays as specified there.
+Status: **approved** (30 Dec 2026, owner). Plan: [`tasks/plan-crm-look.md`](../tasks/plan-crm-look.md). Module id `crm-look` in the [capability map](capability-map.md). Changes only the look of what [`crm-admin`](SPEC-crm-admin.md), [`crm-structure`](SPEC-crm-structure.md) and the later modules (Rundmails, imports, bounces) built; everything not mentioned here stays as specified there.
 
 **Design source:** [Horse & Mind brand guidelines](https://claude.ai/artifact/Xa2hkA4PuigoXgssFAJomK) (30 Dec 2026): tokens, 17 components, voice. Component structure from the [Biings Design System](https://biings.design) (CC BY 4.0, credited); colours, fonts and logo are Horse & Mind's own.
 
@@ -107,13 +107,13 @@ Layout classes with no counterpart (week strip, timeline, wizard steps, in-place
 
 ### Screens
 
-Same sections in the same order. Only the visible changes are listed.
+Same sections in the same order (one exception: the contact buttons on a booking). Only the visible changes are listed.
 
 | Screen | Changes |
 |---|---|
 | **Heute** | 28 px title with the date below; section titles with count tags; overdue as a red tag with icon and word; week strip as seven equal tiles, today in `accent-soft` |
 | **Buchungen** | line tabs with counts; table with status last; total below the table as a calm line |
-| **Buchung** | status as toggle tabs (F2, F7); styled amount field (F1); tasks as rows directly in the card, no inner box |
+| **Buchung** | E-Mail and phone buttons at the top, as on a contact; status as toggle tabs (F2, F7); styled amount field (F1); tasks as rows directly in the card, no inner box |
 | **Aufgaben** | round tick target 44 px on phones; groups with section titles |
 | **Kalender, Verfügbarkeit** | renamed (F9); time fields wide enough for every time format |
 | **Camps, Camp** | seats as number + progress bar; participants as rows; allergy and notes with icon in `warning-ink` |
@@ -203,7 +203,7 @@ Browser run:  node tests/crm-look.browser.mjs           (new, needs a machine wi
 - The design of e-mails – just used for «Umzug», works.
 - Own calendar and time pickers – the phone's own are better.
 
-## Open questions (owner)
+## Decided with the approval (30 Dec 2026)
 
-1. **E-mail and phone buttons on a booking.** They sit alone between two cards, while on a contact they are at the top. Recommendation: move them to the top there too. It is the only section that would change its place, so it needs your yes.
-2. **Preview next to the current demo** (Preview and release, step 1). Recommendation: yes. It needs one small merge to `main` before the design work can be shown.
+1. **Contact buttons on a booking move to the top**, under the title, as on a contact. It is the only section that changes its place.
+2. **Separate preview** at `/horseandmind/neu/` next to the current demo, with one small change on `main` that does not touch the CRM.

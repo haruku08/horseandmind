@@ -99,3 +99,64 @@ Spec: [`spec/SPEC-crm-admin.md`](../spec/SPEC-crm-admin.md) – approved 6 Dec 2
 - [x] **C4 Live build** (6 Dec 2026; config as JSON block + `admin-config.js`, no inline script): `/admin/` in all builds (same-origin `/api`), `.htaccess` headers (CSP, frame deny, no-store), robots disallow.
 - [x] **C5 Browser test** (6 Dec 2026): demo (phone + desktop: + Buchung, edit, delete) and live against `php -S` + built site (login incl. wrong password/code, reload, status, note, mail status, + Buchung, camp seats, contact edit, reset other admin's 2FA, delete, logout, re-setup after reset) – no console errors, no PHP warnings.
 - [ ] **C6 Deploy + live check** (6 Dec 2026: deployed `cc32a48`, all checks green; /admin/ sends CSP, X-Frame-Options DENY, no-store, noindex; robots disallows /admin/ + /api/; login page loads in Chromium without CSP errors) – Kim logged in live 6 Dec 2026 ✔ (login screen without CRM chrome, deployed `80afe88`); Manuela tries it → Zoho switch (separate go).
+
+# Tasks: crm-look
+
+Plan: [`tasks/plan-crm-look.md`](plan-crm-look.md) · Spec: [`spec/SPEC-crm-look.md`](../spec/SPEC-crm-look.md) – approved 30 Dec 2026. Status: **plan waiting for review**.
+
+Every task ends with: demo build, look checks and content check green, screenshots at 390 and 1360 px looked at, commit on the work branch.
+
+## Phase A – Ground
+
+- [ ] **L1 Separate preview** (S)
+  - Acceptance: a push to the work branch updates `/horseandmind/neu/`; `/horseandmind/` still shows `main`; no live deploy was started by the change.
+  - Verify: open both addresses; list of workflow runs.
+  - Files: `.github/workflows/pages.yml`, `.github/workflows/preview.yml`
+- [ ] **L2 Baseline and look checks** (M) – before any change to the CRM
+  - Acceptance: content list of every screen (headings, links, buttons, fields in order) recorded from today's build, incl. Rundmail steps, dialogs and login; static checks written and failing for the known flaws.
+  - Verify: content check passes against the unchanged build, fails when a button is removed by hand.
+  - Files: `tests/crm-look.test.mjs`, `tests/crm-look.browser.mjs`, `tests/fixtures/crm-content.json`
+- [ ] **L3 Tokens, components, shell** (M; needs L2) – F2, F5, F6, F7, F10, F11
+  - Acceptance: sidebar, top bar, phone tabs, headers, buttons, fields, tabs and tags in the new look on all screens; contrast check green; no screen broken.
+  - Verify: browser run at 320–1920 px, keyboard through the menu.
+  - Files: `src/assets/css/crm-components.css`, `src/assets/css/admin.css`, `src/assets/js/admin.js`, `src/layout-admin.html`
+- [ ] **L4 Dialogs, messages, loading** (M; needs L3) – F12
+  - Acceptance: all 16 browser pop-ups replaced; bulk dialogs in the same shell; cancel changes nothing, double click acts once, focus returns; four skeletons.
+  - Verify: browser run confirms and cancels each dialog.
+  - Files: `src/assets/js/admin.js`, `src/assets/css/crm-components.css`, `src/pages/admin/index.html`
+
+**Checkpoint A** – preview address works, live CRM unchanged, content check green.
+
+## Phase B – Main screens
+
+- [ ] **L5 Heute, Aufgaben, + Aufgabe** (M; needs L3)
+  - Acceptance: as in the spec's screen table; phone order Fällig → Kalender → Neue Buchungen kept; tick target 44 px.
+  - Files: `admin.js`, `admin.css`
+- [ ] **L6 Kontakte** (M; needs L4) – F3, F4
+  - Acceptance: default columns fit from 1280 px; phones: two lines, at most 64 px, at least eight contacts visible; column choice separate for phone and computer; sorting, column dragging and bulk actions work as before.
+  - Files: `admin.js`, `admin.css`
+- [ ] **L7 Kontakt, Zusammenführen, Löschen** (M; needs L4)
+  - Acceptance: avatar header, key figures, in-place editing of every field incl. Enter/Escape and the discard question.
+  - Files: `admin.js`, `admin.css`
+
+**Checkpoint B – owner judges the direction** on Heute, Kontakte and a contact in the preview. Changes go into the spec and guidelines before phase C.
+
+## Phase C – Other screens
+
+- [ ] **L8 Buchungen, Buchung, + Buchung** (M) – F1, F8; contact buttons at the top; status, amount and payment work as before.
+- [ ] **L9 Kalender, Verfügbarkeit, Camps, Camp** (M) – F8, F9; time fields show the whole time.
+- [ ] **L10 Stall, Pferd, Team, Person, Mehr** (M) – F8; avatars for the team.
+- [ ] **L11 Rundmails** (M) – four steps, recipients, progress, Unzustellbar, Nachsenden; typed count and required test mail unchanged; the preview still equals the e-mail (`docs/mail-previews/`).
+- [ ] **L12 Zoho, bexio, Konto** (S) – checked with the import fixtures against the local PHP API.
+- [ ] **L13 Login, 2FA, password reset, invitation** (S) – checked against the local PHP API, incl. wrong password and code.
+
+  For L8–L13: acceptance = spec's screen table + content check; files `admin.js`, `admin.css`; each needs L4.
+
+**Checkpoint C** – all screens done, no old class name left, F1–F12 closed.
+
+## Phase D – Release
+
+- [ ] **L14 Full check** (M; needs L5–L13)
+  - Acceptance: every success criterion of the spec ticked with evidence; before/after pictures for F1–F12; run with 354 generated contacts; keyboard and reduced motion; existing PHP and contract tests green; guidelines updated (`view-title`, `section-title`).
+- [ ] **L15 Go-live** (S; needs the owner's and Manuela's OK)
+  - Acceptance: merge to `main` after an explicit yes; live login page loads without errors; owner clicks through the live CRM; `/neu/` preview removed; CLAUDE.md and spec status updated.
