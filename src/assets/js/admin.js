@@ -403,7 +403,7 @@
       sub: esc(c.title) + ' · ' + esc(c.time) + (c.price ? ' · CHF ' + esc(c.price) : ''),
       action: '<button type="button" class="button" data-action="camp-csv" data-id="' + esc(id) + '">' + icon('download') + 'Liste</button>'
     });
-    html += '<form class="box is-raised inline" data-form="seats"><label for="seats">Plätze</label><input class="input" id="seats" name="seats" type="number" min="0" max="40" value="' + (total == null ? '' : total) + '" inputmode="numeric"><button class="button" type="submit">Speichern</button><span class="is-muted">' + taken + ' belegt</span></form>';
+    html += '<form class="box is-raised inline" data-form="seats"><label for="seats">Plätze</label><input class="input" id="seats" name="seats" type="number" min="0" max="40" value="' + (total == null ? '' : total) + '" inputmode="numeric"><button class="button" type="submit">Speichern</button><span class="is-muted">' + taken + ' belegt</span>' + (total ? progress(taken, total, taken + ' von ' + total + ' Plätzen belegt') : '') + '</form>';
     html += campTeamCard(id);
     html += tasksCard(M.tasks().filter(function (t) { return t.offerId === id; }), id);
     function people(rows) {
@@ -972,8 +972,8 @@
     var n = M.bookingsOf(id).length, kids = M.childrenOf(id).length;
     return header('Kontakt zusammenführen', { back: ['#kontakt/' + id, fullName(c)], sub: 'Für doppelte Einträge derselben Person.' }) +
       '<form class="box is-raised" data-form="contact-merge" data-id="' + esc(id) + '" novalidate>' +
-      '<p><strong>' + esc(fullName(c)) + '</strong> · ' + esc(c.email) + ' wird in den Kontakt übernommen, den du hier wählst – mit ' + plural(n, 'Buchung', 'Buchungen') + ', ' +
-      (kids === 1 ? '1 Kind' : kids + ' Kindern') + ', Notizen und Aufgaben. Kinder mit gleichem Namen werden eins. Danach ist dieser Eintrag weg.</p>' +
+      '<div class="message is-warning">' + icon('alert') + '<p><strong>' + esc(fullName(c)) + '</strong> · ' + esc(c.email) + ' wird in den Kontakt übernommen, den du hier wählst – mit ' + plural(n, 'Buchung', 'Buchungen') + ', ' +
+      (kids === 1 ? '1 Kind' : kids + ' Kindern') + ', Notizen und Aufgaben. Kinder mit gleichem Namen werden eins. Danach ist dieser Eintrag weg.</p></div>' +
       '<p class="is-muted">Die E-Mail ' + esc(c.email) + ' wird nicht übernommen. Falls sie noch gebraucht wird: beim gewählten Kontakt als «Zweite E-Mail» eintragen.</p>' +
       '<div class="field field--wide"><label for="f-merge-q">Kontakt suchen (Name, E-Mail, Ort)</label><input class="input" id="f-merge-q" type="search" value="' + esc(mergeQuery) + '" data-merge-search autocomplete="off"></div>' +
       '<fieldset class="field field--wide"><legend data-merge-legend>' + (mergeQuery ? 'Treffer' : 'Ähnliche Kontakte') + '</legend><div data-merge-list>' + mergeOptions(c) + '</div></fieldset>' +
@@ -985,8 +985,8 @@
     var n = M.bookingsOf(id).length, kids = M.childrenOf(id).length;
     return header('Kontakt löschen', { back: ['#kontakt/' + id, fullName(c)] }) +
       '<form class="box is-raised" data-form="contact-delete" data-id="' + esc(id) + '" novalidate>' +
-      '<p><strong>' + esc(fullName(c)) + '</strong> wird endgültig gelöscht – mit ' + (kids === 1 ? '1 Kind' : kids + ' Kindern') + ', ' + (n === 1 ? '1 Anfrage' : n + ' Anfragen') +
-      ', allen Notizen und E-Mails. Das lässt sich nicht rückgängig machen.</p>' +
+      '<div class="message is-warning">' + icon('alert') + '<p><strong>' + esc(fullName(c)) + '</strong> wird endgültig gelöscht – mit ' + (kids === 1 ? '1 Kind' : kids + ' Kindern') + ', ' + (n === 1 ? '1 Anfrage' : n + ' Anfragen') +
+      ', allen Notizen und E-Mails. Das lässt sich nicht rückgängig machen.</p></div>' +
       '<p class="is-muted">Für Löschanfragen nach Datenschutzgesetz. Rechnungen in bexio sind davon nicht betroffen.</p>' +
       field('confirm', 'Zur Bestätigung die E-Mail-Adresse eingeben: ' + c.email, '', { type: 'email', inputmode: 'email', wide: true }) +
       formError() + '<div class="form-end"><button class="button is-danger" type="submit">' + icon('trash') + 'Endgültig löschen</button><a class="button" href="#kontakt/' + esc(id) + '">Abbrechen</a></div></form>';
@@ -1268,7 +1268,7 @@
   var bounceState = { text: '', report: null };
   function bounceList(title, items, open, hint) {
     if (!items.length) return '';
-    return '<section class="box is-raised"><details class="fold"' + (open ? ' open' : '') + '><summary><h2>' + esc(title) + ' (' + items.length + ')</h2></summary>' +
+    return '<section class="box is-raised"><details class="fold"' + (open ? ' open' : '') + '><summary><h2>' + esc(title) + ' <span class="tag">' + items.length + '</span></h2></summary>' +
       (hint ? '<p class="is-muted">' + hint + '</p>' : '') + '<ul class="people">' +
       items.map(function (x) {
         return typeof x === 'string' ? '<li><span><span>' + esc(x) + '</span></span></li>'
@@ -1438,9 +1438,9 @@
       progress(used, st.total, used + ' von ' + st.total + ' Plätzen belegt') +
       '<p class="is-muted">' + st.own + ' eigene · ' + st.boarders + (st.boarders === 1 ? ' Pensionär' : ' Pensionäre') + ' · ' + st.free + ' frei' + (monthly ? ' · Pension ' + esc(chf(monthly)) + '/Monat' : '') + '</p>' +
       '<form class="inline" data-form="places" novalidate><label for="f-places">Plätze total</label><input class="input" id="f-places" name="places" type="number" min="0" max="200" inputmode="numeric" value="' + st.total + '"><button class="button is-small" type="submit">Speichern</button></form></section>';
-    html += '<h2 class="section-title">Pensionäre <span class="is-muted">' + boarders.length + '</span></h2>' +
+    html += '<h2 class="section-title">Pensionäre <span class="tag">' + boarders.length + '</span></h2>' +
       (boarders.length ? '<div class="box is-raised list">' + boarders.map(horseRow).join('') + '</div>' : empty('Noch keine Pensionäre', 'Erfasse Pensionspferde mit Besitzer/in, Box und Monatspreis.', ['#pferd-neu', 'Pensionär erfassen']));
-    html += '<h2 class="section-title">Unsere Pferde <span class="is-muted">' + own.length + '</span></h2>' + (own.length ? '<div class="box is-raised list">' + own.map(horseRow).join('') + '</div>' : '<p class="a-empty-line">Keine eigenen Pferde erfasst.</p>');
+    html += '<h2 class="section-title">Unsere Pferde <span class="tag">' + own.length + '</span></h2>' + (own.length ? '<div class="box is-raised list">' + own.map(horseRow).join('') + '</div>' : '<p class="a-empty-line">Keine eigenen Pferde erfasst.</p>');
     if (former.length) html += '<h2 class="section-title">Ehemalige</h2><div class="box is-raised list">' + former.map(horseRow).join('') + '</div>';
     return html;
   }
@@ -1515,7 +1515,7 @@
       dl.map(function (x) { return '<dt>' + esc(x[0]) + '</dt><dd>' + esc(x[1]) + '</dd>'; }).join('') + '</dl></section>';
     if (r.offers.created.length) html += '<section class="box is-raised"><h2>Frühere Angebote (' + r.offers.created.length + ', nur im CRM sichtbar)</h2><ul class="people">' +
       r.offers.created.map(function (o) { return '<li><span><strong>' + esc(o.title) + '</strong><span class="is-muted">' + esc((o.from ? fmtDay(o.from) + ' ' + o.from.slice(0, 4) : 'ohne Datum') + ' · ' + (o.kind === 'group' ? 'Gruppe' : 'Camp')) + '</span></span></li>'; }).join('') + '</ul></section>';
-    if (r.check.length) html += '<section class="box is-raised"><h2>Bitte prüfen (' + r.check.length + ')</h2><ul class="people">' +
+    if (r.check.length) html += '<section class="box is-raised"><h2>Bitte prüfen <span class="tag">' + r.check.length + '</span></h2><ul class="people">' +
       r.check.map(function (x) { return '<li><span><strong>' + esc(x.who) + '</strong><span class="is-muted">' + esc(x.what) + '</span></span></li>'; }).join('') + '</ul></section>';
     return html;
   }
@@ -1551,7 +1551,7 @@
   }
   function bexioList(title, items, line, open) {
     if (!items.length) return '';
-    return '<section class="box is-raised"><details class="fold"' + (open ? ' open' : '') + '><summary><h2>' + esc(title) + ' (' + items.length + ')</h2></summary><ul class="people">' +
+    return '<section class="box is-raised"><details class="fold"' + (open ? ' open' : '') + '><summary><h2>' + esc(title) + ' <span class="tag">' + items.length + '</span></h2></summary><ul class="people">' +
       items.map(function (x) { return '<li><span><strong>' + esc(x.name) + '</strong><span class="is-muted">' + esc(line(x)) + '</span></span></li>'; }).join('') + '</ul></details></section>';
   }
   function bexioReportHtml(r) {
@@ -1774,7 +1774,7 @@
       return html + previewFrame(m);
     }
     var step = mailingStep();
-    var html = header('Rundmail vorbereiten', { back: ['#rundmails', 'Rundmails'], sub: mailingPill(m) + ' ' + esc(m.subject),
+    var html = header('Rundmail vorbereiten', { back: ['#rundmails', 'Rundmails'], sub: mailingPill(m) + ' <span>' + esc(m.subject) + '</span>',
       action: '<button type="button" class="button is-text is-danger" data-action="mailing-delete" data-id="' + esc(m.id) + '">' + icon('trash') + 'Entwurf löschen</button>' });
     html += stepBar(m, step);
 
@@ -2632,10 +2632,12 @@
   }
 
   /* ---------- login (live only) ---------- */
+  /** The logo above the box: the CRM around it is hidden here. */
+  function loginLogo() { return '<p class="login-logo" aria-hidden="true">' + document.querySelector('.a-brand').innerHTML + '</p>'; }
   function showLogin(notice, email) {
     document.body.classList.add('is-login', 'is-ready');
     document.title = 'Anmelden | CRM Horse & Mind';
-    app.innerHTML = '<div class="login"><h1 class="view-title" tabindex="-1">Anmelden</h1>' + (notice ? '<p class="is-muted" role="status">' + esc(notice) + '</p>' : '') +
+    app.innerHTML = '<div class="login">' + loginLogo() + '<h1 class="view-title" tabindex="-1">Anmelden</h1>' + (notice ? '<p class="is-muted" role="status">' + esc(notice) + '</p>' : '') +
       '<form class="box is-raised" data-login="password" novalidate>' +
       field('email', 'E-Mail', email || '', { type: 'email', inputmode: 'email', autocomplete: 'username', required: true }) +
       field('password', 'Passwort', '', { type: 'password', autocomplete: 'current-password', required: true }) +
@@ -2646,7 +2648,7 @@
   /* «Passwort vergessen?»: link by e-mail, then new password + code from the app */
   function showForgot(email) {
     document.title = 'Passwort vergessen | CRM Horse & Mind';
-    app.innerHTML = '<div class="login"><h1 class="view-title" tabindex="-1">Passwort vergessen</h1>' +
+    app.innerHTML = '<div class="login">' + loginLogo() + '<h1 class="view-title" tabindex="-1">Passwort vergessen</h1>' +
       '<p class="is-muted">Du bekommst eine E-Mail mit einem Link (eine Stunde gültig). Für das neue Passwort brauchst du danach den Code aus deiner Authenticator-App.</p>' +
       '<form class="box is-raised" data-login="forgot" novalidate>' +
       field('email', 'E-Mail', email || '', { type: 'email', inputmode: 'email', autocomplete: 'username', required: true }) +
@@ -2657,7 +2659,7 @@
   function showResetPassword(token) {
     document.body.classList.add('is-login', 'is-ready');
     document.title = 'Neues Passwort | CRM Horse & Mind';
-    app.innerHTML = '<div class="login"><h1 class="view-title" tabindex="-1">Neues Passwort</h1>' +
+    app.innerHTML = '<div class="login">' + loginLogo() + '<h1 class="view-title" tabindex="-1">Neues Passwort</h1>' +
       '<form class="box is-raised" data-login="reset" data-token="' + esc(token) + '" novalidate>' +
       field('password', 'Neues Passwort (mind. 12 Zeichen)', '', { type: 'password', autocomplete: 'new-password', required: true }) +
       field('password2', 'Neues Passwort wiederholen', '', { type: 'password', autocomplete: 'new-password', required: true }) +
@@ -2674,7 +2676,7 @@
     else showLogin();
   });
   function showCode(setup) {
-    var html = '<div class="login"><h1 class="view-title" tabindex="-1">Code eingeben</h1>';
+    var html = '<div class="login">' + loginLogo() + '<h1 class="view-title" tabindex="-1">Code eingeben</h1>';
     if (setup) {
       html += '<section class="box is-raised"><h2>Authenticator-App einrichten</h2><p>Füge in der Authenticator-App einen neuen Eintrag hinzu:</p>' +
         '<p><a class="button" href="' + esc(setup.uri) + '">Auf diesem Handy: in der App öffnen</a></p>' +

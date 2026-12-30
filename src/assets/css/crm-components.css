@@ -54,8 +54,8 @@
 
 /* ---------- Titles ---------- */
 .view-title { margin: 0; font-size: 22px; line-height: 1.25; font-weight: 700; letter-spacing: -.01em; }
-.section-title, .box > h2, .box-head > h2 { margin: 0; font-size: 16px; line-height: 1.4; font-weight: 700; color: var(--licorice); }
-.section-title .tag { margin-left: var(--s1); vertical-align: 1px; }
+.section-title, .box h2 { margin: 0; font-size: 16px; line-height: 1.4; font-weight: 700; color: var(--licorice); }
+.section-title .tag, .box h2 .tag { margin-left: var(--s1); vertical-align: 1px; }
 @media (min-width: 900px) { .view-title { font-size: 28px; line-height: 1.2; letter-spacing: -.015em; } }
 
 /* ---------- Box ---------- */
@@ -174,6 +174,7 @@ input[type="checkbox"][disabled], input[type="radio"][disabled] { opacity: .5; c
 /* ---------- Message ---------- */
 .message { display: flex; gap: 10px; align-items: flex-start; margin: 0; padding: var(--s3) var(--s4); border-radius: var(--radius-control); background: var(--rose-tint); color: var(--licorice); font-size: 14px; }
 .message > .icon { margin-top: 2px; }
+.message p { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .message.is-success { background: var(--success-soft); color: var(--success-ink); }
 .message.is-warning { background: var(--warning-soft); color: var(--warning-ink); }
 .message.is-danger { background: var(--error-soft); color: var(--error-ink); font-weight: 600; }

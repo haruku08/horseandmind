@@ -2,8 +2,9 @@
 //   node tests/crm-behaviour.browser.mjs
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
 import path from 'node:path';
-import { start, openDemo, openPage, go, VIEW, ROOT } from './lib/crm-env.mjs';
+import { start, openDemo, openPage, go, VIEW, ROOT, ADMIN, totp } from './lib/crm-env.mjs';
 import { LIVE } from './lib/crm-screens.mjs';
 
 const env = await start();
@@ -149,6 +150,27 @@ jobs.push(check('Keyboard: from the menu to a screen; phone tabs', async (p) => 
   assert.equal(await p.evaluate(() => document.activeElement.tagName), 'H1');
   assert.equal(await p.locator('.a-side a[aria-current="page"]').getAttribute('href'), '#kontakte');
 }));
+for (const v of ['desk', 'phone']) jobs.push(check(`354 contacts (${v}): list, search, select all, recipients`, async (p) => {
+  await p.evaluate(async () => {
+    const M = window.HMAdminData, a = ['Anna', 'Jean-Pierre', 'Maria Magdalena', 'Urs', 'Zoë'], b = ['Meier', 'von Allmen-Zürcher', 'Li', 'Brönnimann-Schaffhauser', 'Keller'], c = ['Winterthur', 'Rickenbach-Attikon', 'Elgg', 'Zürich', ''];
+    for (let i = M.data().contacts.length; i < 354; i++) await M.createBooking({ kind: 'interest', firstName: a[i % 5], lastName: b[(i * 3 + (i / 7 | 0)) % 5] + ' ' + i, email: `person.nummer.${i}@example.ch`, phone: '+41 79 000 0' + (i % 10) + ' 11', city: c[i % 5], children: i % 3 ? [] : [{ name: 'Kind', age: 8, notes: '' }] });
+  });
+  const t = Date.now(); await go(p, '#kontakte'); await p.locator('.contacts tbody tr').nth(353).waitFor(); assert.ok(Date.now() - t < 6000, 'slow: ' + (Date.now() - t) + ' ms');
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'page scrolls sideways');
+  if (v === 'phone') assert.ok(await p.evaluate(() => Math.max(...[...document.querySelectorAll('.contacts tbody tr')].map((r) => r.getBoundingClientRect().height))) <= 64, 'row height');
+  await p.fill('#q', 'person.nummer.200'); await p.waitForFunction(() => document.querySelectorAll('.contacts tbody tr').length === 1);
+  await p.fill('#q', ''); await p.waitForFunction(() => document.querySelectorAll('.contacts tbody tr').length === 354);
+  await p.locator('input[data-sel-all]').check(); assert.match(await p.locator('[data-bulk]').textContent(), /354/);
+  await go(p, `#rundmail/${p.ids.draft}/empfaenger`); await p.locator('#app input[type=radio]').nth(1).check(); assert.ok(await p.locator('.pick-row').count() >= 350);
+}, VIEW[v]));
+jobs.push(check('Bookings filter on a phone: both fields readable while filtered', async (p) => {
+  await go(p, '#anfragen'); await p.fill('#b-q', 'zzzz'); await p.locator('[data-action="b-filter-reset"]').waitFor();
+  for (const w of await p.evaluate(() => [...document.querySelectorAll('.b-filters select')].map((x) => x.getBoundingClientRect().width))) assert.ok(w >= 90, 'only ' + w + ' px wide');
+}, VIEW.phone));
+jobs.push(check('Reduced motion: nothing moves', async (p) => {
+  await p.emulateMedia({ reducedMotion: 'reduce' }); await go(p, '#kontakte'); await p.locator('[data-sel]').first().check(); await p.locator('[data-bulk-act="edit"]').click();
+  assert.deepEqual(await p.evaluate(() => document.getAnimations().filter((x) => x.playState === 'running' && x.effect.getTiming().duration > 20).length), 0);
+}));
 jobs.push((async () => { // the real API with a local test database: import dialogs, invitation, loading shapes
   const p = await openPage(env, VIEW.desk, { fixed: false }); p.setDefaultTimeout(8000);
   const step = (n) => LIVE.find((x) => x[0] === n)[1](p), yes = () => dialog(p).locator('button[type=submit]').click(), no = () => dialog(p).getByText('Abbrechen').click();
@@ -180,6 +202,27 @@ jobs.push((async () => { // the real API with a local test database: import dial
       if (process.env.SHOTS) await p.screenshot({ path: path.join(process.env.SHOTS, 'sk-' + h.split('/')[0] + '.png') });
       await p.waitForSelector('#app h1');
     }
+  });
+  await part('Live: links from the mails – invitation and new password', async () => {
+    await p.unroute('**/api/**'); await step('live-konto'); await step('live-konto-einladung');
+    const dir = path.join(env.tmp, 'api', 'mail');
+    const link = (kind = 'passwort') => { for (const f of fs.readdirSync(dir).map((x) => path.join(dir, x)).sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)) { const m = /#([a-z]+=[A-Za-z0-9_-]{16,})/.exec(fs.readFileSync(f, 'utf8').replace(/=\r?\n/g, '').replace(/=3D/g, '=').replace(/\\\//g, '/')); if (m && m[1].startsWith(kind + '=')) return '#' + m[1]; } throw new Error('no link in the mails'); };
+    const other = async (hash) => { const q = await openPage(env, VIEW.phone, { fixed: false }); await q.goto(env.live + '/admin/' + hash); await q.waitForSelector('#app h1'); return q; };
+    let q = await openPage(env, VIEW.phone, { fixed: false });
+    const bad = []; q.on('response', (r) => { if (r.status() >= 400 && !/setup$/.test(r.url())) bad.push(r.url()); });
+    await q.goto(env.live + '/api/setup.html' + link('invite')); await q.locator('#step1').waitFor(); await q.waitForLoadState('networkidle');
+    const look = async (n) => { assert.ok(await q.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); if (process.env.SHOTS) await q.screenshot({ path: path.join(process.env.SHOTS, n + '.png'), fullPage: true }); };
+    assert.ok(await q.evaluate(() => document.querySelector('.logo').naturalWidth > 0 && document.fonts.check('600 14px "Plus Jakarta Sans"'))); await look('live-einladung-1');
+    await q.fill('#name', 'Zweite Person'); await q.fill('#password', 'zweites-passwort-test-1'); await q.fill('#password2', 'zweites-passwort-test-1'); await q.locator('#step1 button').click();
+    await q.locator('#step2').waitFor(); await look('live-einladung-2');
+    await q.locator('#saved').check(); await q.fill('#code', totp((await q.locator('#key').textContent()).replace(/\s/g, ''))); await q.locator('#step3 button').click(); await q.locator('#toCrm').waitFor(); await look('live-einladung-3');
+    assert.deepEqual([bad, q.errors], [[], []]); await q.context().close();
+    q = await other(''); await q.locator('[data-login-action="forgot"]').click(); await q.fill('#f-email', ADMIN.email); await q.locator('#app button[type=submit]').click(); await q.waitForSelector('[role=status]'); await q.waitForTimeout(150); await q.context().close();
+    q = await other(link()); assert.equal(await q.locator('#app h1').textContent(), 'Neues Passwort'); assert.ok(await q.locator('.login-logo svg').isVisible());
+    if (process.env.SHOTS) await q.screenshot({ path: path.join(process.env.SHOTS, 'live-neues-passwort.png') });
+    await q.fill('#f-password', 'neues-passwort-fuer-test-2'); if (await q.locator('#f-code').count()) await q.fill('#f-code', '000000'); if (await q.locator('#f-password2').count()) await q.fill('#f-password2', 'neues-passwort-fuer-test-2');
+    await q.locator('#app button[type=submit]').click(); await q.waitForSelector('[data-error]:not([hidden])');
+    await q.fill('#f-code', totp(p.secret, 1)); await q.locator('#app button[type=submit]').click(); await q.waitForSelector('[data-login="password"]'); assert.deepEqual(q.errors, []); await q.context().close();
   });
   await part('Live: no errors under the real security rules', async () => assert.deepEqual(p.errors, []));
 })().catch((e) => { bad++; console.log('✖ Live run: ' + e.message.split('\n')[0]); }));

@@ -46,6 +46,7 @@ export function steady(lines) {
 const swap = (map) => (l) => l.map((x) => map[x] || x);
 const phoneOnly = (fn) => (l, view) => (view === 'phone' ? fn(l) : l);
 export const APPROVED = [
+  [/^(unzustellbar|nachsenden)-pruefung$|probelauf$/, 'results grouped with count tags', (l) => l.map((x) => x.replace(/^((?:h2|klappe) .+) \((\d+)\)$/, '$1 $2'))],
   [/^buchung-(?!neu-)/, 'contact buttons at the top of a booking', (l) => {
     const is = (x) => /^link (Anrufen → tel:|E-Mail → mailto:)/.test(x), up = l.filter(is), rest = l.filter((x) => !is(x)), i = rest.findIndex((x) => /^link Kontakt → #kontakt\//.test(x));
     return i < 0 ? l : [...rest.slice(0, i + 1), ...up, ...rest.slice(i + 1)];

@@ -68,7 +68,7 @@ Plan: [`tasks/plan.md`](plan.md) · Spec: [`spec/SPEC-backend-core.md`](../spec/
   - Verify: `HM_TEST_DSN=mysql:… php api/tests/run.php`.
   - Files: `api/tests/run.php` (DSN switch), fixes where needed
 
-**Checkpoint C** – review with owner.
+**Checkpoint C** – review with owner. **Reached 30 Dec 2026.** (Invitation page `/api/setup.html` restyled too – not visible in the demo preview, which has no API.)
 
 ## Phase D – On unaxus
 
@@ -139,24 +139,25 @@ Every task ends with: demo build, look checks and content check green, screensho
   - Acceptance: avatar header, key figures, in-place editing of every field incl. Enter/Escape and the discard question.
   - Files: `admin.js`, `admin.css`
 
-**Checkpoint B (waiting for the owner since 30 Dec 2026) – owner judges the direction** on Heute, Kontakte and a contact in the preview. Changes go into the spec and guidelines before phase C.
+**Checkpoint B (approved by the owner 30 Dec 2026) – owner judges the direction** on Heute, Kontakte and a contact in the preview. Changes go into the spec and guidelines before phase C.
 
 ## Phase C – Other screens
 
-- [ ] **L8 Buchungen, Buchung, + Buchung** (M) – F1, F8; contact buttons at the top; status, amount and payment work as before.
-- [ ] **L9 Kalender, Verfügbarkeit, Camps, Camp** (M) – F8, F9; time fields show the whole time.
-- [ ] **L10 Stall, Pferd, Team, Person, Mehr** (M) – F8; avatars for the team.
-- [ ] **L11 Rundmails** (M) – four steps, recipients, progress, Unzustellbar, Nachsenden; typed count and required test mail unchanged; the preview still equals the e-mail (`docs/mail-previews/`).
-- [ ] **L12 Zoho, bexio, Konto** (S) – checked with the import fixtures against the local PHP API.
-- [ ] **L13 Login, 2FA, password reset, invitation** (S) – checked against the local PHP API, incl. wrong password and code.
+- [x] **L8 Buchungen, Buchung, + Buchung** (M) – F1, F8; contact buttons at the top; status, amount and payment work as before.
+- [x] **L9 Kalender, Verfügbarkeit, Camps, Camp** (M) – F8, F9; time fields show the whole time.
+- [x] **L10 Stall, Pferd, Team, Person, Mehr** (M) – F8; avatars for the team.
+- [x] **L11 Rundmails** (M) – four steps, recipients, progress, Unzustellbar, Nachsenden; typed count and required test mail unchanged; the preview still equals the e-mail (`docs/mail-previews/`).
+- [x] **L12 Zoho, bexio, Konto** (S) – checked with the import fixtures against the local PHP API.
+- [x] **L13 Login, 2FA, password reset, invitation** (S) – checked against the local PHP API, incl. wrong password and code.
 
   For L8–L13: acceptance = spec's screen table + content check; files `admin.js`, `admin.css`; each needs L4.
 
-**Checkpoint C** – all screens done, no old class name left, F1–F12 closed.
+**Checkpoint C** – all screens done, no old class name left, F1–F12 closed. **Reached 30 Dec 2026.** (Invitation page `/api/setup.html` restyled too – not visible in the demo preview, which has no API.)
 
 ## Phase D – Release
 
-- [ ] **L14 Full check** (M; needs L5–L13)
+- [x] **L14 Full check** (M; needs L5–L13)
   - Acceptance: every success criterion of the spec ticked with evidence; before/after pictures for F1–F12; run with 354 generated contacts; keyboard and reduced motion; existing PHP and contract tests green; guidelines updated (`view-title`, `section-title`).
+  - Evidence (30 Dec 2026): 1 before/after pictures of F1–F12 screens reviewed · 2 content check 156 screens the same · 3, 6 `crm-look.test.mjs` 11/11 (tokens, contrast, type scale, old classes) · 4, 5, 7, 8 `crm-behaviour.browser.mjs` 32/32 (320–1920 px, contact rows, all dialogs, reduced motion, 354 contacts, invitation + password links) · 9 PHP 159/159, contract 24/24 · 10 open → L15.
 - [ ] **L15 Go-live** (S; needs the owner's and Manuela's OK)
   - Acceptance: merge to `main` after an explicit yes; live login page loads without errors; owner clicks through the live CRM; `/neu/` preview removed; CLAUDE.md and spec status updated.

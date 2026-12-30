@@ -25,7 +25,8 @@ function build(tmp, name, apiBase) {
 function serve(dir, apiPort) {
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://x');
-    if (apiPort && url.pathname.startsWith('/api/')) {
+    const setup = apiPort && /^\/api\/(setup\.html|setup\.js|qrcode\.js)$/.test(url.pathname); // plain files, as in api/public/.htaccess
+    if (apiPort && url.pathname.startsWith('/api/') && !setup) {
       const up = http.request({ host: '127.0.0.1', port: apiPort, path: req.url, method: req.method, headers: { ...req.headers, host: `127.0.0.1:${apiPort}` } }, (r) => { res.writeHead(r.statusCode, r.headers); r.pipe(res); });
       up.on('error', () => { res.writeHead(502); res.end('{}'); });
       req.pipe(up);
@@ -35,7 +36,7 @@ function serve(dir, apiPort) {
     if (file.startsWith(dir) && fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, 'index.html');
     if (!file.startsWith(dir) || !fs.existsSync(file)) { res.writeHead(404); res.end(); return; }
     // Same rule as on the live site: only files from our own domain, no inline scripts or styles blocks
-    res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-store', ...(apiPort ? { 'Content-Security-Policy': CSP } : {}) });
+    res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-store', ...(apiPort && !setup ? { 'Content-Security-Policy': CSP } : {}) });
     fs.createReadStream(file).pipe(res);
   });
   return new Promise((ok) => server.listen(0, '127.0.0.1', () => ok({ url: `http://127.0.0.1:${server.address().port}`, close: () => server.close() })));
@@ -105,7 +106,7 @@ export async function openPage(env, view, { fixed = true, ...ctxOpts } = {}) {
   const page = await ctx.newPage();
   page.errors = [];
   page.on('pageerror', (e) => page.errors.push(e.message));
-  page.on('console', (m) => { if (m.type() === 'error' && !/status of 4\d\d|about:srcdoc/.test(m.text())) page.errors.push(m.text()); });
+  page.on('console', (m) => { if (m.type() === 'error' && !/status of 4\d\d|^Blocked script execution in 'about:(srcdoc|blank)'/.test(m.text())) page.errors.push(m.text()); });
   if (fixed) {
     await page.clock.setFixedTime(new Date(NOW));
     await page.addInitScript(() => {
