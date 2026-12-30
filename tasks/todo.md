@@ -108,11 +108,11 @@ Every task ends with: demo build, look checks and content check green, screensho
 
 ## Phase A – Ground
 
-- [ ] **L1 Separate preview** (S)
+- [x] **L1 Separate preview** (S)
   - Acceptance: a push to the work branch updates `/horseandmind/neu/`; `/horseandmind/` still shows `main`; no live deploy was started by the change.
   - Verify: open both addresses; list of workflow runs.
   - Files: `.github/workflows/pages.yml`, `.github/workflows/preview.yml`
-- [ ] **L2 Baseline and look checks** (M) – before any change to the CRM
+- [x] **L2 Baseline and look checks** (M) – before any change to the CRM
   - Acceptance: content list of every screen (headings, links, buttons, fields in order) recorded from today's build, incl. Rundmail steps, dialogs and login; static checks written and failing for the known flaws.
   - Verify: content check passes against the unchanged build, fails when a button is removed by hand.
   - Files: `tests/crm-look.test.mjs`, `tests/crm-look.browser.mjs`, `tests/fixtures/crm-content.json`
