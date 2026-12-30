@@ -107,7 +107,7 @@ Website:
 - [x] 22 Nov 2026: AGB + Datenschutz approved by owner, todo boxes removed (Kursort «Anreise» = Google Maps route link, owner 15 Nov 2026)
 - [ ] Original photos to replace the web versions (same file names), photo og-image
 - [ ] Camp form now CRM + Zoho (decision 12, 9 Dec 2026): send one real test sign-up, check it in the CRM, the Zoho lead and the confirmation mail; after 1–2 weeks without problems set `zohoBackup: []`
-- [ ] Next camp dates in `camps.json` (all 2026 dates are past)
+- [ ] **2027 camp dates prepared 30 Dec 2026, not live yet** (owner): `camps.json` ldg-2027-04 (26.–29.4., 9–12, status waitlist), ldg-2027-08 (16.–19.8., 08.30–11.30), ldg-2027-10 (11.–14.10., 9–12), all Mo–Do, CHF 360, only on branch `claude/project-thread-a2mnri`. To go live: merge into `main` (deploy syncs them into the CRM offers; status/seats only taken over when an offer is new).
 - [ ] Legal check of Impressum, Datenschutz (now incl. Google Analytics, Zoho EU, Calendly), AGB
 - [ ] Google Business Profile with Hegifeldstrasse 6B
 - [ ] Search Console lost (15 Nov 2026): the old site's Rank Math verification tag was missing the token's last character. DNS TXT `google-site-verification=…flA6IUI` added in cPanel Zone Editor 15 Nov 2026 – Domain property verified again 15 Nov 2026; full token also in `site.json → searchConsole.verification` (production only). Next: Bing Webmaster Tools (`bingVerification` if import fails). AI-search plan A–D in `docs/google-and-ai-search.md`
