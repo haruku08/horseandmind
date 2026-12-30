@@ -3,7 +3,7 @@
 import path from 'node:path';
 import { go, ADMIN, ROOT, totp } from './crm-env.mjs';
 
-const click = async (p, sel) => { await p.locator(sel).first().click(); await p.waitForTimeout(40); };
+const click = async (p, sel) => { await p.locator(sel).first().click({ timeout: 8000 }); await p.waitForTimeout(40); };
 const choose = async (p, name, value) => { await p.evaluate(([n, v]) => { const i = document.querySelector(`input[name="${n}"][value="${v}"]`); i.checked = true; i.dispatchEvent(new Event('change', { bubbles: true })); }, [name, value]); await p.waitForTimeout(40); };
 
 export const DEMO = [
@@ -40,7 +40,7 @@ export const DEMO = [
   ['person-inaktiv', (p) => go(p, '#person/' + p.ids.inactive)],
   ['person-neu', (p) => go(p, '#person-neu')],
   ['kontakte', (p) => go(p, '#kontakte')],
-  ['kontakte-spalten', (p) => click(p, '[data-cols-open], .col-menu > summary')],
+  ['kontakte-spalten', (p) => click(p, '.dropdown > summary')],
   ['kontakte-suche', async (p) => { await p.keyboard.press('Escape'); await p.fill('#q', 'winter'); await p.waitForTimeout(60); }],
   ['kontakte-auswahl', async (p) => { await p.fill('#q', ''); await p.waitForTimeout(60); await click(p, 'input[data-sel-all]'); }],
   ...['mail', 'rundmail', 'task', 'edit', 'delete'].map((a) => ['kontakte-dialog-' + a, async (p) => {
@@ -77,7 +77,7 @@ export const DEMO = [
 ];
 
 const FIX = path.join(ROOT, 'api/tests/fixtures');
-const submit = async (p, sel = 'button[type=submit]') => { await p.locator(sel).first().click(); await p.waitForTimeout(80); };
+const submit = async (p, sel = 'button[type=submit]') => { await p.locator(sel).first().click({ timeout: 8000 }); await p.waitForTimeout(80); };
 /** Login, 2FA and the two import screens exist only in the live version (local PHP API, example data). */
 export const LIVE = [
   ['login', (p) => p.waitForSelector('[data-login="password"]')],

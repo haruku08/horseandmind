@@ -71,3 +71,8 @@ test('none of the replaced class names is left', () => {
 
 test('nothing moves when reduced motion is switched on', () => { assert.match(COMP, /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\*[^{]*\{[^}]*animation: none !important;[^}]*transition: none !important/); });
 test('Biings is credited', () => { assert.match(read('src/assets/css/crm-components.css').slice(0, 600), /Biings[\s\S]*CC BY 4\.0/); });
+
+test('no function is defined twice', () => {
+  const names = [...fs.readFileSync(new URL('../src/assets/js/admin.js', import.meta.url), 'utf8').matchAll(/^  function (\w+)/gm)].map((m) => m[1]);
+  assert.deepEqual(names.filter((n, i) => names.indexOf(n) !== i), []);
+});

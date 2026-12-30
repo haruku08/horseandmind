@@ -15,10 +15,11 @@ export const NOW = '2026-12-30T09:15:00Z'; // Wednesday, 10:15 in Zurich
 export const ADMIN = { name: 'Test Person', email: 'test.person@example.ch', password: 'nur-fuer-den-test-1' };
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.jpg': 'image/jpeg', '.png': 'image/png', '.json': 'application/json' };
 
+/** build.mjs always writes to dist/, so two test runs at the same time take turns (flock) and keep a copy each. */
 function build(tmp, name, apiBase) {
-  execFileSync('node', ['build.mjs'], { cwd: ROOT, env: { ...process.env, API_BASE: apiBase, SITE_ENV: 'development', BASE_PATH: '' }, stdio: ['ignore', 'ignore', 'inherit'] });
-  fs.cpSync(path.join(ROOT, 'dist'), path.join(tmp, name), { recursive: true });
-  return path.join(tmp, name);
+  const to = path.join(tmp, name);
+  execFileSync('flock', [path.join(os.tmpdir(), 'hm-build.lock'), 'sh', '-c', 'node build.mjs >/dev/null && cp -r dist "$1"', 'sh', to], { cwd: ROOT, env: { ...process.env, API_BASE: apiBase, SITE_ENV: 'development', BASE_PATH: '' }, stdio: ['ignore', 'ignore', 'inherit'] });
+  return to;
 }
 
 function serve(dir, apiPort) {
@@ -42,16 +43,18 @@ function serve(dir, apiPort) {
 
 const CSP = (() => { // taken from the real .htaccess, so the test breaks when the CRM needs more than it allows
   const m = /Content-Security-Policy[^"]*"([^"]+)"/.exec(fs.readFileSync(path.join(ROOT, 'src/static/.htaccess'), 'utf8'));
-  return m ? m[1].replace(/upgrade-insecure-requests;?/, '') : "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:";
+  if (!m) throw new Error('no Content-Security-Policy found in src/static/.htaccess');
+  return m[1].replace(/upgrade-insecure-requests;?/, '');
 })();
 
 function phpApi(tmp) {
   const dir = path.join(tmp, 'api');
   fs.mkdirSync(path.join(dir, 'mail'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'import')); // own folder: two runs at the same time must not see each other's uploads
   const config = path.join(dir, 'config.php');
   const q = (s) => `'${s}'`;
   fs.writeFileSync(config, `<?php return ['db' => ['dsn' => ${q('sqlite:' + dir + '/db.sqlite')}], 'camps_json' => ${q(ROOT + 'src/data/camps.json')}, 'log_file' => ${q(dir + '/api.log')},
-    'secret_key' => ${q(crypto.randomBytes(32).toString('base64'))}, 'ip_salt' => 'test', 'backup_dir' => ${q(dir + '/backups')}, 'post_limit' => 1000, 'site_url' => 'http://localhost',
+    'secret_key' => ${q(crypto.randomBytes(32).toString('base64'))}, 'ip_salt' => 'test', 'backup_dir' => ${q(dir + '/backups')}, 'import_dir' => ${q(dir + '/import')}, 'post_limit' => 1000, 'site_url' => 'http://localhost',
     'mail' => ['from' => ['email' => 'test@example.ch', 'name' => 'Test'], 'alerts' => ['alerts@example.ch'], 'transport' => 'file', 'file_dir' => ${q(dir + '/mail')}]];`);
   const env = { ...process.env, HM_CONFIG: config };
   execFileSync('php', [ROOT + 'api/app/bin/migrate.php'], { env, stdio: 'ignore' });
@@ -117,7 +120,7 @@ export async function openPage(env, view, { fixed = true, ...ctxOpts } = {}) {
 export async function openDemo(env, view, opts) {
   const page = await openPage(env, view, opts);
   await page.goto(env.demo + '/admin/');
-  await page.waitForSelector('.today');
+  await page.waitForSelector('.today', { timeout: 8000 });
   page.ids = await page.evaluate(async () => {
     const M = window.HMAdminData, by = (l, f) => M.data().contacts.filter((c) => c[f] === l)[0];
     const camp = M.upcomingCamps()[0].id, keller = by('Keller', 'lastName'), frei = by('Frei', 'lastName'), huber = by('Huber', 'lastName');

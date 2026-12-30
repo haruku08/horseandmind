@@ -43,7 +43,32 @@ export function steady(lines) {
 }
 
 /** Approved in spec/SPEC-crm-look.md. [screens, what, change(lines) → lines] */
-export const APPROVED = [];
+const swap = (map) => (l) => l.map((x) => map[x] || x);
+const phoneOnly = (fn) => (l, view) => (view === 'phone' ? fn(l) : l);
+export const APPROVED = [
+  [/^buchung-(?!neu-)/, 'contact buttons at the top of a booking', (l) => {
+    const is = (x) => /^link (Anrufen → tel:|E-Mail → mailto:)/.test(x), up = l.filter(is), rest = l.filter((x) => !is(x)), i = rest.findIndex((x) => /^link Kontakt → #kontakt\//.test(x));
+    return i < 0 ? l : [...rest.slice(0, i + 1), ...up, ...rest.slice(i + 1)];
+  }],
+  [/^kalender$/, 'F9: the area is called Kalender', swap({ 'h1 Termine': 'h1 Kalender' })],
+  [/^verfuegbarkeit$/, 'F9', swap({ 'link Termine → #termine': 'link Kalender → #termine' })],
+  [/^kontakte-dialog-/, 'one dialog shell: cancel first, then the action', (l) => { const i = l.lastIndexOf('knopf Abbrechen'); [l[i - 1], l[i]] = [l[i], l[i - 1]]; return l; }],
+  [/^kontakte(-suche|-auswahl|-spalten)?$/, 'F4: two lines per person on phones – name, then town · last activity', phoneOnly((l) => {
+    const out = [], day = /^text (heute \d|gestern|vor \d+ Tagen|\d+\. \S+ \d{4}$)/;
+    for (let i = 0; i < l.length; i++) {
+      out.push(l[i]);
+      if (!/^link .+ → #kontakt\//.test(l[i])) continue;
+      let j = i + 1; while (j < l.length && !/^feld checkbox/.test(l[j]) && l[j + 1] !== 'text ausgewählt') j++;
+      const rest = l.slice(i + 1, j), when = rest.findIndex((x) => day.test(x)), town = rest.map((x) => /^text (?:.*\d{4} )?(Winterthur|Wiesendangen|Elgg|Seuzach|Zürich)$/.exec(x)).find(Boolean);
+      if (rest[0] === 'text Beispiel') out.push(rest[0]);
+      if (town) out.push('text ' + town[1]);
+      if (when >= 0) out.push(rest[when]);
+      i = j - 1;
+    }
+    return out;
+  })],
+  [/^kontakte-spalten$/, 'F4: phones start with Ort and Letzte Aktivität', phoneOnly((l) => l.map((x) => x.replace(/^(feld checkbox «(?:E-Mail|Telefon|Kinder|Anfragen|Kontakt seit)») = an/, '$1 = aus')))],
+];
 
 export function expected(screen, view, lines) {
   return APPROVED.filter(([re]) => re.test(screen)).reduce((l, [, , fn]) => fn(l.slice(), view, screen), lines);

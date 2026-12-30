@@ -38,7 +38,7 @@
     down: '<path d="m6 9 6 6 6-6"/>',
     columns: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/>'
   };
-  function icon(name) { return '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + ICON[name] + '</svg>'; }
+  function icon(name) { return '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">' + ICON[name] + '</svg>'; }
   function esc(s) {
     return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
@@ -84,7 +84,16 @@
   var PIPELINE = ['neu', 'kontaktiert', 'gebucht', 'bezahlt', 'abgeschlossen'];
   var KIND_LABEL = { camp: 'Camp', interest: 'Camp-Interesse', appointment: 'Termin', contact: 'Nachricht', pension: 'Pension', group: 'Gruppe', service: 'Angebot' };
   var INTEREST_LABEL = { coaching: 'Coaching für Erwachsene', kids: 'Begleitung für Kinder', camp: 'Kids Camp', reitpaedagogik: 'Reitpädagogik', wingwave: 'Wingwave', epigenetik: 'Epigenetik', anderes: 'Etwas anderes' };
-  function pill(status) { return '<span class="pill pill--' + status + '">' + STATUS_LABEL[status] + '</span>'; }
+  /** Tag from the guidelines; mod = is-primary, is-light, is-success, is-warning, is-danger, is-info, is-wired or '' (neutral). text = HTML */
+  function tag(mod, text, ic) { return '<span class="tag' + (mod ? ' ' + mod : '') + '">' + (ic ? icon(ic) : '') + text + '</span>'; }
+  var STATUS_TAG = { neu: ['is-primary'], kontaktiert: ['is-warning'], gebucht: ['is-light'], bezahlt: ['is-success', 'check'], abgeschlossen: ['is-wired'], abgesagt: ['is-danger', 'x'] };
+  function pill(status) { var t = STATUS_TAG[status] || ['']; return tag(t[0], STATUS_LABEL[status], t[1]); }
+  /** Initials next to a name – decoration, so hidden from screen readers. Beige = contact, rose = team. */
+  function avatar(name, mod) {
+    var w = String(name || '').trim().split(/\s+/), ini = (w[0] || '?').charAt(0) + (w.length > 1 ? w[w.length - 1].charAt(0) : '');
+    return '<span class="avatar' + (mod ? ' ' + mod : '') + '" aria-hidden="true">' + esc(ini.toUpperCase()) + '</span>';
+  }
+  function progress(value, max, label) { return '<progress class="progress" value="' + (+value || 0) + '" max="' + (+max || 1) + '" aria-label="' + esc(label) + '"></progress>'; }
 
   function summary(b) {
     var kids = (b.childIds || []).length;
@@ -106,7 +115,7 @@
     var money = b.amount > 0 && b.kind !== 'pension' ? ' · ' + chf(b.amount) + (b.paidAt ? ' bezahlt' : '') : '';
     return '<a class="row' + (b.status === 'neu' ? ' row--new' : '') + '" href="#anfrage/' + esc(b.id) + '">' +
       '<span class="row-main"><strong>' + esc(opts && opts.title ? opts.title : fullName(c)) + '</strong><span>' + esc(summary(b) + money) + '</span></span>' +
-      '<span class="row-side"><span class="a-muted">' + fmtAgo(b.createdAt) + '</span>' + (opts && opts.side ? '<span class="tag">' + esc(opts.side) + '</span>' : pill(b.status)) + '</span></a>';
+      '<span class="row-side"><span class="is-muted">' + fmtAgo(b.createdAt) + '</span>' + (opts && opts.side ? '<span class="tag">' + esc(opts.side) + '</span>' : pill(b.status)) + '</span></a>';
   }
 
   function downloadCSV(name, rows) {
@@ -126,16 +135,17 @@
 
   /** Empty state with a next step (never a blank screen). */
   function empty(title, text, action) {
-    return '<div class="empty" role="status"><strong>' + esc(title) + '</strong><p>' + esc(text) + '</p>' +
-      (action ? '<a class="btn btn--sm" href="' + action[0] + '">' + esc(action[1]) + '</a>' : '') + '</div>';
+    return '<div class="box is-raised empty" role="status"><strong>' + esc(title) + '</strong><p>' + esc(text) + '</p>' +
+      (action ? '<a class="button" href="' + action[0] + '">' + esc(action[1]) + '</a>' : '') + '</div>';
   }
 
   function header(title, opts) {
     opts = opts || {};
+    var sub = opts.sub ? '<p class="is-muted">' + opts.sub + '</p>' : '';
     return '<header class="v-head">' +
       (opts.back ? '<a class="v-back" href="' + opts.back[0] + '">' + icon('back') + esc(opts.back[1]) + '</a>' : '') +
-      '<div class="v-title"><h1 tabindex="-1">' + esc(title) + '</h1>' + (opts.action || '') + '</div>' +
-      (opts.sub ? '<p class="a-muted">' + opts.sub + '</p>' : '') + '</header>';
+      '<div class="v-title">' + (opts.avatar ? '<div class="v-name">' + avatar(title, 'is-large' + (opts.avatar === true ? '' : ' ' + opts.avatar)) + '<div>' : '') +
+      '<h1 class="view-title" tabindex="-1">' + esc(title) + '</h1>' + (opts.avatar ? sub + '</div></div>' : '') + (opts.action || '') + '</div>' + (opts.avatar ? '' : sub) + '</header>';
   }
 
   /* ---------- views ---------- */
@@ -189,33 +199,33 @@
     var list = base.filter(current[2]);
     var chips = FILTERS.map(function (f) {
       var n = base.filter(f[2]).length;
-      return '<button type="button" class="chip" data-filter="' + f[0] + '" aria-pressed="' + (f === current) + '">' + f[1] + ' <span>' + n + '</span></button>';
+      return '<button type="button" data-filter="' + f[0] + '" aria-pressed="' + (f === current) + '">' + f[1] + ' <span class="tag">' + n + '</span></button>';
     }).join('');
     var filtered = bookingFilter.product || bookingFilter.year || bookingFilter.q.trim();
-    var html = header('Buchungen', { action: '<span class="v-actions"><button type="button" class="btn btn--ghost btn--sm" data-action="bookings-csv">' + icon('download') + 'CSV</button>' +
-      '<a class="btn btn--sm" href="#neu">' + icon('plus') + 'Buchung</a></span>' }) +
-      '<div class="chips" role="group" aria-label="Status">' + chips + '</div>';
+    var html = header('Buchungen', { action: '<span class="v-actions"><button type="button" class="button" data-action="bookings-csv">' + icon('download') + 'CSV</button>' +
+      '<a class="button is-primary" href="#neu">' + icon('plus') + 'Buchung</a></span>' }) +
+      '<div class="tabs" role="group" aria-label="Status">' + chips + '</div>';
     if (all.length) {
-      html += '<div class="b-filters"><div class="search">' + icon('search') + '<label class="sr" for="b-q">Suchen</label><input id="b-q" type="search" placeholder="Name oder Produkt" value="' + esc(bookingFilter.q) + '" autocomplete="off"></div>' +
-        '<label class="inline-select"><span>Produkt</span><select data-b-filter="product"><option value="">Alle</option>' +
-        Object.keys(products).sort(function (a, b) { return a.localeCompare(b, 'de'); }).map(function (p) { return '<option' + (bookingFilter.product === p ? ' selected' : '') + '>' + esc(p) + '</option>'; }).join('') + '</select></label>' +
-        '<label class="inline-select"><span>Jahr</span><select data-b-filter="year"><option value="">Alle</option>' +
-        Object.keys(years).sort().reverse().map(function (y) { return '<option' + (bookingFilter.year === y ? ' selected' : '') + '>' + y + '</option>'; }).join('') + '</select></label>' +
-        (filtered ? '<button type="button" class="btn-text" data-action="b-filter-reset">Filter zurücksetzen</button>' : '') + '</div>';
+      html += '<div class="b-filters"><div class="control has-icon">' + icon('search') + '<label class="sr" for="b-q">Suchen</label><input class="input" id="b-q" type="search" placeholder="Name oder Produkt" value="' + esc(bookingFilter.q) + '" autocomplete="off"></div>' +
+        '<label class="inline-select"><span>Produkt</span><span class="select"><select data-b-filter="product"><option value="">Alle</option>' +
+        Object.keys(products).sort(function (a, b) { return a.localeCompare(b, 'de'); }).map(function (p) { return '<option' + (bookingFilter.product === p ? ' selected' : '') + '>' + esc(p) + '</option>'; }).join('') + '</select>' + icon('down') + '</span></label>' +
+        '<label class="inline-select"><span>Jahr</span><span class="select"><select data-b-filter="year"><option value="">Alle</option>' +
+        Object.keys(years).sort().reverse().map(function (y) { return '<option' + (bookingFilter.year === y ? ' selected' : '') + '>' + y + '</option>'; }).join('') + '</select>' + icon('down') + '</span></label>' +
+        (filtered ? '<button type="button" class="button is-text" data-action="b-filter-reset">Filter zurücksetzen</button>' : '') + '</div>';
     }
     if (!list.length) return html + (all.length ? '<p class="a-empty-line">Keine Buchungen in dieser Auswahl.</p>'
       : empty('Noch keine Buchungen', 'Anmeldungen aus den Formularen der Website erscheinen hier. Buchungen per Telefon oder WhatsApp kannst du von Hand erfassen.', ['#neu', 'Buchung erfassen']));
     var thisYear = M.today().slice(0, 4);
-    html += '<div class="list list--table bookings"><div class="list-head" aria-hidden="true"><span>Name</span><span>Buchung</span><span>Betrag</span><span>Eingang</span><span>Status</span></div>' +
+    html += '<div class="box is-raised list is-table bookings"><div class="list-head" aria-hidden="true"><span>Name</span><span>Buchung</span><span>Betrag</span><span>Eingang</span><span>Status</span></div>' +
       list.map(function (b) {
         var amt = b.amount > 0 ? chf(b.amount) + (b.kind === 'pension' ? '/Mt.' : '') : '–';
         var when = fmtAgo(b.createdAt) + (b.createdAt.slice(0, 4) !== thisYear && dayDiff(M.today(), b.createdAt.slice(0, 10)) >= 7 ? ' ' + b.createdAt.slice(0, 4) : '');
         return '<a class="row' + (b.status === 'neu' ? ' row--new' : '') + '" href="#anfrage/' + esc(b.id) + '"><span class="row-main"><strong>' + esc(fullName(M.contact(b.contactId))) + '</strong><span>' + esc(summary(b)) + '</span></span>' +
-          '<span class="b-amt">' + esc(amt) + (b.paidAt ? ' <span class="a-muted">bezahlt</span>' : '') + '</span>' +
+          '<span class="b-amt">' + esc(amt) + (b.paidAt ? ' <span class="is-muted">bezahlt</span>' : '') + '</span>' +
           '<span class="row-side"><span class="b-when">' + esc(when) + '</span>' + pill(b.status) + '</span></a>';
       }).join('') + '</div>' +
       '<p class="b-total"><strong>' + list.length + (list.length === 1 ? ' Buchung' : ' Buchungen') + ' · ' + esc(chf(bookingSum(list)) || 'CHF 0') + '</strong>' +
-      ' <span class="a-muted">(ohne Pensionen und Abgesagte)</span></p>';
+      ' <span class="is-muted">(ohne Pensionen und Abgesagte)</span></p>';
     return html;
   }
 
@@ -225,55 +235,56 @@
     var c = M.contact(b.contactId) || {};
     var html = header(fullName(c), {
       back: ['#anfragen', 'Buchungen'],
+      avatar: true,
       sub: esc(KIND_LABEL[b.kind]) + ' · eingegangen ' + fmtAgo(b.createdAt) + ' · <a href="#kontakt/' + esc(c.id) + '">Kontakt</a>'
     });
-
-    // Status
-    var cancelled = b.status === 'abgesagt';
-    html += '<section class="card"><h2>Status</h2>' +
-      (cancelled ? '<p>' + pill('abgesagt') + '</p><button type="button" class="btn-text" data-action="status" data-status="neu">Wieder öffnen</button>'
-        : '<div class="steps" role="group" aria-label="Status">' + PIPELINE.map(function (s) {
-          return '<button type="button" data-action="status" data-status="' + s + '" aria-pressed="' + (b.status === s) + '">' + STATUS_LABEL[s] + '</button>';
-        }).join('') + '</div><button type="button" class="btn-text btn-text--danger" data-action="status" data-status="abgesagt">Absagen</button>') +
-      '</section>';
-
-    // Amount + paid (Zoho «Betrag»)
-    if (b.kind === 'pension') html += '<section class="card"><h2>Monatspreis</h2><p>' + (b.amount ? esc(chf(b.amount)) + ' pro Monat' : 'Nicht erfasst') +
-      ' · <a href="#pferd/' + esc(b.horseId) + '">beim Pferd ändern</a></p></section>';
-    else html += '<section class="card"><h2>Betrag</h2><form class="pay" data-form="amount" novalidate>' +
-      '<label class="sr" for="f-amount">Betrag in CHF</label><span class="pay-cur" aria-hidden="true">CHF</span>' +
-      '<input id="f-amount" name="amount" inputmode="decimal" autocomplete="off" placeholder="–" value="' + esc(b.amount == null ? '' : b.amount) + '">' +
-      '<button class="btn btn--ghost btn--sm" type="submit">Speichern</button></form>' +
-      '<div class="pay-state">' + (b.paidAt
-        ? '<span class="pill pill--bezahlt">' + icon('check') + 'Bezahlt ' + esc(fmtAgo(b.paidAt)) + '</span><button type="button" class="btn-text" data-action="paid" data-value="0">Doch nicht bezahlt</button>'
-        : (b.amount > 0 ? '<span class="pill pill--kontaktiert">Offen</span>' : '<span class="a-muted">Kein Betrag erfasst</span>') +
-          '<button type="button" class="btn btn--sm" data-action="paid" data-value="1">' + icon('check') + 'Als bezahlt markieren</button>') + '</div></section>';
-
-    // To-dos for this booking + one-tap follow-up
-    html += tasksCard(M.tasks().filter(function (t) { return t.bookingId === b.id; }), b.id,
-      '<button type="button" class="btn-text" data-action="followup">' + icon('clock') + 'Nachfassen in 3 Tagen</button>');
 
     // Contact actions
     var subject = encodeURIComponent('Horse & Mind – ' + KIND_LABEL[b.kind]);
     html += '<div class="actions">' +
-      (c.phone ? '<a class="btn" href="tel:' + esc(c.phone.replace(/\s/g, '')) + '">' + icon('phone') + 'Anrufen</a>' : '') +
-      '<a class="btn btn--ghost" href="mailto:' + esc(c.email) + '?subject=' + subject + '">' + icon('mail') + 'E-Mail</a></div>';
+      (c.phone ? '<a class="button" href="tel:' + esc(c.phone.replace(/\s/g, '')) + '">' + icon('phone') + 'Anrufen</a>' : '') +
+      '<a class="button" href="mailto:' + esc(c.email) + '?subject=' + subject + '">' + icon('mail') + 'E-Mail</a></div>';
+
+    // Status
+    var cancelled = b.status === 'abgesagt';
+    html += '<section class="box is-raised"><h2>Status</h2>' +
+      (cancelled ? '<p>' + pill('abgesagt') + '</p><button type="button" class="button is-text" data-action="status" data-status="neu">Wieder öffnen</button>'
+        : '<div class="tabs is-toggle steps" role="group" aria-label="Status">' + PIPELINE.map(function (s) {
+          return '<button type="button" data-action="status" data-status="' + s + '" aria-pressed="' + (b.status === s) + '">' + STATUS_LABEL[s] + '</button>';
+        }).join('') + '</div><button type="button" class="button is-text is-danger" data-action="status" data-status="abgesagt">Absagen</button>') +
+      '</section>';
+
+    // Amount + paid (Zoho «Betrag»)
+    if (b.kind === 'pension') html += '<section class="box is-raised"><h2>Monatspreis</h2><p>' + (b.amount ? esc(chf(b.amount)) + ' pro Monat' : 'Nicht erfasst') +
+      ' · <a href="#pferd/' + esc(b.horseId) + '">beim Pferd ändern</a></p></section>';
+    else html += '<section class="box is-raised"><h2>Betrag</h2><form class="pay" data-form="amount" novalidate>' +
+      '<label class="sr" for="f-amount">Betrag in CHF</label><span class="pay-cur" aria-hidden="true">CHF</span>' +
+      '<input class="input" id="f-amount" name="amount" inputmode="decimal" autocomplete="off" placeholder="–" value="' + esc(b.amount == null ? '' : b.amount) + '">' +
+      '<button class="button is-small" type="submit">Speichern</button></form>' +
+      '<div class="pay-state">' + (b.paidAt
+        ? '<span class="tag is-success">' + icon('check') + 'Bezahlt ' + esc(fmtAgo(b.paidAt)) + '</span><button type="button" class="button is-text" data-action="paid" data-value="0">Doch nicht bezahlt</button>'
+        : (b.amount > 0 ? '<span class="tag is-warning">Offen</span>' : '<span class="is-muted">Kein Betrag erfasst</span>') +
+          '<button type="button" class="button is-primary" data-action="paid" data-value="1">' + icon('check') + 'Als bezahlt markieren</button>') + '</div></section>';
+
+    // To-dos for this booking + one-tap follow-up
+    html += tasksCard(M.tasks().filter(function (t) { return t.bookingId === b.id; }), b.id,
+      '<button type="button" class="button is-text" data-action="followup">' + icon('clock') + 'Nachfassen in 3 Tagen</button>');
 
     // Request details
     var dl = [];
     if (b.kind === 'camp' || b.kind === 'interest') {
       var camp = M.camp(b.campId);
-      dl.push(['Camp', camp ? esc(camp.title) + '<br><span class="a-muted">' + esc(camp.label) + ' · ' + esc(camp.time) + '</span>' : 'Nächstes Camp (noch kein Datum)']);
+      dl.push(['Camp', camp ? esc(camp.title) + '<br><span class="is-muted">' + esc(camp.label) + ' · ' + esc(camp.time) + '</span>' : 'Nächstes Camp (noch kein Datum)']);
       dl.push(['Kinder', (b.childIds || []).map(function (kid) {
         var k = M.child(kid);
         if (!k) return '';
         return '<div class="kid"><strong>' + esc(k.name) + '</strong>' + (k.age ? ', ' + esc(k.age) + ' Jahre' : '') +
-          (k.notes ? '<div class="note-warn">' + icon('alert') + esc(k.notes) + '</div>' : '') + '</div>';
+          (k.notes ? '<div class="message is-warning is-small">' + icon('alert') + esc(k.notes) + '</div>' : '') + '</div>';
       }).join('')]);
       if (b.kind === 'camp') {
         dl.push(['Platz', b.waitlist
-          ? 'Warteliste <button type="button" class="btn-text" data-action="waitlist" data-value="0">Platz geben</button>'
-          : 'Bestätigt <button type="button" class="btn-text" data-action="waitlist" data-value="1">Auf Warteliste</button>']);
+          ? 'Warteliste <button type="button" class="button is-text" data-action="waitlist" data-value="0">Platz geben</button>'
+          : 'Bestätigt <button type="button" class="button is-text" data-action="waitlist" data-value="1">Auf Warteliste</button>']);
       }
     }
     if (b.kind === 'pension') {
@@ -296,28 +307,28 @@
     Object.keys(d).forEach(function (k) {
       if (['agb', 'privacy', 'interest'].indexOf(k) === -1 && d[k] !== '' && d[k] != null) dl.push([esc(k), esc(d[k])]);
     });
-    html += '<section class="card"><h2>Buchung</h2><dl class="dl">' + dl.map(function (x) { return '<dt>' + x[0] + '</dt><dd>' + x[1] + '</dd>'; }).join('') + '</dl></section>';
+    html += '<section class="box is-raised"><h2>Buchung</h2><dl class="dl">' + dl.map(function (x) { return '<dt>' + x[0] + '</dt><dd>' + x[1] + '</dd>'; }).join('') + '</dl></section>';
 
     // E-mails sent for this booking (live only)
     var mails = M.mailsOf(b.id);
     if (mails.length) {
       var MAIL_KIND = { 'camp.confirmation': 'Anmeldebestätigung', 'camp.waitlist': 'Warteliste', 'camp.interest': 'Interesse', 'appointment.confirmation': 'Terminbestätigung', 'staff.alert': 'Hinweis ans Team' };
-      var MAIL_STATUS = { sent: ['Gesendet', 'gebucht'], pending: ['Wird gesendet', 'kontaktiert'], sending: ['Wird gesendet', 'kontaktiert'], failed: ['Fehlgeschlagen', 'abgesagt'] };
-      html += '<section class="card"><h2>E-Mails</h2><ul class="mails">' + mails.map(function (m) {
-        var st = MAIL_STATUS[m.status] || [m.status, 'neu'];
-        return '<li><span><strong>' + esc(MAIL_KIND[m.kind] || m.kind) + '</strong><span class="a-muted"> an ' + esc(m.to) + (m.sentAt ? ' · ' + esc(fmtAgo(m.sentAt)) : '') + '</span></span>' +
-          '<span class="pill pill--' + st[1] + '">' + st[0] + '</span>' +
-          (m.status === 'failed' || (m.status === 'pending' && m.attempts > 0) ? ' <button type="button" class="btn-text" data-action="resend" data-id="' + esc(m.id) + '">Erneut senden</button>' : '') + '</li>';
+      var MAIL_STATUS = { sent: ['Gesendet', 'is-success', 'check'], pending: ['Wird gesendet', 'is-warning'], sending: ['Wird gesendet', 'is-warning'], failed: ['Fehlgeschlagen', 'is-danger', 'x'] };
+      html += '<section class="box is-raised"><h2>E-Mails</h2><ul class="mails">' + mails.map(function (m) {
+        var st = MAIL_STATUS[m.status] || [m.status, ''];
+        return '<li><span><strong>' + esc(MAIL_KIND[m.kind] || m.kind) + '</strong><span class="is-muted"> an ' + esc(m.to) + (m.sentAt ? ' · ' + esc(fmtAgo(m.sentAt)) : '') + '</span></span>' +
+          tag(st[1], st[0], st[2]) +
+          (m.status === 'failed' || (m.status === 'pending' && m.attempts > 0) ? ' <button type="button" class="button is-text" data-action="resend" data-id="' + esc(m.id) + '">Erneut senden</button>' : '') + '</li>';
       }).join('') + '</ul></section>';
     }
 
     // Notes
     var notes = M.notesOf(b.id).slice().reverse();
-    html += '<section class="card"><h2>Notizen</h2>' +
+    html += '<section class="box is-raised"><h2>Notizen</h2>' +
       '<form class="note-form" data-form="note"><label class="sr" for="note-text">Neue Notiz</label>' +
-      '<textarea id="note-text" name="text" rows="2" placeholder="Notiz hinzufügen"></textarea><button class="btn" type="submit">Speichern</button></form>' +
+      '<textarea class="textarea" id="note-text" name="text" rows="2" placeholder="Notiz hinzufügen"></textarea><button class="button" type="submit">Speichern</button></form>' +
       (notes.length ? '<ul class="notes">' + notes.map(function (n) {
-        return '<li><span class="a-muted">' + fmtAgo(n.createdAt) + '</span><p>' + nl2br(n.text) + '</p></li>';
+        return '<li><span class="is-muted">' + fmtAgo(n.createdAt) + '</span><p>' + nl2br(n.text) + '</p></li>';
       }).join('') + '</ul>' : '') + '</section>';
     return html;
   }
@@ -326,12 +337,12 @@
     var today = M.today();
     var appts = M.data().bookings.filter(function (b) { return b.kind === 'appointment' && b.status !== 'abgesagt'; });
     var upcoming = appts.filter(function (b) { return b.start.slice(0, 10) >= today; }).sort(function (a, b) { return a.start.localeCompare(b.start); });
-    var html = header('Termine', { action: '<a class="btn btn--ghost btn--sm" href="#verfuegbarkeit">' + icon('clock') + 'Verfügbarkeit</a>' });
+    var html = header('Kalender', { action: '<a class="button" href="#verfuegbarkeit">' + icon('clock') + 'Verfügbarkeit</a>' });
     if (!upcoming.length) return html + empty('Keine kommenden Termine', 'Online buchbar ist ein Termin nur zu den Zeiten, die unter «Verfügbarkeit» eingetragen sind.', ['#verfuegbarkeit', 'Verfügbarkeit festlegen']);
     var byDay = {};
     upcoming.forEach(function (b) { (byDay[b.start.slice(0, 10)] = byDay[b.start.slice(0, 10)] || []).push(b); });
     Object.keys(byDay).forEach(function (day) {
-      html += '<h2 class="group">' + esc(fmtDay(day)) + '</h2><div class="list">' + byDay[day].map(function (b) {
+      html += '<h2 class="section-title">' + esc(fmtDay(day)) + '</h2><div class="box is-raised list">' + byDay[day].map(function (b) {
         var c = M.contact(b.contactId), t = b.start.slice(11);
         return '<a class="row" href="#anfrage/' + esc(b.id) + '"><span class="row-time">' + esc(t) + '<span>' + esc(addMin(t, M.minutesOf(b.service))) + '</span></span>' +
           '<span class="row-main"><strong>' + esc(fullName(c)) + '</strong><span>' + esc(M.serviceLabel(b.service)) + '</span></span>' +
@@ -345,24 +356,24 @@
   var draft = null; // availability being edited
   function viewAvailability() {
     if (!draft) draft = JSON.parse(JSON.stringify(M.availability()));
-    var html = header('Verfügbarkeit', { back: ['#termine', 'Termine'], sub: 'Zu diesen Zeiten können Termine online gebucht werden. Gebuchte Zeiten verschwinden automatisch.' });
-    html += '<form class="card" data-form="availability"><h2>Wochenzeiten</h2><div class="week">';
+    var html = header('Verfügbarkeit', { back: ['#termine', 'Kalender'], sub: 'Zu diesen Zeiten können Termine online gebucht werden. Gebuchte Zeiten verschwinden automatisch.' });
+    html += '<form class="box is-raised" data-form="availability"><h2>Wochenzeiten</h2><div class="week">';
     ORDER.forEach(function (wd) {
       var ranges = draft.hours[wd] || [];
       html += '<div class="wd"><span class="wd-name">' + WD_LONG[wd] + '</span><div class="wd-ranges">' +
         (ranges.length ? ranges.map(function (r, i) {
-          return '<span class="range"><label class="sr" for="f-' + wd + '-' + i + '">' + WD_LONG[wd] + ' von</label><input type="time" id="f-' + wd + '-' + i + '" data-wd="' + wd + '" data-i="' + i + '" data-end="0" value="' + esc(r[0]) + '" step="900">' +
-            '<span aria-hidden="true">–</span><label class="sr" for="t-' + wd + '-' + i + '">bis</label><input type="time" id="t-' + wd + '-' + i + '" data-wd="' + wd + '" data-i="' + i + '" data-end="1" value="' + esc(r[1]) + '" step="900">' +
-            '<button type="button" class="icon-btn" data-action="range-del" data-wd="' + wd + '" data-i="' + i + '" aria-label="Zeit entfernen">' + icon('x') + '</button></span>';
-        }).join('') : '<span class="a-muted">Nicht verfügbar</span>') +
-        '</div><button type="button" class="icon-btn" data-action="range-add" data-wd="' + wd + '" aria-label="Zeit hinzufügen am ' + WD_LONG[wd] + '">' + icon('plus') + '</button></div>';
+          return '<span class="range"><label class="sr" for="f-' + wd + '-' + i + '">' + WD_LONG[wd] + ' von</label><input class="input" type="time" id="f-' + wd + '-' + i + '" data-wd="' + wd + '" data-i="' + i + '" data-end="0" value="' + esc(r[0]) + '" step="900">' +
+            '<span aria-hidden="true">–</span><label class="sr" for="t-' + wd + '-' + i + '">bis</label><input class="input" type="time" id="t-' + wd + '-' + i + '" data-wd="' + wd + '" data-i="' + i + '" data-end="1" value="' + esc(r[1]) + '" step="900">' +
+            '<button type="button" class="button is-icon" data-action="range-del" data-wd="' + wd + '" data-i="' + i + '" aria-label="Zeit entfernen">' + icon('x') + '</button></span>';
+        }).join('') : '<span class="is-muted">Nicht verfügbar</span>') +
+        '</div><button type="button" class="button is-icon" data-action="range-add" data-wd="' + wd + '" aria-label="Zeit hinzufügen am ' + WD_LONG[wd] + '">' + icon('plus') + '</button></div>';
     });
-    html += '</div><h2>Gesperrte Tage</h2><p class="a-muted">Ferien, Kurse oder freie Tage.</p><ul class="blocked">' +
+    html += '</div><h2>Gesperrte Tage</h2><p class="is-muted">Ferien, Kurse oder freie Tage.</p><ul class="blocked">' +
       draft.blocked.slice().sort().map(function (d) {
-        return '<li>' + esc(fmtDay(d)) + ' ' + d.slice(0, 4) + '<button type="button" class="icon-btn" data-action="block-del" data-date="' + esc(d) + '" aria-label="Sperre entfernen">' + icon('x') + '</button></li>';
+        return '<li>' + esc(fmtDay(d)) + ' ' + d.slice(0, 4) + '<button type="button" class="button is-icon" data-action="block-del" data-date="' + esc(d) + '" aria-label="Sperre entfernen">' + icon('x') + '</button></li>';
       }).join('') + '</ul>' +
-      '<div class="inline"><label class="sr" for="block-date">Tag sperren</label><input type="date" id="block-date" min="' + M.today() + '"><button type="button" class="btn btn--ghost btn--sm" data-action="block-add">Tag sperren</button></div>' +
-      '<div class="form-end"><button class="btn" type="submit">Speichern</button><span class="saved" data-saved hidden>Gespeichert</span></div></form>';
+      '<div class="inline"><label class="sr" for="block-date">Tag sperren</label><input class="input" type="date" id="block-date" min="' + M.today() + '"><button type="button" class="button is-small" data-action="block-add">Tag sperren</button></div>' +
+      '<div class="form-end"><button class="button is-primary" type="submit">Speichern</button><span class="message is-success is-small" data-saved hidden>Gespeichert</span></div></form>';
     return html;
   }
 
@@ -371,13 +382,12 @@
     var interest = M.data().bookings.filter(function (b) { return b.kind === 'interest' && b.status !== 'abgesagt' && b.status !== 'abgeschlossen'; }).length;
     var html = header('Camps');
     if (!camps.length) html += '<p class="a-empty-line">Keine kommenden Camps. Neue Daten in camps.json eintragen.</p>';
-    html += '<div class="list">' + camps.map(function (c) {
+    html += '<div class="box is-raised list">' + camps.map(function (c) {
       var taken = M.seatsTaken(c.id), total = M.seatsTotal(c.id);
       var wait = M.data().bookings.filter(function (b) { return b.campId === c.id && b.waitlist && b.status !== 'abgesagt'; }).length;
-      var pct = total ? Math.min(100, Math.round(taken / total * 100)) : 0;
       return '<a class="row row--camp" href="#camp/' + esc(c.id) + '"><span class="row-main"><strong>' + esc(c.label) + '</strong><span>' + esc(c.title) + ' · ' + esc(c.time) + '</span>' +
-        (total != null ? '<span class="bar" role="img" aria-label="' + taken + ' von ' + total + ' Plätzen belegt"><span style="width:' + pct + '%"></span></span>' : '') + '</span>' +
-        '<span class="row-side"><strong class="seats">' + taken + (total != null ? '/' + total : '') + '</strong><span class="a-muted">' + (wait ? wait + ' auf Warteliste' : 'Kinder') + '</span></span></a>';
+        (total != null ? progress(taken, total, taken + ' von ' + total + ' Plätzen belegt') : '') + '</span>' +
+        '<span class="row-side"><strong class="seats">' + taken + (total != null ? '/' + total : '') + '</strong><span class="is-muted">' + (wait ? wait + ' auf Warteliste' : 'Kinder') + '</span></span></a>';
     }).join('') + '</div>';
     if (interest) html += '<p class="hint-line">' + interest + (interest === 1 ? ' Familie wartet' : ' Familien warten') + ' auf neue Camp-Daten. <a href="#anfragen" data-filter-link="offen">Ansehen</a></p>';
     return html;
@@ -391,9 +401,9 @@
     var html = header(c.label, {
       back: ['#camps', 'Camps'],
       sub: esc(c.title) + ' · ' + esc(c.time) + (c.price ? ' · CHF ' + esc(c.price) : ''),
-      action: '<button type="button" class="btn btn--ghost btn--sm" data-action="camp-csv" data-id="' + esc(id) + '">' + icon('download') + 'Liste</button>'
+      action: '<button type="button" class="button" data-action="camp-csv" data-id="' + esc(id) + '">' + icon('download') + 'Liste</button>'
     });
-    html += '<form class="card inline" data-form="seats"><label for="seats">Plätze</label><input id="seats" name="seats" type="number" min="0" max="40" value="' + (total == null ? '' : total) + '" inputmode="numeric"><button class="btn btn--sm" type="submit">Speichern</button><span class="a-muted">' + taken + ' belegt</span></form>';
+    html += '<form class="box is-raised inline" data-form="seats"><label for="seats">Plätze</label><input class="input" id="seats" name="seats" type="number" min="0" max="40" value="' + (total == null ? '' : total) + '" inputmode="numeric"><button class="button" type="submit">Speichern</button><span class="is-muted">' + taken + ' belegt</span></form>';
     html += campTeamCard(id);
     html += tasksCard(M.tasks().filter(function (t) { return t.offerId === id; }), id);
     function people(rows) {
@@ -403,16 +413,16 @@
         (b.childIds || []).forEach(function (kid) {
           var k = M.child(kid);
           if (!k) return;
-          out.push('<a class="row" href="#anfrage/' + esc(b.id) + '"><span class="row-main"><strong>' + esc(k.name) + (k.age ? ' <span class="a-muted">' + esc(k.age) + ' J.</span>' : '') + '</strong>' +
+          out.push('<a class="row" href="#anfrage/' + esc(b.id) + '"><span class="row-main"><strong>' + esc(k.name) + (k.age ? ' <span class="is-muted">' + esc(k.age) + ' J.</span>' : '') + '</strong>' +
             '<span>' + esc(fullName(p)) + (p && p.phone ? ' · ' + esc(p.phone) : '') + '</span>' +
-            (k.notes ? '<span class="note-warn">' + icon('alert') + esc(k.notes) + '</span>' : '') + '</span><span class="row-side">' + pill(b.status) + '</span></a>');
+            (k.notes ? '<span class="message is-warning is-small">' + icon('alert') + esc(k.notes) + '</span>' : '') + '</span><span class="row-side">' + pill(b.status) + '</span></a>');
         });
       });
       return out.join('');
     }
     var confirmed = list.filter(function (b) { return !b.waitlist; }), waiting = list.filter(function (b) { return b.waitlist; });
-    html += '<h2 class="group">Teilnehmende</h2>' + (confirmed.length ? '<div class="list">' + people(confirmed) + '</div>' : '<p class="a-empty-line">Noch keine Anmeldungen.</p>');
-    if (waiting.length) html += '<h2 class="group">Warteliste</h2><div class="list">' + people(waiting) + '</div>';
+    html += '<h2 class="section-title">Teilnehmende</h2>' + (confirmed.length ? '<div class="box is-raised list">' + people(confirmed) + '</div>' : '<p class="a-empty-line">Noch keine Anmeldungen.</p>');
+    if (waiting.length) html += '<h2 class="section-title">Warteliste</h2><div class="box is-raised list">' + people(waiting) + '</div>';
     return html;
   }
 
@@ -436,7 +446,14 @@
   if (!stored('hm-crm-since-on', false)) { if (contactCols.indexOf('since') === -1) { contactCols.push('since'); store('hm-crm-contact-cols', contactCols); } store('hm-crm-since-on', true); }
   var contactSort = stored('hm-crm-contact-sort', { key: 'name', dir: 'asc' });
   if (!CONTACT_COLS.some(function (c) { return c[0] === contactSort.key; })) contactSort = { key: 'name', dir: 'asc' };
-  function colOn(key) { return key === 'name' || contactCols.indexOf(key) !== -1; }
+  // Phones have their own choice (two lines per person), so the one for the computer stays untouched
+  var phoneMq = window.matchMedia('(max-width: 899px)'), PHONE_COLS = ['address', 'activity'];
+  var contactColsPhone = stored('hm-crm-contact-cols-phone', PHONE_COLS);
+  function shownCols() { return phoneMq.matches ? contactColsPhone : contactCols; }
+  function setShownCols(v) {
+    if (phoneMq.matches) { contactColsPhone = v; store('hm-crm-contact-cols-phone', v); } else { contactCols = v; store('hm-crm-contact-cols', v); }
+  }
+  function colOn(key) { return key === 'name' || shownCols().indexOf(key) !== -1; }
   var contactOrder = stored('hm-crm-contact-order', []);
   /** All columns in the user's order (new or unknown keys fall back to the default position). */
   function orderedCols() {
@@ -506,14 +523,16 @@
     });
   }
   function contactCell(key, r) {
-    if (key === 'name') return '<td class="c-name"><a href="#kontakt/' + esc(r.c.id) + '">' + esc(r.name) + '</a>' + (r.c.example ? ' <span class="a-muted">Beispiel</span>' : '') + '</td>';
-    if (key === 'email') return '<td class="c-email">' + esc(r.email) + '</td>';
-    if (key === 'phone') return '<td class="c-phone">' + esc(r.phone) + '</td>';
-    if (key === 'address') return '<td class="c-address">' + esc(r.address) + '</td>';
-    if (key === 'kids') return '<td class="c-kids">' + esc(r.kids) + '</td>';
-    if (key === 'bookings') return '<td class="c-num">' + r.bookings + '<span class="c-unit"> ' + (r.bookings === 1 ? 'Anfrage' : 'Anfragen') + '</span></td>';
-    if (key === 'activity') return '<td class="c-activity">' + (r.activity ? '<time datetime="' + esc(r.activity) + '">' + esc(fmtAgoYear(r.activity)) + '</time><span title="' + esc(r.activityText) + '">' + esc(r.activityText) + '</span>' : '') + '</td>';
-    if (key === 'since') return '<td class="c-since">' + (r.since ? '<span class="c-unit">seit </span><time datetime="' + esc(r.since) + '">' + esc(fmtDate(r.since)) + '</time>' : '') + '</td>';
+    var phone = phoneMq.matches;
+    function td(cls, html) { return phone && !html ? '' : '<td class="' + cls + '">' + html + '</td>'; } // phones: no empty gaps in the line
+    if (key === 'name') return '<td class="c-name"><span class="c-person">' + avatar(r.name, 'is-small') + '<a href="#kontakt/' + esc(r.c.id) + '">' + esc(r.name) + '</a>' + (r.c.example ? ' <span class="is-muted">Beispiel</span>' : '') + '</span></td>';
+    if (key === 'email') return td('c-email', r.email ? '<span>' + esc(r.email) + '</span>' : '');
+    if (key === 'phone') return td('c-phone', esc(r.phone));
+    if (key === 'address') return td('c-address', esc(phone ? r.c.city || '' : r.address));
+    if (key === 'kids') return td('c-kids', esc(r.kids));
+    if (key === 'bookings') return td('c-num', r.bookings + '<span class="c-unit"> ' + (r.bookings === 1 ? 'Anfrage' : 'Anfragen') + '</span>');
+    if (key === 'activity') return td('c-activity', r.activity ? '<time datetime="' + esc(r.activity) + '">' + esc(fmtAgoYear(r.activity)) + '</time>' + (phone ? '' : '<span>' + esc(r.activityText) + '</span>') : '');
+    if (key === 'since') return td('c-since', r.since ? '<span class="c-unit">seit </span><time datetime="' + esc(r.since) + '">' + esc(fmtDate(r.since)) + '</time>' : '');
     return '<td></td>';
   }
   function contactTable() {
@@ -521,18 +540,19 @@
     if (!all) return empty('Noch keine Kontakte', 'Kontakte entstehen mit jeder Anmeldung – oder wenn du eine Buchung von Hand erfasst.', ['#neu', 'Buchung erfassen']);
     var list = sortRecords(contactRecords());
     var cols = orderedCols().filter(function (c) { return colOn(c[0]); });
-    var count = '<p class="a-muted c-count" role="status">' + (list.length === all ? all + (all === 1 ? ' Kontakt' : ' Kontakte') : list.length + ' von ' + all + ' Kontakten') + '</p>';
+    if (phoneMq.matches) cols.sort(function (a, b) { return (b[0] === 'name') - (a[0] === 'name'); }); // the name is always line 1
+    var count = '<p class="is-muted c-count" role="status">' + (list.length === all ? all + (all === 1 ? ' Kontakt' : ' Kontakte') : list.length + ' von ' + all + ' Kontakten') + '</p>';
     if (!list.length) return count + '<p class="a-empty-line">Keine Kontakte gefunden.</p>';
     var head = cols.map(function (c) {
       var on = contactSort.key === c[0];
-      return '<th scope="col" class="c-h-' + c[0] + '" data-col="' + c[0] + '" title="Ziehen zum Verschieben"' + (on ? ' aria-sort="' + (contactSort.dir === 'asc' ? 'ascending' : 'descending') + '"' : '') + '>' +
+      return '<th scope="col" class="c-h-' + c[0] + '" data-col="' + c[0] + '"' + (on ? ' aria-sort="' + (contactSort.dir === 'asc' ? 'ascending' : 'descending') + '"' : '') + '>' +
         '<button type="button" class="sort" data-action="contact-sort" data-key="' + c[0] + '">' + esc(c[1]) +
-        '<svg class="i sort-i" viewBox="0 0 24 24" aria-hidden="true">' + (on ? (contactSort.dir === 'asc' ? '<path d="m6 15 6-6 6 6"/>' : '<path d="m6 9 6 6 6-6"/>') : '<path d="m8 9 4-4 4 4M8 15l4 4 4-4"/>') + '</svg></button></th>';
+        '<svg class="icon sort-icon" viewBox="0 0 24 24" aria-hidden="true">' + (on ? (contactSort.dir === 'asc' ? '<path d="m6 15 6-6 6 6"/>' : '<path d="m6 9 6 6 6-6"/>') : '<path d="m8 9 4-4 4 4M8 15l4 4 4-4"/>') + '</svg></button></th>';
     }).join('');
     visibleIds = list.map(function (r) { return r.c.id; });
     var selHead = '<th scope="col" class="c-sel"><label class="sel-box"><input type="checkbox" data-sel-all aria-label="Alle ' + list.length + ' angezeigten Kontakte auswählen"></label></th>';
     head = selHead + head;
-    return count + '<div class="list ctable-wrap"><table class="ctable"><caption class="sr">Kontakte, sortiert nach ' +
+    return count + '<div class="table-wrap"><table class="table contacts"><caption class="sr">Kontakte, sortiert nach ' +
       esc(CONTACT_COLS.filter(function (c) { return c[0] === contactSort.key; })[0][1]) + (contactSort.dir === 'asc' ? ' aufsteigend' : ' absteigend') + '</caption>' +
       '<thead><tr>' + head + '</tr></thead><tbody>' +
       list.map(function (r) {
@@ -543,15 +563,15 @@
   }
   var PHONE_SORTS = [['name:asc', 'Name A–Z'], ['name:desc', 'Name Z–A'], ['activity:desc', 'Letzte Aktivität'], ['since:desc', 'Neueste Kontakte'], ['bookings:desc', 'Meiste Anfragen'], ['address:asc', 'Adresse']];
   function viewContacts() {
-    var html = header('Kontakte', { action: '<button type="button" class="btn btn--ghost btn--sm" data-action="contacts-csv">' + icon('download') + 'CSV</button>' });
+    var html = header('Kontakte', { action: '<button type="button" class="button" data-action="contacts-csv">' + icon('download') + 'CSV</button>' });
     var cur = contactSort.key + ':' + contactSort.dir;
     var sorts = PHONE_SORTS.some(function (o) { return o[0] === cur; }) ? PHONE_SORTS : PHONE_SORTS.concat([[cur, CONTACT_COLS.filter(function (c) { return c[0] === contactSort.key; })[0][1] + (contactSort.dir === 'asc' ? ' ↑' : ' ↓')]]);
-    html += '<div class="c-tools"><div class="search">' + icon('search') + '<label class="sr" for="q">Suchen</label><input id="q" type="search" placeholder="Name, E-Mail, Telefon, Ort, Kind …" value="' + esc(contactQuery) + '" autocomplete="off"></div>' +
-      '<div class="field c-sort-phone"><label class="sr" for="c-sort">Sortieren</label><select id="c-sort" data-contact-sort>' +
-      sorts.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === cur ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select></div>' +
-      '<details class="col-menu"><summary class="btn btn--ghost btn--sm">' + icon('columns') + 'Spalten</summary>' +
-      '<fieldset class="col-menu-panel"><legend>Spalten anzeigen und ordnen</legend><ol class="col-items" data-col-items>' + colMenuItems() + '</ol>' +
-      '<button type="button" class="btn-text" data-action="contact-cols-reset">Standard</button></fieldset></details></div>';
+    html += '<div class="c-tools"><div class="control has-icon">' + icon('search') + '<label class="sr" for="q">Suchen</label><input class="input" id="q" type="search" placeholder="Name, E-Mail, Telefon, Ort, Kind …" value="' + esc(contactQuery) + '" autocomplete="off"></div>' +
+      '<div class="field c-sort-phone"><label class="sr" for="c-sort">Sortieren</label><span class="select"><select id="c-sort" data-contact-sort>' +
+      sorts.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === cur ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select>' + icon('down') + '</span></div>' +
+      '<details class="dropdown is-right"><summary class="button">' + icon('columns') + 'Spalten</summary>' +
+      '<fieldset class="dropdown-menu col-menu-list"><legend>Spalten anzeigen und ordnen</legend><ol class="col-items" data-col-items>' + colMenuItems() + '</ol>' +
+      '<button type="button" class="button is-text" data-action="contact-cols-reset">Standard</button></fieldset></details></div>';
     html += '<div data-contact-list>' + contactTable() + '</div><div class="bulk-bar" data-bulk role="region" aria-label="Auswahl bearbeiten" hidden></div>';
     return html;
   }
@@ -559,10 +579,10 @@
     var cols = orderedCols(), last = cols.length - 1;
     return cols.map(function (c, i) {
       var k = c[0];
-      return '<li class="col-item" data-col="' + k + '"><span class="grip" data-grip title="Ziehen zum Verschieben" aria-hidden="true">' + icon('grip') + '</span>' +
-        '<label class="check"><input type="checkbox" data-contact-col="' + k + '"' + (colOn(k) ? ' checked' : '') + (k === 'name' ? ' disabled' : '') + '> ' + esc(c[1]) + '</label>' +
-        '<button type="button" class="icon-btn icon-btn--sm" data-action="contact-col-move" data-key="' + k + '" data-dir="-1" aria-label="' + esc(c[1]) + ' nach vorne"' + (i === 0 ? ' disabled' : '') + '>' + icon('up') + '</button>' +
-        '<button type="button" class="icon-btn icon-btn--sm" data-action="contact-col-move" data-key="' + k + '" data-dir="1" aria-label="' + esc(c[1]) + ' nach hinten"' + (i === last ? ' disabled' : '') + '>' + icon('down') + '</button></li>';
+      return '<li class="col-item" data-col="' + k + '"><span class="grip" data-grip aria-hidden="true">' + icon('grip') + '</span>' +
+        '<label class="checkbox"><input type="checkbox" data-contact-col="' + k + '"' + (colOn(k) ? ' checked' : '') + (k === 'name' ? ' disabled' : '') + '> ' + esc(c[1]) + '</label>' +
+        '<button type="button" class="button is-icon is-small" data-action="contact-col-move" data-key="' + k + '" data-dir="-1" aria-label="' + esc(c[1]) + ' nach vorne"' + (i === 0 ? ' disabled' : '') + '>' + icon('up') + '</button>' +
+        '<button type="button" class="button is-icon is-small" data-action="contact-col-move" data-key="' + k + '" data-dir="1" aria-label="' + esc(c[1]) + ' nach hinten"' + (i === last ? ' disabled' : '') + '>' + icon('down') + '</button></li>';
     }).join('');
   }
   function refreshColMenu() { var ol = app.querySelector('[data-col-items]'); if (ol) ol.innerHTML = colMenuItems(); }
@@ -573,8 +593,18 @@
     var sel = app.querySelector('[data-contact-sort]');
     if (sel) sel.value = contactSort.key + ':' + contactSort.dir;
     if (focusKey) { var b = box.querySelector('[data-action="contact-sort"][data-key="' + focusKey + '"]'); if (b) b.focus(); }
-    syncSelection();
+    syncSelection(); syncScroll();
   }
+  /** Edge shadow and fade only while there is more to scroll to. */
+  function syncScroll() {
+    var w = app.querySelector('.table-wrap');
+    if (!w) return;
+    w.classList.toggle('is-scrolled', w.scrollLeft > 0);
+    w.classList.toggle('has-more', w.scrollLeft + w.clientWidth < w.scrollWidth - 1);
+  }
+  app.addEventListener('scroll', syncScroll, true);
+  window.addEventListener('resize', syncScroll);
+  phoneMq.addEventListener('change', function () { refreshColMenu(); refreshContacts(); });
 
   /* ---------- Kontakte: bulk edit (selection + action bar + dialog) ---------- */
   var contactSel = {}, visibleIds = [], lastSel = null;
@@ -590,15 +620,15 @@
     var ids = selectedIds(), hiddenSel = ids.length - n;
     bar.hidden = !ids.length;
     if (!ids.length) { bar.innerHTML = ''; return; }
-    bar.innerHTML = '<p class="bulk-count" aria-live="polite"><strong>' + ids.length + '</strong> ausgewählt' + (hiddenSel > 0 ? ' <span class="a-muted">(' + hiddenSel + ' ausserhalb der Suche)</span>' : '') + '</p>' +
+    bar.innerHTML = '<p class="bulk-count" aria-live="polite"><strong>' + ids.length + '</strong> ausgewählt' + (hiddenSel > 0 ? ' <span class="is-muted">(' + hiddenSel + ' ausserhalb der Suche)</span>' : '') + '</p>' +
       '<div class="bulk-actions">' +
-      '<button type="button" class="btn btn--sm" data-bulk-act="mail">' + icon('mail') + 'E-Mail</button>' +
-      '<button type="button" class="btn btn--ghost btn--sm" data-bulk-act="rundmail">' + icon('mail') + 'Rundmail</button>' +
-      '<button type="button" class="btn btn--ghost btn--sm" data-bulk-act="task">' + icon('clock') + 'Aufgabe</button>' +
-      '<button type="button" class="btn btn--ghost btn--sm" data-bulk-act="edit">' + icon('edit') + 'Ändern</button>' +
-      '<button type="button" class="btn btn--ghost btn--sm" data-bulk-act="csv">' + icon('download') + 'CSV</button>' +
-      '<button type="button" class="btn btn--ghost btn--sm btn--danger" data-bulk-act="delete">' + icon('trash') + 'Löschen</button>' +
-      '<button type="button" class="icon-btn" data-bulk-act="clear" aria-label="Auswahl aufheben" title="Auswahl aufheben">' + icon('x') + '</button></div>';
+      '<button type="button" class="button is-primary" data-bulk-act="mail">' + icon('mail') + 'E-Mail</button>' +
+      '<button type="button" class="button is-small" data-bulk-act="rundmail">' + icon('mail') + 'Rundmail</button>' +
+      '<button type="button" class="button is-small" data-bulk-act="task">' + icon('clock') + 'Aufgabe</button>' +
+      '<button type="button" class="button is-small" data-bulk-act="edit">' + icon('edit') + 'Ändern</button>' +
+      '<button type="button" class="button is-small" data-bulk-act="csv">' + icon('download') + 'CSV</button>' +
+      '<button type="button" class="button is-small is-danger" data-bulk-act="delete">' + icon('trash') + 'Löschen</button>' +
+      '<button type="button" class="button is-icon tooltip is-left" data-bulk-act="clear" aria-label="Auswahl aufheben" data-tooltip="Auswahl aufheben">' + icon('x') + '</button></div>';
   }
   function setSel(ids, on) { ids.forEach(function (id) { if (on) contactSel[id] = true; else delete contactSel[id]; }); syncSelection(); }
 
@@ -613,32 +643,66 @@
     });
     downloadCSV('kontakte-' + (ids ? 'auswahl-' : '') + M.today() + '.csv', rows);
   }
+  /* ---------- dialogs: one shell for questions (ask) and for the bulk forms ---------- */
+  function newDialog() {
+    var d = document.createElement('dialog');
+    d.className = 'modal';
+    document.body.appendChild(d);
+    d.addEventListener('click', function (e) { if (e.target === d || e.target.closest('[data-dlg-close]')) d.close(); });
+    return d;
+  }
+  function dlgShell(title, sub, body, submitLabel, danger) {
+    return '<form class="modal-card" novalidate><header class="modal-card-head"><h2 id="dlg-title">' + esc(title) + '</h2>' +
+      '<button type="button" class="button is-icon" data-dlg-close aria-label="Schliessen">' + icon('x') + '</button></header>' +
+      '<div class="modal-card-body">' + (sub ? '<p' + (body ? ' class="is-muted"' : '') + '>' + sub + '</p>' : '') + (body ? '<div class="form-grid">' + body + '</div>' : '') + formError() + '</div>' +
+      '<footer class="modal-card-foot"><button type="button" class="button" data-dlg-close>Abbrechen</button>' +
+      '<button class="button ' + (danger ? 'is-danger' : 'is-primary') + '" type="submit">' + esc(submitLabel) + '</button></footer></form>';
+  }
+  function showDialog(d, html) { d.innerHTML = html; d.setAttribute('aria-labelledby', 'dlg-title'); d.showModal(); }
+
+  /** Ask before something happens. o = { title, body (plain text, blank line = new paragraph), action, danger, careful }.
+      Resolves true only when the person confirms. danger = red button; danger and careful start on «Abbrechen». */
+  var askDlg = null, askDone = null;
+  function ask(o) {
+    if (!askDlg) {
+      askDlg = newDialog();
+      askDlg.addEventListener('submit', function (e) { e.preventDefault(); askEnd(true); });
+      askDlg.addEventListener('close', function () { askEnd(false); });
+    }
+    if (askDone) askEnd(false);
+    return new Promise(function (resolve) {
+      askDone = resolve;
+      showDialog(askDlg, dlgShell(o.title, String(o.body || '').split('\n\n').map(esc).join('</p><p>'), '', o.action, o.danger));
+      askDlg.querySelector(o.danger || o.careful ? '.modal-card-foot [data-dlg-close]' : 'button[type=submit]').focus();
+    });
+  }
+  function askEnd(ok) {
+    var done = askDone; askDone = null;
+    if (askDlg.open) askDlg.close(); // the browser puts the focus back where it was
+    if (!done) return;
+    if (ok) quietUntil = Date.now() + 400; // the second half of a double click must not hit the page behind
+    done(ok);
+  }
+  var quietUntil = 0;
+  document.addEventListener('click', function (e) { if (Date.now() < quietUntil && e.detail > 1) { e.preventDefault(); e.stopPropagation(); } }, true);
+  /** ask, then act – does nothing when cancelled */
+  function askThen(o, fn) { ask(o).then(function (ok) { if (ok) fn(); }); }
+
   var bulkDlg = null;
   function bulkDialog(html, onSubmit) {
     if (!bulkDlg) {
-      bulkDlg = document.createElement('dialog');
-      bulkDlg.className = 'dlg';
-      document.body.appendChild(bulkDlg);
+      bulkDlg = newDialog();
       bulkDlg.addEventListener('click', function (e) {
-        if (e.target === bulkDlg || e.target.closest('[data-dlg-close]')) bulkDlg.close();
         var dd = e.target.closest('[data-action="due-in"]');
         if (dd) { var d = new Date(M.today() + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + +dd.getAttribute('data-days')); bulkDlg.querySelector('[name=due]').value = d.toISOString().slice(0, 10); }
       });
       bulkDlg.addEventListener('submit', function (e) { e.preventDefault(); if (bulkDlg._submit) bulkDlg._submit(e.target, values(e.target)); });
       bulkDlg.addEventListener('close', function () { var bar = app.querySelector('[data-bulk] [data-bulk-act]'); if (bar) bar.focus(); });
     }
-    bulkDlg.innerHTML = html;
+    showDialog(bulkDlg, html);
     bulkDlg._submit = onSubmit;
-    bulkDlg.showModal();
     var first = bulkDlg.querySelector('input:not([type=hidden]), select, textarea');
     if (first) first.focus();
-  }
-  function dlgShell(title, sub, body, submitLabel, danger) {
-    return '<form class="dlg-form form-grid" novalidate><header class="dlg-head field--wide"><h2>' + esc(title) + '</h2>' +
-      '<button type="button" class="icon-btn" data-dlg-close aria-label="Schliessen">' + icon('x') + '</button></header>' +
-      (sub ? '<p class="a-muted field--wide">' + sub + '</p>' : '') + body + formError() +
-      '<div class="form-end"><button class="btn' + (danger ? ' btn--danger-solid' : '') + '" type="submit">' + esc(submitLabel) + '</button>' +
-      '<button type="button" class="btn btn--ghost" data-dlg-close>Abbrechen</button></div></form>';
   }
   function namesLine(ids) {
     var names = ids.map(function (id) { return fullName(M.contact(id)); });
@@ -647,7 +711,7 @@
   /** Run one write per contact, then report; failures stay selected so they can be retried. */
   function runBulk(form, ids, fn, doneText) {
     var btn = form.querySelector('button[type=submit]'), box = form.querySelector('[data-error]');
-    btn.disabled = true; btn.textContent = 'Wird gespeichert …'; box.hidden = true;
+    busy(btn, true); box.hidden = true;
     M.bulk(ids.map(function (id) { return function () { return fn(id); }; })).then(function (res) {
       var bad = [], ok = 0;
       res.forEach(function (r, i) { if (r.ok) ok++; else bad.push(fullName(M.contact(ids[i])) + ': ' + r.error); });
@@ -655,7 +719,7 @@
       ids.forEach(function (id, i) { if (!res[i].ok && M.contact(id)) contactSel[id] = true; });
       render(true);
       if (!bad.length) { bulkDlg.close(); say(doneText(ok)); return; }
-      btn.disabled = false; btn.textContent = 'Nochmals versuchen';
+      busy(btn, false); btn.textContent = 'Nochmals versuchen';
       box.textContent = (ok ? doneText(ok) + '. ' : '') + 'Nicht geklappt bei ' + bad.length + ': ' + bad.slice(0, 5).join(' · ') + (bad.length > 5 ? ' …' : '');
       box.hidden = false;
       var still = ids.filter(function (id, i) { return !res[i].ok && M.contact(id); });
@@ -672,8 +736,8 @@
     if (act === 'mail') {
       var mails = people.map(function (c) { return c.email; }).filter(Boolean);
       bulkDialog(dlgShell('E-Mail an ' + plural(mails.length, 'Kontakt', 'Kontakte'), 'Die Adressen kommen ins Bcc – so sieht niemand die anderen Empfänger.',
-        '<div class="field field--wide"><label for="bulk-mails">Adressen</label><textarea id="bulk-mails" rows="4" readonly>' + esc(mails.join(', ')) + '</textarea></div>' +
-        '<p class="field--wide"><button type="button" class="btn btn--ghost btn--sm" data-copy-mails>Adressen kopieren</button> <span class="saved" data-copied hidden>Kopiert</span></p>',
+        '<div class="field field--wide"><label for="bulk-mails">Adressen</label><textarea class="textarea" id="bulk-mails" rows="4" readonly>' + esc(mails.join(', ')) + '</textarea></div>' +
+        '<p class="field--wide"><button type="button" class="button is-small" data-copy-mails>Adressen kopieren</button> <span class="message is-success is-small" data-copied hidden>Kopiert</span></p>',
         'Im Mailprogramm öffnen'), function () {
         location.href = 'mailto:' + encodeURIComponent(CFG.email || 'info@horseandmind.ch') + '?bcc=' + mails.map(encodeURIComponent).join(',');
         bulkDlg.close();
@@ -689,13 +753,13 @@
       var opts = drafts.map(function (m) { return ['ml:' + m.id, 'Entwurf: ' + m.subject]; })
         .concat(MAIL_TEMPLATES.map(function (t) { return ['tpl:' + t.key, 'Neu: ' + t.label]; }));
       bulkDialog(dlgShell('Rundmail an ' + plural(ids.length, 'Person', 'Personen'), 'Die Auswahl wird als Empfängerliste der Rundmail gespeichert – Text, Testmail und Versand machst du danach dort.',
-        '<div class="field field--wide"><label for="bulk-ml">Rundmail</label><select id="bulk-ml" name="target">' +
-        opts.map(function (o) { return '<option value="' + esc(o[0]) + '">' + esc(o[1]) + '</option>'; }).join('') + '</select></div>',
+        '<div class="field field--wide"><label for="bulk-ml">Rundmail</label><span class="select"><select id="bulk-ml" name="target">' +
+        opts.map(function (o) { return '<option value="' + esc(o[0]) + '">' + esc(o[1]) + '</option>'; }).join('') + '</select>' + icon('down') + '</span></div>',
         'Als Empfänger übernehmen'), function (form, v) {
         var tgt = String(v.target || ''), btn = form.querySelector('button[type=submit]');
         var tpl = tgt.indexOf('tpl:') === 0 ? MAIL_TEMPLATES.filter(function (t) { return 'tpl:' + t.key === tgt; })[0] : null;
         var getId = tpl ? M.createMailing({ subject: tpl.subject, preheader: tpl.preheader, body: tpl.body }).then(function (r) { return r.id; }) : Promise.resolve(tgt.slice(3));
-        btn.disabled = true;
+        busy(btn, true);
         getId.then(function (mid) {
           return M.updateMailing(mid, { audience: { contactIds: ids } }).then(function () { return mid; });
         }).then(function (mid) {
@@ -704,7 +768,7 @@
           location.hash = '#rundmail/' + mid + '/empfaenger';
         }, function (e) {
           var box = form.querySelector('[data-error]'); box.textContent = (e && e.userMessage) || 'Etwas ist schiefgelaufen.'; box.hidden = false;
-        }).finally(function () { btn.disabled = false; });
+        }).finally(function () { busy(btn, false); });
       });
       return;
     }
@@ -713,12 +777,12 @@
       var team = M.team().filter(function (m) { return m.active; }), who = myTeamId();
       bulkDialog(dlgShell('Aufgabe für ' + plural(ids.length, 'Kontakt', 'Kontakte'), 'Je eine Aufgabe pro Kontakt: ' + namesLine(ids),
         field('title', 'Was ist zu tun?', 'Nachfassen', { required: true, wide: true }) +
-        '<fieldset class="field field--wide"><legend>Art</legend><div class="seg" role="radiogroup">' +
+        '<fieldset class="field field--wide"><legend>Art</legend><div class="tabs is-toggle" role="radiogroup">' +
         ['anruf', 'email', 'aufgabe', 'treffen'].map(function (k) { return '<label><input type="radio" name="type" value="' + k + '"' + (k === 'anruf' ? ' checked' : '') + '><span>' + TYPE_LABEL[k] + '</span></label>'; }).join('') + '</div></fieldset>' +
         field('due', 'Bis wann', M.today(), { type: 'date', required: true }) +
-        '<div class="field quick" role="group" aria-label="Datum schnell wählen">' + [['1', 'Morgen'], ['7', 'In einer Woche']].map(function (q) { return '<button type="button" class="chip-btn" data-action="due-in" data-days="' + q[0] + '">' + q[1] + '</button>'; }).join('') + '</div>' +
-        '<div class="field field--wide"><label for="f-bulk-who">Wer</label><select id="f-bulk-who" name="assigneeId"><option value="">Niemand bestimmt</option>' +
-        team.map(function (m) { return '<option value="' + esc(m.id) + '"' + (who === m.id ? ' selected' : '') + '>' + esc(m.name + (m.role ? ' · ' + m.role : '')) + '</option>'; }).join('') + '</select></div>' +
+        '<div class="field quick field--wide" role="group" aria-label="Datum schnell wählen">' + [['1', 'Morgen'], ['7', 'In einer Woche']].map(function (q) { return '<button type="button" class="button is-small" data-action="due-in" data-days="' + q[0] + '">' + q[1] + '</button>'; }).join('') + '</div>' +
+        '<div class="field field--wide"><label for="f-bulk-who">Wer</label><span class="select"><select id="f-bulk-who" name="assigneeId"><option value="">Niemand bestimmt</option>' +
+        team.map(function (m) { return '<option value="' + esc(m.id) + '"' + (who === m.id ? ' selected' : '') + '>' + esc(m.name + (m.role ? ' · ' + m.role : '')) + '</option>'; }).join('') + '</select>' + icon('down') + '</span></div>' +
         field('notes', 'Notiz', '', { textarea: true, wide: true }),
         plural(ids.length, 'Aufgabe', 'Aufgaben') + ' erstellen'), function (form, v) {
         var box = form.querySelector('[data-error]');
@@ -730,8 +794,8 @@
     }
     if (act === 'edit') {
       bulkDialog(dlgShell(plural(ids.length, 'Kontakt', 'Kontakte') + ' ändern', 'Nur ausgefüllte Felder werden übernommen – der Rest bleibt, wie er ist. Betrifft: ' + namesLine(ids),
-        '<div class="field field--wide"><label for="f-bulk-sal">Anrede</label><select id="f-bulk-sal" name="salutation"><option value="__keep">– nicht ändern –</option>' +
-        [['Frau', 'Frau'], ['Herr', 'Herr'], ['Familie', 'Familie'], ['', 'Keine Anrede']].map(function (o) { return '<option value="' + o[0] + '">' + o[1] + '</option>'; }).join('') + '</select></div>' +
+        '<div class="field field--wide"><label for="f-bulk-sal">Anrede</label><span class="select"><select id="f-bulk-sal" name="salutation"><option value="__keep">– nicht ändern –</option>' +
+        [['Frau', 'Frau'], ['Herr', 'Herr'], ['Familie', 'Familie'], ['', 'Keine Anrede']].map(function (o) { return '<option value="' + o[0] + '">' + o[1] + '</option>'; }).join('') + '</select>' + icon('down') + '</span></div>' +
         field('street', 'Strasse', '', { wide: true }) + field('zip', 'PLZ', '', { inputmode: 'numeric' }) + field('city', 'Ort', ''),
         'Übernehmen'), function (form, v) {
         var f = {};
@@ -765,11 +829,11 @@
   /** Field groups that edit together. inputs: [name, label, opts] */
   var CONTACT_IE = [
     { key: 'name', label: 'Name', inputs: [['salutation', 'Anrede', { select: SALUTATIONS }], ['firstName', 'Vorname', { autocomplete: 'off' }], ['lastName', 'Nachname', {}]],
-      show: function (c) { return (c.salutation ? '<span class="a-muted">' + esc(c.salutation) + '</span> ' : '') + esc(fullName(c)); } },
+      show: function (c) { return (c.salutation ? '<span class="is-muted">' + esc(c.salutation) + '</span> ' : '') + esc(fullName(c)); } },
     { key: 'email', label: 'E-Mail', inputs: [['email', 'E-Mail', { type: 'email', inputmode: 'email' }]],
       show: function (c) { return c.email ? '<a href="mailto:' + esc(c.email) + '">' + esc(c.email) + '</a>' : ''; } },
     { key: 'email2', label: 'Zweite E-Mail', inputs: [['email2', 'Zweite E-Mail', { type: 'email', inputmode: 'email' }]],
-      show: function (c) { return c.email2 ? '<a href="mailto:' + esc(c.email2) + '">' + esc(c.email2) + '</a> <span class="a-muted">(keine Rundmails)</span>' : ''; } },
+      show: function (c) { return c.email2 ? '<a href="mailto:' + esc(c.email2) + '">' + esc(c.email2) + '</a> <span class="is-muted">(keine Rundmails)</span>' : ''; } },
     { key: 'phone', label: 'Mobile', inputs: [['phone', 'Mobile', { type: 'tel', inputmode: 'tel' }]],
       show: function (c) { return c.phone ? '<a href="tel:' + esc(c.phone.replace(/\s/g, '')) + '">' + esc(c.phone) + '</a>' : ''; } },
     { key: 'address', label: 'Adresse', inputs: [['street', 'Strasse', { wide: true }], ['zip', 'PLZ', { inputmode: 'numeric', short: true }], ['city', 'Ort', {}]],
@@ -783,9 +847,9 @@
 
   function ieInput(inp, value, uid) {
     var name = inp[0], label = inp[1], o = inp[2], id = 'ie-' + uid + '-' + name;
-    var ctl = o.select ? '<select id="' + id + '" name="' + name + '">' + o.select.map(function (s) { return '<option value="' + s[0] + '"' + ((value || '') === s[0] ? ' selected' : '') + '>' + s[1] + '</option>'; }).join('') + '</select>'
-      : o.textarea ? '<textarea id="' + id + '" name="' + name + '" rows="2">' + esc(value || '') + '</textarea>'
-      : '<input id="' + id + '" name="' + name + '" type="' + (o.type || 'text') + '" value="' + esc(value == null ? '' : value) + '" autocomplete="off"' +
+    var ctl = o.select ? '<span class="select"><select id="' + id + '" name="' + name + '">' + o.select.map(function (s) { return '<option value="' + s[0] + '"' + ((value || '') === s[0] ? ' selected' : '') + '>' + s[1] + '</option>'; }).join('') + '</select>' + icon('down') + '</span>'
+      : o.textarea ? '<textarea class="textarea" id="' + id + '" name="' + name + '" rows="2">' + esc(value || '') + '</textarea>'
+      : '<input class="input" id="' + id + '" name="' + name + '" type="' + (o.type || 'text') + '" value="' + esc(value == null ? '' : value) + '" autocomplete="off"' +
         (o.inputmode ? ' inputmode="' + o.inputmode + '"' : '') + (o.min != null ? ' min="' + o.min + '" max="' + o.max + '"' : '') + '>';
     return '<div class="field' + (o.wide ? ' ie-wide' : '') + (o.short ? ' ie-short' : '') + '"><label for="' + id + '">' + esc(label) + '</label>' + ctl + '</div>';
   }
@@ -797,8 +861,8 @@
         var html = ieInput(inp, rec[inp[0]], uid);
         return one ? html.replace('<label', '<label class="sr"') : html;
       }).join('') + '</div>' + formError() +
-      '<div class="ie-end"><button class="btn btn--sm" type="submit">' + icon('check') + 'Speichern</button>' +
-      '<button class="btn btn--ghost btn--sm" type="button" data-action="ie-cancel">Abbrechen</button><span class="ie-hint a-muted">Esc bricht ab</span></div></form>';
+      '<div class="ie-end"><button class="button" type="submit">' + icon('check') + 'Speichern</button>' +
+      '<button class="button" type="button" data-action="ie-cancel">Abbrechen</button><span class="ie-hint is-muted">Esc bricht ab</span></div></form>';
   }
   /** One editable row: label, value (links stay clickable) and a pencil button; empty values offer «Hinzufügen». */
   function ieRow(kind, id, group, rec, label, valueHtml) {
@@ -814,8 +878,8 @@
       '</dd></div>';
   }
   function kidRow(k) {
-    var val = '<strong>' + esc(k.name) + '</strong>' + (k.age != null && k.age !== '' ? '<span class="a-muted">, ' + esc(k.age) + ' Jahre</span>' : '') +
-      (k.notes ? '<span class="note-warn">' + icon('alert') + esc(k.notes) + '</span>' : '');
+    var val = '<strong>' + esc(k.name) + '</strong>' + (k.age != null && k.age !== '' ? '<span class="is-muted">, ' + esc(k.age) + ' Jahre</span>' : '') +
+      (k.notes ? '<span class="message is-warning is-small">' + icon('alert') + esc(k.notes) + '</span>' : '');
     return ieRow('child', k.id, CHILD_IE, k, k.name, val);
   }
 
@@ -827,11 +891,11 @@
     var pensionMonthly = all.filter(function (b) { return b.kind === 'pension' && b.status === 'gebucht' && b.amount > 0; }).reduce(function (n, b) { return n + b.amount; }, 0);
     var open = all.filter(isOpenPayment).reduce(function (n, b) { return n + b.amount; }, 0);
     var ev = contactEvents(c.id), last = ev[0];
-    var html = header(fullName(c), { back: ['#kontakte', 'Kontakte'],
+    var html = header(fullName(c), { back: ['#kontakte', 'Kontakte'], avatar: true,
       sub: esc((c.salutation ? c.salutation + ' · ' : '') + 'Kontakt seit ' + fmtDate(c.createdAt)) + (c.example ? ' · Beispiel' : '') });
-    html += '<div class="actions">' + (c.phone ? '<a class="btn" href="tel:' + esc(c.phone.replace(/\s/g, '')) + '">' + icon('phone') + 'Anrufen</a>' : '') +
-      (c.email ? '<a class="btn' + (c.phone ? ' btn--ghost' : '') + '" href="mailto:' + esc(c.email) + '">' + icon('mail') + 'E-Mail</a>' : '') +
-      '<a class="btn btn--ghost" href="#neu/' + esc(c.id) + '">' + icon('plus') + 'Buchung</a></div>';
+    html += '<div class="actions">' + (c.phone ? '<a class="button is-primary" href="tel:' + esc(c.phone.replace(/\s/g, '')) + '">' + icon('phone') + 'Anrufen</a>' : '') +
+      (c.email ? '<a class="button' + (c.phone ? '' : ' is-primary') + '" href="mailto:' + esc(c.email) + '">' + icon('mail') + 'E-Mail</a>' : '') +
+      '<a class="button" href="#neu/' + esc(c.id) + '">' + icon('plus') + 'Buchung</a></div>';
 
     // Key figures
     var kpis = [['Buchungen', String(all.length)], ['Umsatz', sum ? chf(sum) : '–']];
@@ -841,19 +905,19 @@
     html += '<dl class="kpis">' + kpis.map(function (k) { return '<div class="kpi' + (k[2] ? ' kpi--' + k[2] : '') + '"><dt>' + esc(k[0]) + '</dt><dd>' + esc(k[1]) + '</dd></div>'; }).join('') + '</dl>';
 
     // Left: who the person is (editable in place). Right: what happens with them.
-    var side = '<section class="card c-profile"><h2>Angaben</h2><dl class="ie-list">' +
+    var side = '<section class="box is-raised c-profile"><h2>Angaben</h2><dl class="ie-list">' +
       CONTACT_IE.map(function (g) { return ieRow('contact', c.id, g, c, g.label, g.show(c)); }).join('') + '</dl>' +
-      '<label class="check"><input type="checkbox" data-nomail="' + esc(c.id) + '"' + (c.noMail ? ' checked' : '') + '> Keine Rundmails (abgemeldet)</label></section>';
+      '<label class="checkbox"><input type="checkbox" data-nomail="' + esc(c.id) + '"' + (c.noMail ? ' checked' : '') + '> Keine Rundmails (abgemeldet)</label></section>';
     var kids = M.childrenOf(c.id);
-    if (kids.length) side += '<section class="card c-kids"><h2>Kinder</h2><dl class="ie-list ie-list--kids">' + kids.map(kidRow).join('') + '</dl></section>';
+    if (kids.length) side += '<section class="box is-raised c-kids"><h2>Kinder</h2><dl class="ie-list ie-list--kids">' + kids.map(kidRow).join('') + '</dl></section>';
     var owned = (M.horses ? M.horses() : []).filter(function (h) { return h.ownerId === c.id; });
-    if (owned.length) side += '<section class="card"><div class="card-head"><h2>Pferde</h2><a class="btn btn--ghost btn--sm" href="#pferd-neu/' + esc(c.id) + '">' + icon('plus') + 'Pferd</a></div><div class="list">' + owned.map(horseRow).join('') + '</div></section>';
-    side += '<p class="danger-line"><a class="btn-text" href="#kontakt-zusammenfuehren/' + esc(c.id) + '">Duplikat? Mit anderem Kontakt zusammenführen</a>' +
-      '<a class="btn-text btn-text--danger" href="#kontakt-loeschen/' + esc(c.id) + '">' + icon('trash') + 'Kontakt löschen</a></p>';
+    if (owned.length) side += '<section class="box is-raised"><div class="box-head"><h2>Pferde</h2><a class="button is-small" href="#pferd-neu/' + esc(c.id) + '">' + icon('plus') + 'Pferd</a></div><div class="box is-raised list">' + owned.map(horseRow).join('') + '</div></section>';
+    side += '<p class="danger-line"><a class="button is-text" href="#kontakt-zusammenfuehren/' + esc(c.id) + '">Duplikat? Mit anderem Kontakt zusammenführen</a>' +
+      '<a class="button is-text is-danger" href="#kontakt-loeschen/' + esc(c.id) + '">' + icon('trash') + 'Kontakt löschen</a></p>';
 
     var bookings = all.slice().sort(function (a, b) { return b.createdAt.localeCompare(a.createdAt); });
     var main = tasksCard(M.tasks().filter(function (t) { return t.contactId === c.id; }), c.id) +
-      '<section class="c-block"><h2 class="group">Buchungen</h2>' + (bookings.length ? '<div class="list">' + bookings.map(function (b) { return row(b, { title: KIND_LABEL[b.kind] }); }).join('') + '</div>'
+      '<section class="c-block"><h2 class="section-title">Buchungen</h2>' + (bookings.length ? '<div class="box is-raised list">' + bookings.map(function (b) { return row(b, { title: KIND_LABEL[b.kind] }); }).join('') + '</div>'
         : '<p class="a-empty-line">Noch keine Buchungen. <a href="#neu/' + esc(c.id) + '">Buchung erfassen</a></p>') + '</section>' +
       timeline(c);
     return html + '<div class="c-detail"><div class="c-side">' + side + '</div><div class="c-main">' + main + '</div></div>';
@@ -863,10 +927,10 @@
   function timeline(c) {
     var ev = contactEvents(c.id);
     if (!ev.length) return '';
-    return '<section class="c-block"><h2 class="group">Zeitlinie</h2><ol class="timeline">' + ev.slice(0, 40).map(function (e) {
+    return '<section class="c-block"><h2 class="section-title">Zeitlinie</h2><ol class="timeline">' + ev.slice(0, 40).map(function (e) {
       var text = '<span class="tl-text">' + esc(e[2]) + '</span>';
       return '<li><span class="tl-icon">' + icon(e[1]) + '</span><span class="tl-body">' + (e[3] ? '<a href="' + e[3] + '">' + text + '</a>' : text) +
-        '<span class="a-muted">' + esc(fmtAgo(e[0])) + '</span></span></li>';
+        '<span class="is-muted">' + esc(fmtAgo(e[0])) + '</span></span></li>';
     }).join('') + '</ol></section>';
   }
 
@@ -874,16 +938,16 @@
     opts = opts || {};
     var id = 'f-' + name.replace(/[^a-z0-9]/gi, '-');
     return '<div class="field' + (opts.wide ? ' field--wide' : '') + '"><label for="' + id + '">' + esc(label) + (opts.required ? ' <span class="req" aria-hidden="true">*</span>' : '') + '</label>' +
-      (opts.textarea ? '<textarea id="' + id + '" name="' + esc(name) + '" rows="' + (opts.rows || 3) + '">' + esc(value) + '</textarea>'
-        : '<input id="' + id + '" name="' + esc(name) + '" type="' + (opts.type || 'text') + '" value="' + esc(value == null ? '' : value) + '"' +
+      (opts.textarea ? '<textarea class="textarea" id="' + id + '" name="' + esc(name) + '" rows="' + (opts.rows || 3) + '">' + esc(value) + '</textarea>'
+        : '<input class="input" id="' + id + '" name="' + esc(name) + '" type="' + (opts.type || 'text') + '" value="' + esc(value == null ? '' : value) + '"' +
           (opts.required ? ' required' : '') + (opts.autocomplete ? ' autocomplete="' + opts.autocomplete + '"' : ' autocomplete="off"') +
           (opts.inputmode ? ' inputmode="' + opts.inputmode + '"' : '') + (opts.min != null ? ' min="' + opts.min + '"' : '') + (opts.max != null ? ' max="' + opts.max + '"' : '') + '>') + '</div>';
   }
   function salutationField(value) {
-    return '<div class="field field--wide"><label for="f-salutation">Anrede</label><select id="f-salutation" name="salutation">' +
-      SALUTATIONS.map(function (o) { return '<option value="' + o[0] + '"' + ((value || '') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>';
+    return '<div class="field field--wide"><label for="f-salutation">Anrede</label><span class="select"><select id="f-salutation" name="salutation">' +
+      SALUTATIONS.map(function (o) { return '<option value="' + o[0] + '"' + ((value || '') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' + icon('down') + '</span></div>';
   }
-  function formError() { return '<p class="form-error" role="alert" data-error hidden></p>'; }
+  function formError() { return '<p class="message is-danger" role="alert" data-error hidden></p>'; }
   /* Merge a duplicate into another contact (the one that stays). */
   var mergeQuery = '';
   function mergeCandidates(c) {
@@ -896,8 +960,8 @@
   }
   function mergeOptions(c) {
     var list = mergeCandidates(c);
-    if (!list.length) return '<p class="a-muted">' + (mergeQuery ? 'Kein Kontakt gefunden.' : 'Kein ähnlicher Kontakt gefunden – suche nach Name oder E-Mail.') + '</p>';
-    return '<div class="list">' + list.map(function (x) {
+    if (!list.length) return '<p class="is-muted">' + (mergeQuery ? 'Kein Kontakt gefunden.' : 'Kein ähnlicher Kontakt gefunden – suche nach Name oder E-Mail.') + '</p>';
+    return '<div class="box is-raised list">' + list.map(function (x) {
       return '<label class="row"><input type="radio" name="into" value="' + esc(x.id) + '"><span class="row-main"><strong>' + esc(fullName(x)) + '</strong><span>' +
         esc([x.email, x.email2, x.phone, x.city].filter(Boolean).join(' · ')) + ' · ' + plural(M.bookingsOf(x.id).length, 'Buchung', 'Buchungen') + '</span></span></label>';
     }).join('') + '</div>';
@@ -907,25 +971,25 @@
     if (!c) return header('Nicht gefunden', { back: ['#kontakte', 'Kontakte'] });
     var n = M.bookingsOf(id).length, kids = M.childrenOf(id).length;
     return header('Kontakt zusammenführen', { back: ['#kontakt/' + id, fullName(c)], sub: 'Für doppelte Einträge derselben Person.' }) +
-      '<form class="card" data-form="contact-merge" data-id="' + esc(id) + '" novalidate>' +
+      '<form class="box is-raised" data-form="contact-merge" data-id="' + esc(id) + '" novalidate>' +
       '<p><strong>' + esc(fullName(c)) + '</strong> · ' + esc(c.email) + ' wird in den Kontakt übernommen, den du hier wählst – mit ' + plural(n, 'Buchung', 'Buchungen') + ', ' +
       (kids === 1 ? '1 Kind' : kids + ' Kindern') + ', Notizen und Aufgaben. Kinder mit gleichem Namen werden eins. Danach ist dieser Eintrag weg.</p>' +
-      '<p class="a-muted">Die E-Mail ' + esc(c.email) + ' wird nicht übernommen. Falls sie noch gebraucht wird: beim gewählten Kontakt als «Zweite E-Mail» eintragen.</p>' +
-      '<div class="field field--wide"><label for="f-merge-q">Kontakt suchen (Name, E-Mail, Ort)</label><input id="f-merge-q" type="search" value="' + esc(mergeQuery) + '" data-merge-search autocomplete="off"></div>' +
+      '<p class="is-muted">Die E-Mail ' + esc(c.email) + ' wird nicht übernommen. Falls sie noch gebraucht wird: beim gewählten Kontakt als «Zweite E-Mail» eintragen.</p>' +
+      '<div class="field field--wide"><label for="f-merge-q">Kontakt suchen (Name, E-Mail, Ort)</label><input class="input" id="f-merge-q" type="search" value="' + esc(mergeQuery) + '" data-merge-search autocomplete="off"></div>' +
       '<fieldset class="field field--wide"><legend data-merge-legend>' + (mergeQuery ? 'Treffer' : 'Ähnliche Kontakte') + '</legend><div data-merge-list>' + mergeOptions(c) + '</div></fieldset>' +
-      formError() + '<div class="form-end"><button class="btn" type="submit">Zusammenführen</button><a class="btn btn--ghost" href="#kontakt/' + esc(id) + '">Abbrechen</a></div></form>';
+      formError() + '<div class="form-end"><button class="button is-primary" type="submit">Zusammenführen</button><a class="button" href="#kontakt/' + esc(id) + '">Abbrechen</a></div></form>';
   }
   function viewContactDelete(id) {
     var c = M.contact(id);
     if (!c) return header('Nicht gefunden', { back: ['#kontakte', 'Kontakte'] });
     var n = M.bookingsOf(id).length, kids = M.childrenOf(id).length;
     return header('Kontakt löschen', { back: ['#kontakt/' + id, fullName(c)] }) +
-      '<form class="card" data-form="contact-delete" data-id="' + esc(id) + '" novalidate>' +
+      '<form class="box is-raised" data-form="contact-delete" data-id="' + esc(id) + '" novalidate>' +
       '<p><strong>' + esc(fullName(c)) + '</strong> wird endgültig gelöscht – mit ' + (kids === 1 ? '1 Kind' : kids + ' Kindern') + ', ' + (n === 1 ? '1 Anfrage' : n + ' Anfragen') +
       ', allen Notizen und E-Mails. Das lässt sich nicht rückgängig machen.</p>' +
-      '<p class="a-muted">Für Löschanfragen nach Datenschutzgesetz. Rechnungen in bexio sind davon nicht betroffen.</p>' +
+      '<p class="is-muted">Für Löschanfragen nach Datenschutzgesetz. Rechnungen in bexio sind davon nicht betroffen.</p>' +
       field('confirm', 'Zur Bestätigung die E-Mail-Adresse eingeben: ' + c.email, '', { type: 'email', inputmode: 'email', wide: true }) +
-      formError() + '<div class="form-end"><button class="btn btn--danger" type="submit">' + icon('trash') + 'Endgültig löschen</button><a class="btn btn--ghost" href="#kontakt/' + esc(id) + '">Abbrechen</a></div></form>';
+      formError() + '<div class="form-end"><button class="button is-danger" type="submit">' + icon('trash') + 'Endgültig löschen</button><a class="button" href="#kontakt/' + esc(id) + '">Abbrechen</a></div></form>';
   }
 
   var SERVICES = [['erstgespraech', 'Erstgespräch'], ['coaching', 'Coaching'], ['reitpaedagogik', 'Reitpädagogik']];
@@ -934,8 +998,8 @@
     var c = contactId ? M.contact(contactId) : null;
     var camps = M.upcomingCamps();
     var html = header('Buchung erfassen', { back: c ? ['#kontakt/' + c.id, fullName(c)] : ['#anfragen', 'Buchungen'], sub: 'Für Buchungen per Telefon, WhatsApp oder vor Ort.' });
-    html += '<form class="card form-grid" data-form="booking-new" data-contact="' + esc(c ? c.id : '') + '" novalidate>';
-    html += '<fieldset class="field field--wide"><legend>Was wurde gebucht?</legend><div class="seg" role="radiogroup">' +
+    html += '<form class="box is-raised form-grid" data-form="booking-new" data-contact="' + esc(c ? c.id : '') + '" novalidate>';
+    html += '<fieldset class="field field--wide"><legend>Was wurde gebucht?</legend><div class="tabs is-toggle" role="radiogroup">' +
       [['camp', 'Camp'], ['interest', 'Camp-Interesse'], ['appointment', 'Termin']].map(function (k) {
         return '<label><input type="radio" name="kind" value="' + k[0] + '"' + (newKind === k[0] ? ' checked' : '') + '><span>' + k[1] + '</span></label>';
       }).join('') + '</div></fieldset>';
@@ -943,11 +1007,11 @@
     else html += salutationField('') + field('firstName', 'Vorname', '', { required: true }) + field('lastName', 'Nachname', '', { required: true }) +
       field('email', 'E-Mail', '', { type: 'email', required: true, inputmode: 'email' }) + field('phone', 'Mobile', '', { type: 'tel', inputmode: 'tel' });
     if (newKind === 'camp') {
-      html += '<div class="field field--wide"><label for="f-offer">Camp</label><select id="f-offer" name="offer" required>' +
-        (camps.length ? camps.map(function (k) { return '<option value="' + esc(k.id) + '">' + esc(k.title + ' · ' + k.label) + '</option>'; }).join('') : '<option value="">Keine kommenden Camps</option>') + '</select></div>';
+      html += '<div class="field field--wide"><label for="f-offer">Camp</label><span class="select"><select id="f-offer" name="offer" required>' +
+        (camps.length ? camps.map(function (k) { return '<option value="' + esc(k.id) + '">' + esc(k.title + ' · ' + k.label) + '</option>'; }).join('') : '<option value="">Keine kommenden Camps</option>') + '</select>' + icon('down') + '</span></div>';
     }
     if (newKind === 'appointment') {
-      html += '<div class="field"><label for="f-service">Angebot</label><select id="f-service" name="service">' + SERVICES.map(function (sv) { return '<option value="' + sv[0] + '">' + sv[1] + '</option>'; }).join('') + '</select></div>' +
+      html += '<div class="field"><label for="f-service">Angebot</label><span class="select"><select id="f-service" name="service">' + SERVICES.map(function (sv) { return '<option value="' + sv[0] + '">' + sv[1] + '</option>'; }).join('') + '</select>' + icon('down') + '</span></div>' +
         field('day', 'Datum', '', { type: 'date', required: true }) + field('time', 'Zeit', '', { type: 'time', required: true });
     }
     if (newKind !== 'appointment') {
@@ -959,8 +1023,8 @@
     }
     html += field('amount', newKind === 'camp' ? 'Betrag CHF (leer = Camp-Preis × Kinder)' : 'Betrag CHF (optional)', '', { inputmode: 'decimal', wide: true });
     html += field('message', 'Notiz zur Buchung', '', { textarea: true, wide: true });
-    if (LIVE) html += '<label class="check field--wide"><input type="checkbox" name="sendMail"> Bestätigung per E-Mail an die Familie senden</label>';
-    html += formError() + '<div class="form-end"><button class="btn" type="submit">Buchung speichern</button></div></form>';
+    if (LIVE) html += '<label class="checkbox field--wide"><input type="checkbox" name="sendMail"> Bestätigung per E-Mail an die Familie senden</label>';
+    html += formError() + '<div class="form-end"><button class="button is-primary" type="submit">Buchung speichern</button></div></form>';
     return html;
   }
 
@@ -971,34 +1035,34 @@
     var html = header('Konto & Zugänge', { sub: esc(u.name || '') + ' · ' + esc(u.email || '') + (me.recoveryCodesLeft != null ? ' · ' + me.recoveryCodesLeft + ' Wiederherstellungscodes übrig' : '') });
     // Zugänge: who can log in, open invitations, invite someone
     var invites = M.invitations ? M.invitations() : [];
-    html += '<section class="card"><h2>Zugänge</h2><ul class="people">' + M.users().map(function (x) {
-      return '<li><span><strong>' + esc(x.name) + (x.id === u.id ? ' <span class="a-muted">(du)</span>' : '') + '</strong><span class="a-muted">' + esc(x.email) + '</span></span>' +
-        '<span class="a-muted">' + (x.has2fa ? 'Zwei-Faktor aktiv' : '<span class="pill pill--kontaktiert">Zwei-Faktor fehlt</span>') + (x.lastLoginAt ? ' · zuletzt ' + esc(fmtAgo(x.lastLoginAt)) : '') + '</span></li>';
+    html += '<section class="box is-raised"><h2>Zugänge</h2><ul class="people">' + M.users().map(function (x) {
+      return '<li><span><strong>' + esc(x.name) + (x.id === u.id ? ' <span class="is-muted">(du)</span>' : '') + '</strong><span class="is-muted">' + esc(x.email) + '</span></span>' +
+        '<span class="is-muted">' + (x.has2fa ? 'Zwei-Faktor aktiv' : '<span class="tag is-warning">Zwei-Faktor fehlt</span>') + (x.lastLoginAt ? ' · zuletzt ' + esc(fmtAgo(x.lastLoginAt)) : '') + '</span></li>';
     }).join('') + invites.map(function (i) {
-      return '<li><span><strong>' + esc(i.name) + '</strong><span class="a-muted">' + esc(i.email) + '</span></span>' +
-        '<span>' + (i.expired ? '<span class="pill pill--abgesagt">Einladung abgelaufen</span>' : '<span class="pill pill--kontaktiert">Eingeladen · bis ' + esc(fmtDay(i.expiresAt.slice(0, 10))) + '</span>') +
-        ' <button type="button" class="btn-text" data-action="invite-resend" data-id="' + esc(i.id) + '">Neu senden</button>' +
-        ' <button type="button" class="btn-text btn-text--danger" data-action="invite-revoke" data-id="' + esc(i.id) + '">Zurückziehen</button></span></li>';
+      return '<li><span><strong>' + esc(i.name) + '</strong><span class="is-muted">' + esc(i.email) + '</span></span>' +
+        '<span>' + (i.expired ? '<span class="tag is-danger">Einladung abgelaufen</span>' : '<span class="tag is-warning">Eingeladen · bis ' + esc(fmtDay(i.expiresAt.slice(0, 10))) + '</span>') +
+        ' <button type="button" class="button is-text" data-action="invite-resend" data-id="' + esc(i.id) + '">Neu senden</button>' +
+        ' <button type="button" class="button is-text is-danger" data-action="invite-revoke" data-id="' + esc(i.id) + '">Zurückziehen</button></span></li>';
     }).join('') + '</ul>' +
       '<form class="form-grid" data-form="invite" novalidate><h2 class="field--wide">Person einladen</h2>' +
-      '<p class="field--wide a-muted">Die Person bekommt eine E-Mail mit einem persönlichen Link (7 Tage gültig) und richtet damit Passwort und Zwei-Faktor-Anmeldung selbst ein.</p>' +
+      '<p class="field--wide is-muted">Die Person bekommt eine E-Mail mit einem persönlichen Link (7 Tage gültig) und richtet damit Passwort und Zwei-Faktor-Anmeldung selbst ein.</p>' +
       field('inviteName', 'Name', '', { required: true, autocomplete: 'off' }) + field('inviteEmail', 'E-Mail', '', { type: 'email', inputmode: 'email', required: true }) +
-      formError() + '<div class="form-end"><button class="btn" type="submit">' + icon('mail') + 'Einladen</button></div>' +
+      formError() + '<div class="form-end"><button class="button" type="submit">' + icon('mail') + 'Einladen</button></div>' +
       '<div class="invite-link field--wide" data-invite-link hidden></div></form></section>';
-    html += '<form class="card form-grid" data-form="password" novalidate><h2>Passwort ändern</h2>' +
+    html += '<form class="box is-raised form-grid" data-form="password" novalidate><h2>Passwort ändern</h2>' +
       field('password', 'Aktuelles Passwort', '', { type: 'password', autocomplete: 'current-password', required: true }) +
       field('code', 'Code aus der App', '', { inputmode: 'numeric', autocomplete: 'one-time-code', required: true }) +
       field('newPassword', 'Neues Passwort (mind. 12 Zeichen)', '', { type: 'password', autocomplete: 'new-password', required: true, wide: true }) +
-      formError() + '<div class="form-end"><button class="btn" type="submit">Passwort ändern</button><span class="saved" data-saved hidden>Gespeichert – andere Geräte sind abgemeldet</span></div></form>';
+      formError() + '<div class="form-end"><button class="button" type="submit">Passwort ändern</button><span class="message is-success is-small" data-saved hidden>Gespeichert – andere Geräte sind abgemeldet</span></div></form>';
     others.forEach(function (o) {
-      html += '<form class="card form-grid" data-form="reset2fa" data-id="' + esc(o.id) + '" novalidate><h2>' + esc(o.name) + ': Zwei-Faktor zurücksetzen</h2>' +
-        '<p class="field--wide a-muted">Wenn ' + esc(o.name) + ' das Handy verloren hat: zurücksetzen, dann richtet ' + esc(o.name) + ' die App beim nächsten Login neu ein. Bestätige mit deinem eigenen Passwort und Code.</p>' +
+      html += '<form class="box is-raised form-grid" data-form="reset2fa" data-id="' + esc(o.id) + '" novalidate><h2>' + esc(o.name) + ': Zwei-Faktor zurücksetzen</h2>' +
+        '<p class="field--wide is-muted">Wenn ' + esc(o.name) + ' das Handy verloren hat: zurücksetzen, dann richtet ' + esc(o.name) + ' die App beim nächsten Login neu ein. Bestätige mit deinem eigenen Passwort und Code.</p>' +
         field('password', 'Dein Passwort', '', { type: 'password', autocomplete: 'current-password', required: true }) +
         field('code', 'Dein Code aus der App', '', { inputmode: 'numeric', autocomplete: 'one-time-code', required: true }) +
-        formError() + '<div class="form-end"><button class="btn btn--ghost" type="submit">Zurücksetzen</button><span class="saved" data-saved hidden></span></div></form>';
+        formError() + '<div class="form-end"><button class="button" type="submit">Zurücksetzen</button><span class="message is-success is-small" data-saved hidden></span></div></form>';
     });
-    html += '<section class="card"><div class="card-head"><h2>Daten aus Zoho</h2><a class="btn btn--ghost btn--sm" href="#import">Zum Import</a></div><p class="a-muted">Kontakte und Abschlüsse einmalig übernehmen – mit Probelauf vorher.</p></section>';
-    html += '<p><button type="button" class="btn btn--ghost" data-action="logout">' + icon('logout') + 'Abmelden</button></p>';
+    html += '<section class="box is-raised"><div class="box-head"><h2>Daten aus Zoho</h2><a class="button is-small" href="#import">Zum Import</a></div><p class="is-muted">Kontakte und Abschlüsse einmalig übernehmen – mit Probelauf vorher.</p></section>';
+    html += '<p><button type="button" class="button" data-action="logout">' + icon('logout') + 'Abmelden</button></p>';
     return html;
   }
 
@@ -1007,7 +1071,7 @@
     var box = form.querySelector('[data-invite-link]');
     if (r && r.sent) { say('Einladung an ' + email + ' gesendet'); return; }
     box.innerHTML = '<p><strong>Die E-Mail konnte nicht gesendet werden.</strong> Schick diesen Link selbst an ' + esc(email) + ' – er gilt einmal und 7 Tage:</p>' +
-      '<p class="key">' + esc(r.link) + '</p><button type="button" class="btn btn--ghost btn--sm" data-action="copy-link">Link kopieren</button>';
+      '<p class="key">' + esc(r.link) + '</p><button type="button" class="button is-small" data-action="copy-link">Link kopieren</button>';
     box.hidden = false;
   }
 
@@ -1041,20 +1105,21 @@
     return '<div class="task' + (t.doneAt ? ' task--done' : '') + '">' +
       '<button type="button" class="task-check" data-action="task-done" data-id="' + esc(t.id) + '" aria-pressed="' + !!t.doneAt + '" aria-label="' + (t.doneAt ? 'Wieder öffnen: ' : 'Erledigt: ') + esc(t.title) + '">' + icon('check') + '</button>' +
       '<a class="task-main" href="#aufgabe/' + esc(t.id) + '"><strong>' + esc(t.title) + '</strong>' + (meta ? '<span>' + esc(meta) + '</span>' : '') + '</a>' +
-      '<span class="due due--' + d[0] + '">' + (d[0] === 'over' ? icon('alert') : '') + esc(d[1]) + '</span></div>';
+      (t.assigneeId && teamName(t.assigneeId) ? avatar(teamName(t.assigneeId), 'is-small is-rose') : '') +
+      (d[0] === 'over' ? tag('is-danger', esc(d[1]), 'alert') : d[0] === 'today' ? tag('', esc(d[1])) : '<span class="due">' + esc(d[1]) + '</span>') + '</div>';
   }
-  function taskList(list) { return '<div class="list tasks">' + list.map(taskRow).join('') + '</div>'; }
+  function taskList(list) { return '<div class="box is-raised list">' + list.map(taskRow).join('') + '</div>'; }
   function byDue(a, b) { return (a.due + (a.time || '99')).localeCompare(b.due + (b.time || '99')); }
   /** "Aufgaben" card for a booking / contact / camp page. ctx = 'b_..' | 'c_..' | camp slug */
   function tasksCard(list, ctx, extra) {
     var open = list.filter(function (t) { return !t.doneAt; }).sort(byDue);
-    return '<section class="card"><div class="card-head"><h2>Aufgaben</h2><a class="btn btn--ghost btn--sm" href="#aufgabe-neu/' + esc(ctx) + '">' + icon('plus') + 'Aufgabe</a></div>' +
-      (open.length ? taskList(open) : '<p class="a-muted">Keine offenen Aufgaben.</p>') + (extra || '') + '</section>';
+    return '<section class="box is-raised"><div class="box-head"><h2>Aufgaben</h2><a class="button is-small" href="#aufgabe-neu/' + esc(ctx) + '">' + icon('plus') + 'Aufgabe</a></div>' +
+      (open.length ? taskList(open) : '<p class="is-muted">Keine offenen Aufgaben.</p>') + (extra || '') + '</section>';
   }
 
   function addDay(iso, n) { var d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
   function groupHead(title, n, extra) {
-    return '<h2 class="group">' + esc(title) + (n ? ' <span class="group-count">' + n + '</span>' : '') + (extra || '') + '</h2>';
+    return '<h2 class="section-title">' + esc(title) + (n ? ' <span class="tag">' + n + '</span>' : '') + (extra || '') + '</h2>';
   }
   /** Heute: left = what to act on (Fällig, Neue Buchungen), right = what to glance at (Agenda, camp, payments, Rundmail).
       Phones: one column in the order Fällig → Kalender → Neue Buchungen → rest (CSS `order`). */
@@ -1068,7 +1133,7 @@
       .sort(function (a, b) { return a.start.localeCompare(b.start); });
     var upcoming = M.upcomingCamps();
     var html = header('Heute', { sub: WD_LONG[d.getUTCDay()] + ', ' + d.getUTCDate() + '. ' + MON[d.getUTCMonth()] + ' ' + d.getUTCFullYear(),
-      action: '<a class="btn btn--sm" href="#aufgabe-neu">' + icon('plus') + 'Aufgabe</a>' });
+      action: '<a class="button is-primary" href="#aufgabe-neu">' + icon('plus') + 'Aufgabe</a>' });
 
     // Fällig
     var next = open.filter(function (t) { return t.due > today; })[0];
@@ -1100,12 +1165,12 @@
         '<strong>' + (n || '–') + '</strong>' + (cn ? '<i aria-hidden="true">Camp</i>' : '') + '</a></li>');
     }
     var calHtml = '<section class="today-block today-cal">' + groupHead('Heute im Kalender', rows.length) +
-      '<div class="list">' + (rows.length ? rows.join('') : '<p class="row row--empty">Heute keine Termine.</p>') + nextLine + '</div>' +
-      '<h2 class="group group--sub">Diese Woche</h2><ol class="week-strip">' + week.join('') + '</ol></section>';
+      '<div class="box is-raised list">' + (rows.length ? rows.join('') : '<p class="row row--empty">Heute keine Termine.</p>') + nextLine + '</div>' +
+      '<h2 class="section-title is-sub">Diese Woche</h2><ol class="week-strip">' + week.join('') + '</ol></section>';
 
     // Neue Buchungen: every row is new → the dot marks it, the side shows the kind instead of a second «Neu»
     var newHtml = '<section class="today-block today-new">' + groupHead('Neue Buchungen', fresh.length) +
-      (fresh.length ? '<div class="list">' + fresh.slice(0, 5).map(function (b) { return row(b, { side: KIND_LABEL[b.kind] }); }).join('') + '</div>' +
+      (fresh.length ? '<div class="box is-raised list">' + fresh.slice(0, 5).map(function (b) { return row(b, { side: KIND_LABEL[b.kind] }); }).join('') + '</div>' +
         (fresh.length > 5 ? '<p><a href="#anfragen" data-filter-link="neu">Alle ' + fresh.length + ' neuen ansehen</a></p>' : '')
         : '<p class="a-empty-line">Keine neuen Buchungen.</p>') + '</section>';
 
@@ -1113,25 +1178,25 @@
     var side = '';
     var camp = upcoming.filter(function (c) { return c.start > today; })[0];
     if (camp) {
-      var taken = M.seatsTaken(camp.id), total = M.seatsTotal(camp.id), pct = total ? Math.min(100, Math.round(taken / total * 100)) : 0;
-      side += '<section class="today-block">' + groupHead('Nächstes Camp') + '<div class="list"><a class="row row--camp" href="#camp/' + esc(camp.id) + '"><span class="row-main"><strong>' + esc(camp.label) + '</strong><span>' + esc(camp.title) + '</span>' +
-        (total != null ? '<span class="bar" role="img" aria-label="' + taken + ' von ' + total + ' Plätzen belegt"><span style="width:' + pct + '%"></span></span>' : '') + '</span>' +
-        '<span class="row-side"><strong class="seats">' + taken + (total != null ? '/' + total : '') + '</strong><span class="a-muted">Plätze</span></span></a></div></section>';
+      var taken = M.seatsTaken(camp.id), total = M.seatsTotal(camp.id);
+      side += '<section class="today-block">' + groupHead('Nächstes Camp') + '<div class="box is-raised list"><a class="row row--camp" href="#camp/' + esc(camp.id) + '"><span class="row-main"><strong>' + esc(camp.label) + '</strong><span>' + esc(camp.title) + '</span>' +
+        (total != null ? progress(taken, total, taken + ' von ' + total + ' Plätzen belegt') : '') + '</span>' +
+        '<span class="row-side"><strong class="seats">' + taken + (total != null ? '/' + total : '') + '</strong><span class="is-muted">Plätze</span></span></a></div></section>';
     }
     var unpaid = M.data().bookings.filter(isOpenPayment).sort(function (a, b) { return a.createdAt.localeCompare(b.createdAt); });
     if (unpaid.length) {
       var sum = unpaid.reduce(function (n, b) { return n + b.amount; }, 0);
-      side += '<section class="today-block">' + groupHead('Offene Zahlungen', unpaid.length, ' <span class="a-muted">' + esc(chf(sum)) + '</span>') + '<div class="list">' +
+      side += '<section class="today-block">' + groupHead('Offene Zahlungen', unpaid.length, ' <span class="is-muted">' + esc(chf(sum)) + '</span>') + '<div class="box is-raised list">' +
         unpaid.slice(0, 4).map(function (b) { return row(b); }).join('') + '</div>' +
         (unpaid.length > 4 ? '<p><a href="#anfragen" data-filter-link="gebucht">Alle ' + unpaid.length + ' ansehen</a></p>' : '') + '</section>';
     }
     var sending = (M.mailings ? M.mailings() : []).filter(function (m) { return m.status === 'queued' && m.progress && m.progress.pending > 0; });
     if (sending.length) {
-      side += '<section class="today-block">' + groupHead('Rundmail wird gesendet') + '<div class="list">' + sending.map(function (m) {
-        var sent = m.progress.sent || 0, pct = m.recipients ? Math.round(sent / m.recipients * 100) : 0;
+      side += '<section class="today-block">' + groupHead('Rundmail wird gesendet') + '<div class="box is-raised list">' + sending.map(function (m) {
+        var sent = m.progress.sent || 0;
         return '<a class="row row--camp" href="#rundmail/' + esc(m.id) + '"><span class="row-main"><strong>' + esc(m.subject) + '</strong>' +
-          '<span class="bar" role="img" aria-label="' + sent + ' von ' + m.recipients + ' gesendet"><span style="width:' + pct + '%"></span></span></span>' +
-          '<span class="row-side"><strong class="seats">' + sent + '/' + m.recipients + '</strong><span class="a-muted">gesendet</span></span></a>';
+          progress(sent, m.recipients, sent + ' von ' + m.recipients + ' gesendet') + '</span>' +
+          '<span class="row-side"><strong class="seats">' + sent + '/' + m.recipients + '</strong><span class="is-muted">gesendet</span></span></a>';
       }).join('') + '</div></section>';
     }
 
@@ -1144,15 +1209,15 @@
     var all = M.tasks().filter(function (t) { return !taskPerson || t.assigneeId === taskPerson; });
     var open = all.filter(function (t) { return !t.doneAt; }).sort(byDue), done = all.filter(function (t) { return t.doneAt; })
       .sort(function (a, b) { return b.doneAt.localeCompare(a.doneAt); });
-    var html = header('Aufgaben', { action: '<a class="btn btn--sm" href="#aufgabe-neu">' + icon('plus') + 'Aufgabe</a>' });
+    var html = header('Aufgaben', { action: '<a class="button is-primary" href="#aufgabe-neu">' + icon('plus') + 'Aufgabe</a>' });
     var team = M.team().filter(function (m) { return m.active; });
-    html += '<div class="toolbar"><div class="chips" role="group" aria-label="Filter">' +
+    html += '<div class="toolbar"><div class="tabs" role="group" aria-label="Filter">' +
       [['offen', 'Offen', open.length], ['erledigt', 'Erledigt', done.length]].map(function (f) {
-        return '<button type="button" class="chip" data-task-filter="' + f[0] + '" aria-pressed="' + (taskFilter === f[0]) + '">' + f[1] + ' <span>' + f[2] + '</span></button>';
+        return '<button type="button" data-task-filter="' + f[0] + '" aria-pressed="' + (taskFilter === f[0]) + '">' + f[1] + ' <span class="tag">' + f[2] + '</span></button>';
       }).join('') + '</div>' +
-      (team.length > 1 ? '<label class="inline-select"><span>Für</span><select data-task-person><option value="">Alle</option>' + team.map(function (m) {
+      (team.length > 1 ? '<label class="inline-select"><span>Für</span><span class="select"><select data-task-person><option value="">Alle</option>' + team.map(function (m) {
         return '<option value="' + esc(m.id) + '"' + (taskPerson === m.id ? ' selected' : '') + '>' + esc(m.name) + '</option>';
-      }).join('') + '</select></label>' : '') + '</div>';
+      }).join('') + '</select>' + icon('down') + '</span></label>' : '') + '</div>';
     if (taskFilter === 'erledigt') {
       return html + (done.length ? taskList(done.slice(0, 50)) : '<p class="a-empty-line">Noch nichts erledigt.</p>');
     }
@@ -1161,7 +1226,7 @@
       ['Diese Woche', function (x) { return x > 1 && x <= 7; }], ['Später', function (x) { return x > 7; }]];
     groups.forEach(function (g) {
       var list = open.filter(function (t) { return g[1](dayDiff(t.due, M.today())); });
-      if (list.length) html += '<h2 class="group">' + g[0] + ' <span class="a-muted">' + list.length + '</span></h2>' + taskList(list);
+      if (list.length) html += '<h2 class="section-title">' + g[0] + ' <span class="tag">' + list.length + '</span></h2>' + taskList(list);
     });
     return html;
   }
@@ -1181,21 +1246,21 @@
       if (/^h_/.test(ctx)) { var hh = horseOf(ctx); return hh ? hh.name : ''; }
       var o = M.camp(ctx); return o ? o.title + ' ' + o.label : '';
     })()) : '' });
-    html += '<form class="card form-grid" data-form="task" data-id="' + esc(t ? t.id : '') + '" data-ctx="' + esc(ctx) + '" data-back="' + esc(back[0]) + '" novalidate>';
+    html += '<form class="box is-raised form-grid" data-form="task" data-id="' + esc(t ? t.id : '') + '" data-ctx="' + esc(ctx) + '" data-back="' + esc(back[0]) + '" novalidate>';
     html += field('title', 'Was ist zu tun?', t ? t.title : '', { required: true, wide: true });
-    html += '<fieldset class="field field--wide"><legend>Art</legend><div class="seg" role="radiogroup">' +
+    html += '<fieldset class="field field--wide"><legend>Art</legend><div class="tabs is-toggle" role="radiogroup">' +
       ['anruf', 'email', 'aufgabe', 'treffen'].map(function (k) { return '<label><input type="radio" name="type" value="' + k + '"' + (type === k ? ' checked' : '') + '><span>' + TYPE_LABEL[k] + '</span></label>'; }).join('') + '</div></fieldset>';
     html += field('due', 'Bis wann', t ? t.due : M.today(), { type: 'date', required: true }) + field('time', 'Zeit (optional)', t && t.time ? t.time : '', { type: 'time' });
     html += '<div class="field field--wide quick" role="group" aria-label="Datum schnell wählen">' +
-      [['0', 'Heute'], ['1', 'Morgen'], ['3', 'In 3 Tagen'], ['7', 'In einer Woche']].map(function (q) { return '<button type="button" class="chip-btn" data-action="due-in" data-days="' + q[0] + '">' + q[1] + '</button>'; }).join('') + '</div>';
+      [['0', 'Heute'], ['1', 'Morgen'], ['3', 'In 3 Tagen'], ['7', 'In einer Woche']].map(function (q) { return '<button type="button" class="button is-small" data-action="due-in" data-days="' + q[0] + '">' + q[1] + '</button>'; }).join('') + '</div>';
     var team = M.team().filter(function (m) { return m.active || (t && t.assigneeId === m.id); });
     var who = t ? (t.assigneeId || '') : (presetWho || myTeamId());
-    html += '<div class="field field--wide"><label for="f-assignee">Wer</label><select id="f-assignee" name="assigneeId"><option value="">Niemand bestimmt</option>' +
-      team.map(function (m) { return '<option value="' + esc(m.id) + '"' + (who === m.id ? ' selected' : '') + '>' + esc(m.name + (m.role ? ' · ' + m.role : '')) + '</option>'; }).join('') + '</select></div>';
+    html += '<div class="field field--wide"><label for="f-assignee">Wer</label><span class="select"><select id="f-assignee" name="assigneeId"><option value="">Niemand bestimmt</option>' +
+      team.map(function (m) { return '<option value="' + esc(m.id) + '"' + (who === m.id ? ' selected' : '') + '>' + esc(m.name + (m.role ? ' · ' + m.role : '')) + '</option>'; }).join('') + '</select>' + icon('down') + '</span></div>';
     html += field('notes', 'Notiz', t ? t.notes : '', { textarea: true, wide: true });
-    html += formError() + '<div class="form-end"><button class="btn" type="submit">' + (t ? 'Speichern' : 'Aufgabe speichern') + '</button>' +
-      (t ? '<button type="button" class="btn btn--ghost" data-action="task-toggle" data-id="' + esc(t.id) + '">' + (t.doneAt ? 'Wieder öffnen' : 'Erledigt') + '</button>' +
-        '<button type="button" class="btn-text btn-text--danger" data-action="task-delete" data-id="' + esc(t.id) + '">Löschen</button>' : '') + '</div></form>';
+    html += formError() + '<div class="form-end"><button class="button is-primary" type="submit">' + (t ? 'Speichern' : 'Aufgabe speichern') + '</button>' +
+      (t ? '<button type="button" class="button" data-action="task-toggle" data-id="' + esc(t.id) + '">' + (t.doneAt ? 'Wieder öffnen' : 'Erledigt') + '</button>' +
+        '<button type="button" class="button is-text is-danger" data-action="task-delete" data-id="' + esc(t.id) + '">Löschen</button>' : '') + '</div></form>';
     return html;
   }
 
@@ -1203,31 +1268,31 @@
   var bounceState = { text: '', report: null };
   function bounceList(title, items, open, hint) {
     if (!items.length) return '';
-    return '<section class="card"><details class="fold"' + (open ? ' open' : '') + '><summary><h2>' + esc(title) + ' (' + items.length + ')</h2></summary>' +
-      (hint ? '<p class="a-muted">' + hint + '</p>' : '') + '<ul class="people">' +
+    return '<section class="box is-raised"><details class="fold"' + (open ? ' open' : '') + '><summary><h2>' + esc(title) + ' (' + items.length + ')</h2></summary>' +
+      (hint ? '<p class="is-muted">' + hint + '</p>' : '') + '<ul class="people">' +
       items.map(function (x) {
         return typeof x === 'string' ? '<li><span><span>' + esc(x) + '</span></span></li>'
-          : '<li><a href="#kontakt/' + esc(x.id) + '"><strong>' + esc(x.name || x.email) + '</strong><span class="a-muted">' + esc(x.email) + '</span></a></li>';
+          : '<li><a href="#kontakt/' + esc(x.id) + '"><strong>' + esc(x.name || x.email) + '</strong><span class="is-muted">' + esc(x.email) + '</span></a></li>';
       }).join('') + '</ul></details></section>';
   }
   function viewBounces() {
     var r = bounceState.report;
     var html = header('Unzustellbare Adressen', { back: ['#rundmails', 'Rundmails'], sub: 'Adressen, bei denen eine Rundmail zurückkam, bekommen keine Rundmails mehr.' });
-    html += '<section class="card"><h2>So geht’s</h2><ol class="steps-list">' +
+    html += '<section class="box is-raised"><h2>So geht’s</h2><ol class="steps-list">' +
       '<li>In cPanel unter <strong>E-Mail → Track Delivery</strong> «Show Failures» einschalten, die Liste markieren und kopieren. Oder: den Text der Rückläufer-Mails («Mail delivery failed», «Undelivered Mail») aus dem Postfach kopieren.</li>' +
       '<li>Hier einfügen und <strong>Prüfen</strong>. Alle E-Mail-Adressen im Text werden mit den Kontakten verglichen – dabei wird nichts gespeichert.</li>' +
       '<li><strong>Markieren</strong>: die gefundenen Kontakte bekommen «Keine Rundmails» und eine Notiz. Stimmt eine Adresse doch, auf dem Kontakt den Haken wieder entfernen.</li></ol>' +
-      '<p class="a-muted">Nur echte Rückläufer einfügen («User unknown», «mailbox does not exist»). Zeilen mit «outgoing mail suspension» heissen: unser Absender war gesperrt – diese Adressen sind in Ordnung. Unsere eigenen Adressen und Absender wie «mailer-daemon» werden übersprungen. Buchungsbestätigungen gehen weiterhin an alle.</p></section>';
-    html += '<form class="card" data-form="bounces" novalidate><h2>Liste einfügen</h2>' +
+      '<p class="is-muted">Nur echte Rückläufer einfügen («User unknown», «mailbox does not exist»). Zeilen mit «outgoing mail suspension» heissen: unser Absender war gesperrt – diese Adressen sind in Ordnung. Unsere eigenen Adressen und Absender wie «mailer-daemon» werden übersprungen. Buchungsbestätigungen gehen weiterhin an alle.</p></section>';
+    html += '<form class="box is-raised" data-form="bounces" novalidate><h2>Liste einfügen</h2>' +
       field('text', 'Text mit den unzustellbaren Adressen', bounceState.text, { textarea: true, wide: true, rows: 8 }) + formError() +
-      '<div class="form-end"><button class="btn" type="submit">Prüfen</button>' +
-      (r && r.dryRun && r.mark.length ? '<button type="button" class="btn btn--danger" data-action="bounces-run">' + r.mark.length + (r.mark.length === 1 ? ' Kontakt' : ' Kontakte') + ' markieren</button>' : '') + '</div></form>';
+      '<div class="form-end"><button class="button' + (r && r.dryRun && r.mark.length ? '' : ' is-primary') + '" type="submit">Prüfen</button>' +
+      (r && r.dryRun && r.mark.length ? '<button type="button" class="button is-primary" data-action="bounces-run">' + r.mark.length + (r.mark.length === 1 ? ' Kontakt' : ' Kontakte') + ' markieren</button>' : '') + '</div></form>';
     if (!r) return html;
     var head = r.dryRun ? 'Prüfung – nichts gespeichert' : 'Erledigt';
     var line = r.dryRun
       ? (r.mark.length ? r.mark.length + ' von ' + r.found + ' Adressen gehören zu Kontakten, die noch Rundmails bekommen.' : 'Keine der ' + r.found + ' Adressen muss markiert werden.')
       : r.marked + (r.marked === 1 ? ' Kontakt bekommt' : ' Kontakte bekommen') + ' keine Rundmails mehr.';
-    html += '<section class="card" role="status"><h2>' + head + '</h2><p>' + esc(line) + '</p>' + (r.demo && !r.dryRun ? '<p class="a-muted">Demo: nur in diesem Browser gespeichert.</p>' : '') + '</section>';
+    html += '<section class="box is-raised" role="status"><h2>' + head + '</h2><p>' + esc(line) + '</p>' + (r.demo && !r.dryRun ? '<p class="is-muted">Demo: nur in diesem Browser gespeichert.</p>' : '') + '</section>';
     html += bounceList(r.dryRun ? 'Wird markiert' : 'Markiert', r.mark, true);
     html += bounceList('Schon abgemeldet', r.already, false);
     html += bounceList('Nur zweite E-Mail eines Kontakts', r.second, true, 'Rundmails gehen nur an die Haupt-E-Mail – hier ändert sich nichts. Am besten die zweite Adresse auf dem Kontakt löschen.');
@@ -1244,17 +1309,17 @@
     if (resendState.id !== id) resendState = { id: id, text: '', report: null };
     var r = resendState.report;
     var html = header('Nicht angekommen', { back: ['#rundmail/' + encodeURIComponent(id), m.subject], sub: 'Wer «' + esc(m.subject) + '» nicht bekommen hat, weil unser Absender gesperrt war.' });
-    html += '<section class="card"><h2>So geht’s</h2><ol class="steps-list">' +
+    html += '<section class="box is-raised"><h2>So geht’s</h2><ol class="steps-list">' +
       '<li>In cPanel unter <strong>E-Mail → Track Delivery</strong> «Show Failures» einschalten, die Liste markieren und kopieren. Einträge auch einzeln (Details) gehen.</li>' +
       '<li>Hier einfügen und <strong>Prüfen</strong>. Gezählt werden nur Einträge mit «outgoing mail suspension» – echte Rückläufer («User unknown») nicht. Dabei wird nichts gespeichert.</li>' +
       '<li><strong>Entwurf erstellen</strong>: ein neuer Entwurf mit demselben Text, nur an diese Personen. Dann wie immer Testmail und Senden.</li></ol>' +
-      '<p class="a-muted">Das CRM zeigt diese Mails als «Gesendet», weil der Server sie zuerst angenommen und erst danach verworfen hat.</p></section>';
-    html += '<form class="card" data-form="resend" data-id="' + esc(id) + '" novalidate><h2>Fehlerliste einfügen</h2>' +
+      '<p class="is-muted">Das CRM zeigt diese Mails als «Gesendet», weil der Server sie zuerst angenommen und erst danach verworfen hat.</p></section>';
+    html += '<form class="box is-raised" data-form="resend" data-id="' + esc(id) + '" novalidate><h2>Fehlerliste einfügen</h2>' +
       field('text', 'Text aus «Track Delivery»', resendState.text, { textarea: true, wide: true, rows: 8 }) + formError() +
-      '<div class="form-end"><button class="btn" type="submit">Prüfen</button>' +
-      (r && r.missed.length ? '<button type="button" class="btn" data-action="resend-run" data-id="' + esc(id) + '">Entwurf an ' + r.missed.length + (r.missed.length === 1 ? ' Person' : ' Personen') + ' erstellen</button>' : '') + '</div></form>';
+      '<div class="form-end"><button class="button' + (r && r.missed.length ? '' : ' is-primary') + '" type="submit">Prüfen</button>' +
+      (r && r.missed.length ? '<button type="button" class="button is-primary" data-action="resend-run" data-id="' + esc(id) + '">Entwurf an ' + r.missed.length + (r.missed.length === 1 ? ' Person' : ' Personen') + ' erstellen</button>' : '') + '</div></form>';
     if (!r) return html;
-    html += '<section class="card" role="status"><h2>Prüfung – nichts gespeichert</h2><p>' +
+    html += '<section class="box is-raised" role="status"><h2>Prüfung – nichts gespeichert</h2><p>' +
       esc(r.missed.length ? r.missed.length + (r.missed.length === 1 ? ' Person hat' : ' Personen haben') + ' die Rundmail nicht bekommen.' : 'Niemand aus der Liste muss die Rundmail nochmals bekommen.') + '</p></section>';
     html += bounceList('Haben sie nicht bekommen', r.missed, true);
     html += bounceList('Inzwischen abgemeldet', r.unsubscribed, false, 'Bekommen keine Rundmails mehr.');
@@ -1267,7 +1332,7 @@
     var links = [['#termine', 'clock', 'Kalender', 'Termine und Verfügbarkeit'], ['#camps', 'tent', 'Camps', 'Daten, Plätze, Teilnehmerlisten'], ['#stall', 'horse', 'Stall', 'Unsere Pferde und Pensionäre'], ['#team', 'user', 'Team', 'Helferinnen, Rollen, Einsätze'], ['#rundmails', 'mail', 'Rundmails', 'Info-E-Mail an alle Kontakte'], ['#unzustellbar', 'mail', 'Unzustellbare Adressen', 'Rückläufer einfügen – keine Rundmails mehr an diese Adressen']];
     if (LIVE) links.push(['#konto', 'user', 'Konto & Zugänge', 'Passwort, Zwei-Faktor, Personen einladen'], ['#import', 'download', 'Zoho-Import', 'Kontakte und Abschlüsse aus Zoho – werden Buchungen'], ['#bexio', 'download', 'bexio-Import', 'Adressen aus bexio abgleichen, fehlende Kontakte ergänzen']);
     links.push(['/', 'home', 'Website', 'horseandmind.ch']);
-    return header('Mehr') + '<div class="list">' + links.map(function (l) {
+    return header('Mehr') + '<div class="box is-raised list">' + links.map(function (l) {
       return '<a class="row" href="' + l[0] + '"><span class="row-icon">' + icon(l[1]) + '</span><span class="row-main"><strong>' + l[2] + '</strong><span>' + l[3] + '</span></span>' + icon('next') + '</a>';
     }).join('') + '</div>';
   }
@@ -1280,18 +1345,18 @@
     var as = memberAssignments(m.id).length, ts = memberOpenTasks(m.id).length;
     var meta = [m.role, m.phone].filter(Boolean).join(' · ');
     var side = [as ? as + (as === 1 ? ' Einsatz' : ' Einsätze') : '', ts ? ts + (ts === 1 ? ' Aufgabe' : ' Aufgaben') : ''].filter(Boolean).join(' · ');
-    return '<a class="row" href="#person/' + esc(m.id) + '"><span class="row-main"><strong>' + esc(m.name) +
-      (m.userId ? ' <span class="pill pill--gebucht">CRM-Zugang</span>' : '') + (m.active ? '' : ' <span class="pill pill--abgeschlossen">Inaktiv</span>') + '</strong>' +
-      (meta ? '<span>' + esc(meta) + '</span>' : '') + '</span><span class="row-side"><span class="a-muted">' + esc(side) + '</span>' + icon('next') + '</span></a>';
+    return '<a class="row" href="#person/' + esc(m.id) + '">' + avatar(m.name, 'is-rose') + '<span class="row-main"><strong>' + esc(m.name) +
+      (m.userId ? ' <span class="tag">CRM-Zugang</span>' : '') + (m.active ? '' : ' <span class="tag is-wired">Inaktiv</span>') + '</strong>' +
+      (meta ? '<span>' + esc(meta) + '</span>' : '') + '</span><span class="row-side"><span class="is-muted">' + esc(side) + '</span>' + icon('next') + '</span></a>';
   }
   function viewTeam() {
     var all = M.team().slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'de'); });
     var active = all.filter(function (m) { return m.active; }), inactive = all.filter(function (m) { return !m.active; });
-    var html = header('Team', { action: '<a class="btn btn--sm" href="#person-neu">' + icon('plus') + 'Person</a>',
+    var html = header('Team', { action: '<a class="button is-primary" href="#person-neu">' + icon('plus') + 'Person</a>',
       sub: 'Alle, die mitarbeiten – mit oder ohne CRM-Zugang. Einladen ins CRM: unter Konto &amp; Zugänge.' });
-    html += active.length ? '<div class="list">' + active.map(memberRow).join('') + '</div>'
+    html += active.length ? '<div class="box is-raised list">' + active.map(memberRow).join('') + '</div>'
       : empty('Noch kein Team', 'Erfasse Camp-Helferinnen, Stallhilfe und alle, die mitarbeiten – auch ohne CRM-Zugang.', ['#person-neu', 'Person erfassen']);
-    if (inactive.length) html += '<h2 class="group">Inaktiv</h2><div class="list">' + inactive.map(memberRow).join('') + '</div>';
+    if (inactive.length) html += '<h2 class="section-title">Inaktiv</h2><div class="box is-raised list">' + inactive.map(memberRow).join('') + '</div>';
     return html;
   }
   function memberForm(m) {
@@ -1302,38 +1367,38 @@
   }
   function viewMemberNew() {
     return header('Person erfassen', { back: ['#team', 'Team'] }) +
-      '<form class="card form-grid" data-form="member-new" novalidate>' + memberForm() + formError() +
-      '<div class="form-end"><button class="btn" type="submit">Speichern</button></div></form>';
+      '<form class="box is-raised form-grid" data-form="member-new" novalidate>' + memberForm() + formError() +
+      '<div class="form-end"><button class="button is-primary" type="submit">Speichern</button></div></form>';
   }
   function viewMember(id) {
     var m = M.team().filter(function (x) { return x.id === id; })[0];
     if (!m) return header('Nicht gefunden', { back: ['#team', 'Team'] });
-    var html = header(m.name, { back: ['#team', 'Team'], sub: esc([m.role, m.userId ? 'CRM-Zugang' : 'ohne CRM-Zugang', m.active ? '' : 'inaktiv'].filter(Boolean).join(' · ')) });
-    if (m.phone || m.email) html += '<div class="actions">' + (m.phone ? '<a class="btn" href="tel:' + esc(m.phone.replace(/\s/g, '')) + '">' + icon('phone') + 'Anrufen</a>' : '') +
-      (m.email ? '<a class="btn btn--ghost" href="mailto:' + esc(m.email) + '">' + icon('mail') + 'E-Mail</a>' : '') + '</div>';
+    var html = header(m.name, { back: ['#team', 'Team'], avatar: 'is-rose', sub: esc([m.role, m.userId ? 'CRM-Zugang' : 'ohne CRM-Zugang', m.active ? '' : 'inaktiv'].filter(Boolean).join(' · ')) });
+    if (m.phone || m.email) html += '<div class="actions">' + (m.phone ? '<a class="button" href="tel:' + esc(m.phone.replace(/\s/g, '')) + '">' + icon('phone') + 'Anrufen</a>' : '') +
+      (m.email ? '<a class="button" href="mailto:' + esc(m.email) + '">' + icon('mail') + 'E-Mail</a>' : '') + '</div>';
     // Einsätze
     var as = memberAssignments(m.id), camps = M.upcomingCamps().filter(function (c) { return !as.some(function (a) { return a.offerId === c.id; }); });
-    html += '<section class="card"><h2>Einsätze</h2>' + (as.length ? '<ul class="people">' + as.map(function (a) {
+    html += '<section class="box is-raised"><h2>Einsätze</h2>' + (as.length ? '<ul class="people">' + as.map(function (a) {
       var o = M.camp(a.offerId);
-      return '<li><span><strong>' + esc(o ? o.title : a.offerId) + '</strong><span class="a-muted">' + esc((o ? o.label : '') + (a.role ? ' · ' + a.role : '')) + '</span></span>' +
-        '<button type="button" class="btn-text btn-text--danger" data-action="unassign" data-id="' + esc(a.id) + '">Entfernen</button></li>';
-    }).join('') + '</ul>' : '<p class="a-muted">Noch keine Einsätze.</p>') +
-      (camps.length ? '<form class="inline assign" data-form="assign" data-member="' + esc(m.id) + '" novalidate><label class="sr" for="f-offer">Camp</label><select id="f-offer" name="offer">' +
-        camps.map(function (c) { return '<option value="' + esc(c.id) + '">' + esc(c.title + ' · ' + c.label) + '</option>'; }).join('') + '</select>' +
-        '<label class="sr" for="f-arole">Aufgabe im Camp</label><input id="f-arole" name="role" type="text" placeholder="Aufgabe (optional)" autocomplete="off">' +
-        '<button class="btn btn--ghost btn--sm" type="submit">' + icon('plus') + 'Einteilen</button></form>' : '<p class="a-muted">' + (as.length ? 'In allen kommenden Camps eingeteilt.' : 'Keine kommenden Camps zum Einteilen.') + '</p>') + '</section>';
+      return '<li><span><strong>' + esc(o ? o.title : a.offerId) + '</strong><span class="is-muted">' + esc((o ? o.label : '') + (a.role ? ' · ' + a.role : '')) + '</span></span>' +
+        '<button type="button" class="button is-text is-danger" data-action="unassign" data-id="' + esc(a.id) + '">Entfernen</button></li>';
+    }).join('') + '</ul>' : '<p class="is-muted">Noch keine Einsätze.</p>') +
+      (camps.length ? '<form class="inline assign" data-form="assign" data-member="' + esc(m.id) + '" novalidate><label class="sr" for="f-offer">Camp</label><span class="select"><select id="f-offer" name="offer">' +
+        camps.map(function (c) { return '<option value="' + esc(c.id) + '">' + esc(c.title + ' · ' + c.label) + '</option>'; }).join('') + '</select>' + icon('down') + '</span>' +
+        '<label class="sr" for="f-arole">Aufgabe im Camp</label><input class="input" id="f-arole" name="role" type="text" placeholder="Aufgabe (optional)" autocomplete="off">' +
+        '<button class="button is-small" type="submit">' + icon('plus') + 'Einteilen</button></form>' : '<p class="is-muted">' + (as.length ? 'In allen kommenden Camps eingeteilt.' : 'Keine kommenden Camps zum Einteilen.') + '</p>') + '</section>';
     // To-dos
     var ts = memberOpenTasks(m.id).sort(byDue);
-    html += '<section class="card"><div class="card-head"><h2>Aufgaben</h2><a class="btn btn--ghost btn--sm" href="#aufgabe-neu/' + esc(m.id) + '">' + icon('plus') + 'Aufgabe</a></div>' +
-      (ts.length ? taskList(ts) : '<p class="a-muted">Keine offenen Aufgaben.</p>') + '</section>';
+    html += '<section class="box is-raised"><div class="box-head"><h2>Aufgaben</h2><a class="button is-small" href="#aufgabe-neu/' + esc(m.id) + '">' + icon('plus') + 'Aufgabe</a></div>' +
+      (ts.length ? taskList(ts) : '<p class="is-muted">Keine offenen Aufgaben.</p>') + '</section>';
     // Edit
-    html += '<form class="card form-grid" data-form="member-edit" data-id="' + esc(m.id) + '" novalidate><h2>Angaben</h2>' + memberForm(m) + formError() +
-      '<div class="form-end"><button class="btn" type="submit">Speichern</button></div></form>';
+    html += '<form class="box is-raised form-grid" data-form="member-edit" data-id="' + esc(m.id) + '" novalidate><h2>Angaben</h2>' + memberForm(m) + formError() +
+      '<div class="form-end"><button class="button is-primary" type="submit">Speichern</button></div></form>';
     if (!m.userId) {
       html += '<p class="danger-line">' + (m.active
-        ? '<button type="button" class="btn-text" data-action="member-active" data-id="' + esc(m.id) + '" data-value="0">Deaktivieren</button>'
-        : '<button type="button" class="btn-text" data-action="member-active" data-id="' + esc(m.id) + '" data-value="1">Wieder aktivieren</button>') +
-        ' <button type="button" class="btn-text btn-text--danger" data-action="member-delete" data-id="' + esc(m.id) + '">' + icon('trash') + 'Entfernen</button></p>';
+        ? '<button type="button" class="button is-text" data-action="member-active" data-id="' + esc(m.id) + '" data-value="0">Deaktivieren</button>'
+        : '<button type="button" class="button is-text" data-action="member-active" data-id="' + esc(m.id) + '" data-value="1">Wieder aktivieren</button>') +
+        ' <button type="button" class="button is-text is-danger" data-action="member-delete" data-id="' + esc(m.id) + '">' + icon('trash') + 'Entfernen</button></p>';
     }
     return html;
   }
@@ -1341,15 +1406,15 @@
   function campTeamCard(campId) {
     var as = M.assignments().filter(function (a) { return a.offerId === campId; });
     var team = M.team().filter(function (m) { return m.active && !as.some(function (a) { return a.memberId === m.id; }); });
-    return '<section class="card"><h2>Team</h2>' + (as.length ? '<ul class="people">' + as.map(function (a) {
+    return '<section class="box is-raised"><h2>Team</h2>' + (as.length ? '<ul class="people">' + as.map(function (a) {
       var m = M.team().filter(function (x) { return x.id === a.memberId; })[0] || {};
-      return '<li><span><a href="#person/' + esc(a.memberId) + '"><strong>' + esc(m.name || '?') + '</strong></a><span class="a-muted">' + esc([a.role || m.role, m.phone].filter(Boolean).join(' · ')) + '</span></span>' +
-        '<button type="button" class="btn-text btn-text--danger" data-action="unassign" data-id="' + esc(a.id) + '">Entfernen</button></li>';
-    }).join('') + '</ul>' : '<p class="a-muted">Noch niemand eingeteilt.</p>') +
-      (team.length ? '<form class="inline assign" data-form="assign" data-offer="' + esc(campId) + '" novalidate><label class="sr" for="f-member">Person</label><select id="f-member" name="member">' +
-        team.map(function (m) { return '<option value="' + esc(m.id) + '">' + esc(m.name + (m.role ? ' · ' + m.role : '')) + '</option>'; }).join('') + '</select>' +
-        '<label class="sr" for="f-arole2">Aufgabe im Camp</label><input id="f-arole2" name="role" type="text" placeholder="Aufgabe (optional)" autocomplete="off">' +
-        '<button class="btn btn--ghost btn--sm" type="submit">' + icon('plus') + 'Einteilen</button></form>' : '') + '</section>';
+      return '<li>' + avatar(m.name || '?', 'is-rose') + '<span><a href="#person/' + esc(a.memberId) + '"><strong>' + esc(m.name || '?') + '</strong></a><span class="is-muted">' + esc([a.role || m.role, m.phone].filter(Boolean).join(' · ')) + '</span></span>' +
+        '<button type="button" class="button is-text is-danger" data-action="unassign" data-id="' + esc(a.id) + '">Entfernen</button></li>';
+    }).join('') + '</ul>' : '<p class="is-muted">Noch niemand eingeteilt.</p>') +
+      (team.length ? '<form class="inline assign" data-form="assign" data-offer="' + esc(campId) + '" novalidate><label class="sr" for="f-member">Person</label><span class="select"><select id="f-member" name="member">' +
+        team.map(function (m) { return '<option value="' + esc(m.id) + '">' + esc(m.name + (m.role ? ' · ' + m.role : '')) + '</option>'; }).join('') + '</select>' + icon('down') + '</span>' +
+        '<label class="sr" for="f-arole2">Aufgabe im Camp</label><input class="input" id="f-arole2" name="role" type="text" placeholder="Aufgabe (optional)" autocomplete="off">' +
+        '<button class="button is-small" type="submit">' + icon('plus') + 'Einteilen</button></form>' : '') + '</section>';
   }
 
 
@@ -1360,23 +1425,23 @@
     var meta = h.kind === 'eigen' ? [h.breed, h.bornYear ? 'Jg. ' + h.bornYear : ''].filter(Boolean).join(' · ') || 'Eigenes Pferd'
       : [owner ? fullName(owner) : 'ohne Besitzer/in', b && b.box, b && b.from ? 'seit ' + fmtDay(b.from) : ''].filter(Boolean).join(' · ');
     return '<a class="row" href="#pferd/' + esc(h.id) + '"><span class="row-icon">' + icon('horse') + '</span><span class="row-main"><strong>' + esc(h.name) + '</strong><span>' + esc(meta) + '</span></span>' +
-      '<span class="row-side">' + (h.kind === 'pension' && b && b.amount ? '<span class="a-muted">' + esc(chf(b.amount)) + '/Mt.</span>' : '') + icon('next') + '</span></a>';
+      '<span class="row-side">' + (h.kind === 'pension' && b && b.amount ? '<span class="is-muted">' + esc(chf(b.amount)) + '/Mt.</span>' : '') + icon('next') + '</span></a>';
   }
   function viewStable() {
     var st = M.stable(), all = M.horses();
     var own = all.filter(function (h) { return h.active && h.kind === 'eigen'; }), boarders = all.filter(function (h) { return h.active && h.kind === 'pension'; });
     var former = all.filter(function (h) { return !h.active; });
     var monthly = boarders.reduce(function (n, h) { var b = boardingOf(h.id); return n + (b && b.amount ? b.amount : 0); }, 0);
-    var used = st.own + st.boarders, pct = st.total ? Math.min(100, Math.round(used / st.total * 100)) : 0;
-    var html = header('Stall', { action: '<a class="btn btn--sm" href="#pferd-neu">' + icon('plus') + 'Pferd</a>' });
-    html += '<section class="card stable-sum"><div class="stable-num"><strong>' + used + '</strong><span>von ' + st.total + ' Plätzen belegt</span></div>' +
-      '<span class="bar" role="img" aria-label="' + used + ' von ' + st.total + ' Plätzen belegt"><span style="width:' + pct + '%"></span></span>' +
-      '<p class="a-muted">' + st.own + ' eigene · ' + st.boarders + (st.boarders === 1 ? ' Pensionär' : ' Pensionäre') + ' · ' + st.free + ' frei' + (monthly ? ' · Pension ' + esc(chf(monthly)) + '/Monat' : '') + '</p>' +
-      '<form class="inline" data-form="places" novalidate><label for="f-places">Plätze total</label><input id="f-places" name="places" type="number" min="0" max="200" inputmode="numeric" value="' + st.total + '"><button class="btn btn--ghost btn--sm" type="submit">Speichern</button></form></section>';
-    html += '<h2 class="group">Pensionäre <span class="a-muted">' + boarders.length + '</span></h2>' +
-      (boarders.length ? '<div class="list">' + boarders.map(horseRow).join('') + '</div>' : empty('Noch keine Pensionäre', 'Erfasse Pensionspferde mit Besitzer/in, Box und Monatspreis.', ['#pferd-neu', 'Pensionär erfassen']));
-    html += '<h2 class="group">Unsere Pferde <span class="a-muted">' + own.length + '</span></h2>' + (own.length ? '<div class="list">' + own.map(horseRow).join('') + '</div>' : '<p class="a-empty-line">Keine eigenen Pferde erfasst.</p>');
-    if (former.length) html += '<h2 class="group">Ehemalige</h2><div class="list">' + former.map(horseRow).join('') + '</div>';
+    var used = st.own + st.boarders;
+    var html = header('Stall', { action: '<a class="button is-primary" href="#pferd-neu">' + icon('plus') + 'Pferd</a>' });
+    html += '<section class="box is-raised stable-sum"><div class="stable-num"><strong>' + used + '</strong><span>von ' + st.total + ' Plätzen belegt</span></div>' +
+      progress(used, st.total, used + ' von ' + st.total + ' Plätzen belegt') +
+      '<p class="is-muted">' + st.own + ' eigene · ' + st.boarders + (st.boarders === 1 ? ' Pensionär' : ' Pensionäre') + ' · ' + st.free + ' frei' + (monthly ? ' · Pension ' + esc(chf(monthly)) + '/Monat' : '') + '</p>' +
+      '<form class="inline" data-form="places" novalidate><label for="f-places">Plätze total</label><input class="input" id="f-places" name="places" type="number" min="0" max="200" inputmode="numeric" value="' + st.total + '"><button class="button is-small" type="submit">Speichern</button></form></section>';
+    html += '<h2 class="section-title">Pensionäre <span class="is-muted">' + boarders.length + '</span></h2>' +
+      (boarders.length ? '<div class="box is-raised list">' + boarders.map(horseRow).join('') + '</div>' : empty('Noch keine Pensionäre', 'Erfasse Pensionspferde mit Besitzer/in, Box und Monatspreis.', ['#pferd-neu', 'Pensionär erfassen']));
+    html += '<h2 class="section-title">Unsere Pferde <span class="is-muted">' + own.length + '</span></h2>' + (own.length ? '<div class="box is-raised list">' + own.map(horseRow).join('') + '</div>' : '<p class="a-empty-line">Keine eigenen Pferde erfasst.</p>');
+    if (former.length) html += '<h2 class="section-title">Ehemalige</h2><div class="box is-raised list">' + former.map(horseRow).join('') + '</div>';
     return html;
   }
   var newHorseKind = 'pension';
@@ -1385,8 +1450,8 @@
     if (preset) newHorseKind = 'pension';
     var st = M.stable();
     var html = header('Pferd erfassen', { back: preset ? ['#kontakt/' + preset.id, fullName(preset)] : ['#stall', 'Stall'], sub: st.free ? st.free + ' von ' + st.total + ' Plätzen frei' : 'Alle ' + st.total + ' Plätze sind belegt' });
-    html += '<form class="card form-grid" data-form="horse-new" data-contact="' + esc(preset ? preset.id : '') + '" novalidate>';
-    html += '<fieldset class="field field--wide"><legend>Art</legend><div class="seg" role="radiogroup">' +
+    html += '<form class="box is-raised form-grid" data-form="horse-new" data-contact="' + esc(preset ? preset.id : '') + '" novalidate>';
+    html += '<fieldset class="field field--wide"><legend>Art</legend><div class="tabs is-toggle" role="radiogroup">' +
       [['pension', 'Pensionär'], ['eigen', 'Eigenes Pferd']].map(function (k) { return '<label><input type="radio" name="hkind" value="' + k[0] + '"' + (newHorseKind === k[0] ? ' checked' : '') + '><span>' + k[1] + '</span></label>'; }).join('') + '</div></fieldset>';
     html += field('name', 'Name des Pferdes', '', { required: true }) + field('breed', 'Rasse (optional)', '') + field('bornYear', 'Geburtsjahr (optional)', '', { type: 'number', inputmode: 'numeric', min: 1980, max: 2030 });
     if (newHorseKind === 'pension') {
@@ -1398,7 +1463,7 @@
         field('monthly', 'Monatspreis CHF', '', { inputmode: 'decimal' });
     }
     html += field('notes', 'Notiz (Fütterung, Eigenheiten …)', '', { textarea: true, wide: true });
-    html += formError() + '<div class="form-end"><button class="btn" type="submit">Speichern</button></div></form>';
+    html += formError() + '<div class="form-end"><button class="button is-primary" type="submit">Speichern</button></div></form>';
     return html;
   }
   function viewHorse(id) {
@@ -1406,23 +1471,23 @@
     if (!h) return header('Nicht gefunden', { back: ['#stall', 'Stall'] });
     var b = h.kind === 'pension' ? boardingOf(h.id) : null, owner = h.ownerId ? M.contact(h.ownerId) : null;
     var html = header(h.name, { back: ['#stall', 'Stall'], sub: esc([h.kind === 'eigen' ? 'Eigenes Pferd' : 'Pensionär', h.breed, h.bornYear ? 'Jg. ' + h.bornYear : '', h.active ? '' : 'ehemalig'].filter(Boolean).join(' · ')) });
-    if (owner) html += '<div class="actions">' + (owner.phone ? '<a class="btn" href="tel:' + esc(owner.phone.replace(/\s/g, '')) + '">' + icon('phone') + 'Besitzer/in anrufen</a>' : '') +
-      '<a class="btn btn--ghost" href="#kontakt/' + esc(owner.id) + '">' + icon('user') + esc(fullName(owner)) + '</a></div>';
+    if (owner) html += '<div class="actions">' + (owner.phone ? '<a class="button" href="tel:' + esc(owner.phone.replace(/\s/g, '')) + '">' + icon('phone') + 'Besitzer/in anrufen</a>' : '') +
+      '<a class="button" href="#kontakt/' + esc(owner.id) + '">' + icon('user') + esc(fullName(owner)) + '</a></div>';
     if (b) {
-      html += '<form class="card form-grid" data-form="boarding" data-id="' + esc(h.id) + '" novalidate><div class="card-head field--wide"><h2>Pension</h2>' + pill(b.status) + '</div>' +
+      html += '<form class="box is-raised form-grid" data-form="boarding" data-id="' + esc(h.id) + '" novalidate><div class="box-head field--wide"><h2>Pension</h2>' + pill(b.status) + '</div>' +
         field('box', 'Box / Platz', b.box || '') + field('monthly', 'Monatspreis CHF', b.amount == null ? '' : b.amount, { inputmode: 'decimal' }) +
         field('from', 'Seit', b.from || '', { type: 'date' }) + field('to', 'Bis (leer = unbefristet)', b.to || '', { type: 'date' }) +
-        formError() + '<div class="form-end"><button class="btn btn--ghost" type="submit">Speichern</button><a class="btn-text" href="#anfrage/' + esc(b.id) + '">Buchung ansehen</a></div></form>';
+        formError() + '<div class="form-end"><button class="button" type="submit">Speichern</button><a class="button is-text" href="#anfrage/' + esc(b.id) + '">Buchung ansehen</a></div></form>';
     }
     html += tasksCard(M.tasks().filter(function (t) { return t.horseId === h.id; }), h.id);
-    html += '<form class="card form-grid" data-form="horse-edit" data-id="' + esc(h.id) + '" novalidate><h2>Angaben</h2>' +
+    html += '<form class="box is-raised form-grid" data-form="horse-edit" data-id="' + esc(h.id) + '" novalidate><h2>Angaben</h2>' +
       field('name', 'Name', h.name, { required: true }) + field('breed', 'Rasse', h.breed) + field('bornYear', 'Geburtsjahr', h.bornYear == null ? '' : h.bornYear, { type: 'number', inputmode: 'numeric' }) +
       field('notes', 'Notiz (Fütterung, Eigenheiten …)', h.notes, { textarea: true, wide: true }) + formError() +
-      '<div class="form-end"><button class="btn" type="submit">Speichern</button></div></form>';
+      '<div class="form-end"><button class="button is-primary" type="submit">Speichern</button></div></form>';
     html += '<p class="danger-line">' + (h.active
-      ? '<button type="button" class="btn-text" data-action="horse-active" data-id="' + esc(h.id) + '" data-value="0">' + (h.kind === 'pension' ? 'Pension beenden (heute)' : 'Als ehemalig markieren') + '</button>'
-      : '<button type="button" class="btn-text" data-action="horse-active" data-id="' + esc(h.id) + '" data-value="1">Wieder aktiv</button>') +
-      ' <button type="button" class="btn-text btn-text--danger" data-action="horse-delete" data-id="' + esc(h.id) + '">' + icon('trash') + 'Entfernen</button></p>';
+      ? '<button type="button" class="button is-text" data-action="horse-active" data-id="' + esc(h.id) + '" data-value="0">' + (h.kind === 'pension' ? 'Pension beenden (heute)' : 'Als ehemalig markieren') + '</button>'
+      : '<button type="button" class="button is-text" data-action="horse-active" data-id="' + esc(h.id) + '" data-value="1">Wieder aktiv</button>') +
+      ' <button type="button" class="button is-text is-danger" data-action="horse-delete" data-id="' + esc(h.id) + '">' + icon('trash') + 'Entfernen</button></p>';
     return html;
   }
 
@@ -1446,34 +1511,34 @@
       ['Warteliste', String(b.waitlist)],
       ['Camps verknüpft', r.offers.linked.join(', ') || '–'],
     ];
-    var html = '<section class="card"><h2>' + (r.dryRun ? 'Probelauf – nichts gespeichert' : 'Import abgeschlossen') + '</h2><dl class="dl">' +
+    var html = '<section class="box is-raised"><h2>' + (r.dryRun ? 'Probelauf – nichts gespeichert' : 'Import abgeschlossen') + '</h2><dl class="dl">' +
       dl.map(function (x) { return '<dt>' + esc(x[0]) + '</dt><dd>' + esc(x[1]) + '</dd>'; }).join('') + '</dl></section>';
-    if (r.offers.created.length) html += '<section class="card"><h2>Frühere Angebote (' + r.offers.created.length + ', nur im CRM sichtbar)</h2><ul class="people">' +
-      r.offers.created.map(function (o) { return '<li><span><strong>' + esc(o.title) + '</strong><span class="a-muted">' + esc((o.from ? fmtDay(o.from) + ' ' + o.from.slice(0, 4) : 'ohne Datum') + ' · ' + (o.kind === 'group' ? 'Gruppe' : 'Camp')) + '</span></span></li>'; }).join('') + '</ul></section>';
-    if (r.check.length) html += '<section class="card"><h2>Bitte prüfen (' + r.check.length + ')</h2><ul class="people">' +
-      r.check.map(function (x) { return '<li><span><strong>' + esc(x.who) + '</strong><span class="a-muted">' + esc(x.what) + '</span></span></li>'; }).join('') + '</ul></section>';
+    if (r.offers.created.length) html += '<section class="box is-raised"><h2>Frühere Angebote (' + r.offers.created.length + ', nur im CRM sichtbar)</h2><ul class="people">' +
+      r.offers.created.map(function (o) { return '<li><span><strong>' + esc(o.title) + '</strong><span class="is-muted">' + esc((o.from ? fmtDay(o.from) + ' ' + o.from.slice(0, 4) : 'ohne Datum') + ' · ' + (o.kind === 'group' ? 'Gruppe' : 'Camp')) + '</span></span></li>'; }).join('') + '</ul></section>';
+    if (r.check.length) html += '<section class="box is-raised"><h2>Bitte prüfen (' + r.check.length + ')</h2><ul class="people">' +
+      r.check.map(function (x) { return '<li><span><strong>' + esc(x.who) + '</strong><span class="is-muted">' + esc(x.what) + '</span></span></li>'; }).join('') + '</ul></section>';
     return html;
   }
   /** One upload step: file picker, then the mapping table (field → column, with examples). */
   function importStep(n, type, label, f, fields, enabled) {
-    var html = '<section class="card' + (enabled ? '' : ' card--off') + '"><div class="card-head"><h2>' + n + '. ' + label + '</h2>' +
-      (f ? (f.mappingSaved ? '<span class="pill pill--bezahlt">zugeordnet</span>' : '<span class="pill pill--kontaktiert">zuordnen</span>') : '') + '</div>';
-    if (!enabled) return html + '<p class="a-muted">Erst möglich, wenn die Kontakte hochgeladen sind.</p></section>';
-    html += '<div class="upload-line"><span class="a-muted">' + (f ? esc(f.name) + ' · ' + f.rows + ' Zeilen · ' + esc(fmtAgo(f.uploadedAt)) : 'Zoho-Export «' + label + '» als CSV') + '</span>' +
-      '<label class="btn btn--ghost btn--sm">' + icon('download') + '<span>' + (f ? 'Andere Datei' : 'Datei wählen') + '</span>' +
+    var html = '<section class="box is-raised' + (enabled ? '' : ' is-off') + '"><div class="box-head"><h2>' + n + '. ' + label + '</h2>' +
+      (f ? (f.mappingSaved ? '<span class="tag is-success">zugeordnet</span>' : '<span class="tag is-warning">zuordnen</span>') : '') + '</div>';
+    if (!enabled) return html + '<p class="is-muted">Erst möglich, wenn die Kontakte hochgeladen sind.</p></section>';
+    html += '<div class="upload-line"><span class="is-muted">' + (f ? esc(f.name) + ' · ' + f.rows + ' Zeilen · ' + esc(fmtAgo(f.uploadedAt)) : 'Zoho-Export «' + label + '» als CSV') + '</span>' +
+      '<label class="button is-small">' + icon('download') + '<span>' + (f ? 'Andere Datei' : 'Datei wählen') + '</span>' +
       '<input type="file" accept=".csv,text/csv" class="sr" data-upload="' + type + '" aria-label="' + label + '-Datei (CSV) wählen"></label></div>';
     if (!f) return html + '</section>';
     var cols = f.columns;
-    html += '<form class="mapping" data-form="mapping" data-type="' + type + '" novalidate><p class="a-muted">Welche Spalte der Datei gehört in welches Feld? ' + (f.mappingSaved ? 'Gespeichert – du kannst sie jederzeit anpassen.' : 'Vorschlag – bitte prüfen und speichern.') + '</p>' +
+    html += '<form class="mapping" data-form="mapping" data-type="' + type + '" novalidate><p class="is-muted">Welche Spalte der Datei gehört in welches Feld? ' + (f.mappingSaved ? 'Gespeichert – du kannst sie jederzeit anpassen.' : 'Vorschlag – bitte prüfen und speichern.') + '</p>' +
       '<div class="map-table" role="table" aria-label="Zuordnung ' + label + '"><div class="map-row map-head" role="row"><span role="columnheader">Feld im CRM</span><span role="columnheader">Spalte in der Datei</span><span role="columnheader">Beispiele</span></div>' +
       fields.map(function (fd, i) {
         var chosen = f.mapping[fd.field] || '', col = cols.filter(function (c) { return c.name === chosen; })[0];
         return '<div class="map-row" role="row"><label role="cell" for="map-' + type + '-' + i + '">' + esc(fd.label) + (fd.required ? ' <span class="req" aria-hidden="true">*</span>' : '') + '</label>' +
-          '<span role="cell"><select id="map-' + type + '-' + i + '" name="' + esc(fd.field) + '" data-map-type="' + type + '"><option value="">– nicht übernehmen –</option>' +
-          cols.map(function (c) { return '<option value="' + esc(c.name) + '"' + (c.name === chosen ? ' selected' : '') + '>' + esc(c.name) + ' (' + c.filled + ')</option>'; }).join('') + '</select></span>' +
-          '<span role="cell" class="map-ex a-muted" data-ex>' + esc(col ? col.examples.join(' · ') || '(leer)' : '') + '</span></div>';
+          '<span role="cell"><span class="select"><select id="map-' + type + '-' + i + '" name="' + esc(fd.field) + '" data-map-type="' + type + '"><option value="">– nicht übernehmen –</option>' +
+          cols.map(function (c) { return '<option value="' + esc(c.name) + '"' + (c.name === chosen ? ' selected' : '') + '>' + esc(c.name) + ' (' + c.filled + ')</option>'; }).join('') + '</select>' + icon('down') + '</span></span>' +
+          '<span role="cell" class="map-ex is-muted" data-ex>' + esc(col ? col.examples.join(' · ') || '(leer)' : '') + '</span></div>';
       }).join('') + '</div>' + formError() +
-      '<div class="form-end"><button class="btn btn--sm" type="submit">Zuordnung speichern</button></div></form>';
+      '<div class="form-end"><button class="button" type="submit">Zuordnung speichern</button></div></form>';
     return html + '</section>';
   }
 
@@ -1486,8 +1551,8 @@
   }
   function bexioList(title, items, line, open) {
     if (!items.length) return '';
-    return '<section class="card"><details class="fold"' + (open ? ' open' : '') + '><summary><h2>' + esc(title) + ' (' + items.length + ')</h2></summary><ul class="people">' +
-      items.map(function (x) { return '<li><span><strong>' + esc(x.name) + '</strong><span class="a-muted">' + esc(line(x)) + '</span></span></li>'; }).join('') + '</ul></details></section>';
+    return '<section class="box is-raised"><details class="fold"' + (open ? ' open' : '') + '><summary><h2>' + esc(title) + ' (' + items.length + ')</h2></summary><ul class="people">' +
+      items.map(function (x) { return '<li><span><strong>' + esc(x.name) + '</strong><span class="is-muted">' + esc(line(x)) + '</span></span></li>'; }).join('') + '</ul></details></section>';
   }
   function bexioReportHtml(r) {
     var c = r.counts, comp = Object.keys(r.companies).map(function (k) { return k + ' ' + r.companies[k]; }).join(' · ');
@@ -1501,9 +1566,9 @@
       ['Firmen (nicht übernommen)', c.companies + (comp ? ' – ' + comp : '')],
       ['Notizen aus «Bemerkungen»', String(c.notes)]
     ];
-    var html = '<section class="card"><h2>' + (r.dryRun ? 'Probelauf – nichts gespeichert' : 'Import abgeschlossen') + '</h2><dl class="dl">' +
+    var html = '<section class="box is-raised"><h2>' + (r.dryRun ? 'Probelauf – nichts gespeichert' : 'Import abgeschlossen') + '</h2><dl class="dl">' +
       dl.map(function (x) { return '<dt>' + esc(x[0]) + '</dt><dd>' + esc(x[1]) + '</dd>'; }).join('') + '</dl>' +
-      (r.dryRun && c.new ? '<p class="a-muted">Neue Kontakte bekommen künftige Rundmails an «Alle Kontakte».</p>' : '') + '</section>';
+      (r.dryRun && c.new ? '<p class="is-muted">Neue Kontakte bekommen künftige Rundmails an «Alle Kontakte».</p>' : '') + '</section>';
     html += bexioList('Bitte prüfen', r.check, function (x) { return (x.email || 'ohne E-Mail') + ' · ' + x.what; }, true);
     html += bexioList(r.dryRun ? 'Werden neu angelegt' : 'Neu angelegt', r['new'], function (x) { return [x.email, x.city].filter(Boolean).join(' · '); }, false);
     html += bexioList('Ohne E-Mail – nicht übernommen', r.noEmail, function (x) { return [x.city, x.phone].filter(Boolean).join(' · ') || 'keine Angaben'; }, false);
@@ -1515,24 +1580,24 @@
     html += '<p><a class="more" href="#import">Zum Zoho-Import ›</a></p>';
     if (!LIVE) return html + empty('Nur im echten CRM', 'Der Import läuft auf horseandmind.ch – in der Demo gibt es nichts zu importieren.');
     if (!bexioState.status && !bexioState.loading && !bexioState.error) loadBexioStatus();
-    html += '<section class="card"><h2>So geht’s</h2><ol class="steps-list">' +
+    html += '<section class="box is-raised"><h2>So geht’s</h2><ol class="steps-list">' +
       '<li>In bexio unter <strong>Kontakte → Exportieren</strong> die Adressen als Excel oder CSV exportieren.</li>' +
       '<li>Datei hier hochladen. Sie liegt in einem geschützten Ordner ausserhalb der Website.</li>' +
       '<li><strong>Probelauf</strong>: zeigt, wer schon im CRM ist (gleiche E-Mail), wer neu dazukommt und wen du prüfen solltest. Dabei wird nichts gespeichert.</li>' +
       '<li><strong>Import starten</strong>. Firmen und Personen ohne E-Mail werden nicht übernommen. Danach wird die Datei gelöscht; ein zweiter Import legt nichts doppelt an.</li></ol></section>';
     var st = bexioState.status;
-    if (bexioState.error) html += '<p class="form-error">' + esc(bexioState.error) + '</p>';
-    if (!st) return html + '<div class="skeleton" role="status"><span class="sr">Wird geladen …</span><span class="sk sk--list"></span></div>';
+    if (bexioState.error) html += '<p class="message is-danger">' + esc(bexioState.error) + '</p>';
+    if (!st) return html + skeleton('form', true);
     var f = st.file;
-    html += '<section class="card"><h2>1. Datei</h2><div class="upload-line"><span class="a-muted">' + (f ? esc(f.name) + ' · ' + f.rows + ' Zeilen · ' + esc(fmtAgo(f.uploadedAt)) : 'bexio-Export der Adressen (Excel oder CSV)') + '</span>' +
-      '<label class="btn btn--ghost btn--sm">' + icon('download') + '<span>' + (f ? 'Andere Datei' : 'Datei wählen') + '</span>' +
+    html += '<section class="box is-raised"><h2>1. Datei</h2><div class="upload-line"><span class="is-muted">' + (f ? esc(f.name) + ' · ' + f.rows + ' Zeilen · ' + esc(fmtAgo(f.uploadedAt)) : 'bexio-Export der Adressen (Excel oder CSV)') + '</span>' +
+      '<label class="button is-small">' + icon('download') + '<span>' + (f ? 'Andere Datei' : 'Datei wählen') + '</span>' +
       '<input type="file" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="sr" data-bexio-upload aria-label="bexio-Export wählen (Excel oder CSV)"></label></div></section>';
-    html += '<section class="card"><h2>2. Probelauf und Import</h2>' +
-      (st.imported ? '<p class="a-muted">Bisher mit bexio verknüpft: ' + st.imported + ' Kontakte.</p>' : '') +
-      (f ? '' : '<p class="a-muted">Zuerst die Datei hochladen.</p>') +
-      '<div class="form-end"><button type="button" class="btn" data-action="bexio-dry"' + (f ? '' : ' disabled') + '>Probelauf</button>' +
-      (bexioState.report && bexioState.report.dryRun && f ? '<button type="button" class="btn btn--danger" data-action="bexio-run">Import starten</button>' : '') +
-      (f ? '<button type="button" class="btn-text btn-text--danger" data-action="bexio-file-delete">Datei entfernen</button>' : '') + '</div></section>';
+    html += '<section class="box is-raised"><h2>2. Probelauf und Import</h2>' +
+      (st.imported ? '<p class="is-muted">Bisher mit bexio verknüpft: ' + st.imported + ' Kontakte.</p>' : '') +
+      (f ? '' : '<p class="is-muted">Zuerst die Datei hochladen.</p>') +
+      '<div class="form-end"><button type="button" class="button' + (bexioState.report && bexioState.report.dryRun && f ? '' : ' is-primary') + '" data-action="bexio-dry"' + (f ? '' : ' disabled') + '>Probelauf</button>' +
+      (bexioState.report && bexioState.report.dryRun && f ? '<button type="button" class="button is-primary" data-action="bexio-run">Import starten</button>' : '') +
+      (f ? '<button type="button" class="button is-text is-danger" data-action="bexio-file-delete">Datei entfernen</button>' : '') + '</div></section>';
     if (bexioState.report) html += bexioReportHtml(bexioState.report);
     return html;
   }
@@ -1542,25 +1607,25 @@
     html += '<p><a class="more" href="#bexio">Adressen aus bexio abgleichen ›</a></p>';
     if (!LIVE) return html + empty('Nur im echten CRM', 'Der Import läuft auf horseandmind.ch – in der Demo gibt es nichts zu importieren.');
     if (!importState.status && !importState.loading && !importState.error) loadImportStatus();
-    html += '<section class="card"><h2>So geht’s</h2><ol class="steps-list">' +
+    html += '<section class="box is-raised"><h2>So geht’s</h2><ol class="steps-list">' +
       '<li>In Zoho <strong>Kontakte</strong> und <strong>Abschlüsse</strong> als CSV exportieren (Einstellungen → Datenadministration → Export).</li>' +
       '<li>Zuerst die <strong>Kontakte</strong> hochladen und die Spalten zuordnen, dann die <strong>Abschlüsse</strong>. Die Dateien liegen in einem geschützten Ordner ausserhalb der Website.</li>' +
       '<li><strong>Probelauf</strong> starten und den Bericht prüfen. Dabei wird nichts gespeichert.</li>' +
       '<li><strong>Import starten</strong>. Danach werden die Dateien automatisch gelöscht. Ein zweiter Import legt nichts doppelt an.</li></ol></section>';
     var st = importState.status;
-    if (importState.error) html += '<p class="form-error">' + esc(importState.error) + '</p>';
-    if (!st) return html + '<div class="skeleton" role="status"><span class="sr">Wird geladen …</span><span class="sk sk--list"></span></div>';
+    if (importState.error) html += '<p class="message is-danger">' + esc(importState.error) + '</p>';
+    if (!st) return html + skeleton('form', true);
     html += importStep(1, 'contacts', 'Kontakte', st.contacts, st.fields.contacts, true);
     var contactsReady = st.contacts && st.contacts.mappingSaved;
     html += importStep(2, 'deals', 'Abschlüsse', st.deals, st.fields.deals, !!st.contacts);
     var dealsOk = !st.deals || st.deals.mappingSaved;
     var canRun = contactsReady && dealsOk;
-    html += '<section class="card"><h2>3. Probelauf und Import</h2>' +
-      (st.imported.contacts ? '<p class="a-muted">Bisher importiert: ' + st.imported.contacts + ' Kontakte, ' + st.imported.bookings + ' Buchungen. Ein weiterer Import legt nichts doppelt an.</p>' : '') +
-      (canRun ? '' : '<p class="a-muted">' + (!st.contacts ? 'Zuerst die Kontakte hochladen.' : !contactsReady ? 'Zuerst die Zuordnung der Kontakte speichern.' : 'Zuerst die Zuordnung der Abschlüsse speichern.') + '</p>') +
-      '<div class="form-end"><button type="button" class="btn" data-action="import-dry"' + (canRun ? '' : ' disabled') + '>Probelauf</button>' +
-      (importState.report && importState.report.dryRun && canRun ? '<button type="button" class="btn btn--danger" data-action="import-run">Import starten</button>' : '') +
-      (st.contacts || st.deals ? '<button type="button" class="btn-text btn-text--danger" data-action="import-files-delete">Dateien entfernen</button>' : '') + '</div></section>';
+    html += '<section class="box is-raised"><h2>3. Probelauf und Import</h2>' +
+      (st.imported.contacts ? '<p class="is-muted">Bisher importiert: ' + st.imported.contacts + ' Kontakte, ' + st.imported.bookings + ' Buchungen. Ein weiterer Import legt nichts doppelt an.</p>' : '') +
+      (canRun ? '' : '<p class="is-muted">' + (!st.contacts ? 'Zuerst die Kontakte hochladen.' : !contactsReady ? 'Zuerst die Zuordnung der Kontakte speichern.' : 'Zuerst die Zuordnung der Abschlüsse speichern.') + '</p>') +
+      '<div class="form-end"><button type="button" class="button' + (importState.report && importState.report.dryRun && canRun ? '' : ' is-primary') + '" data-action="import-dry"' + (canRun ? '' : ' disabled') + '>Probelauf</button>' +
+      (importState.report && importState.report.dryRun && canRun ? '<button type="button" class="button is-primary" data-action="import-run">Import starten</button>' : '') +
+      (st.contacts || st.deals ? '<button type="button" class="button is-text is-danger" data-action="import-files-delete">Dateien entfernen</button>' : '') + '</div></section>';
     if (importState.report) html += reportHtml(importState.report);
     return html;
   }
@@ -1574,9 +1639,9 @@
     { key: 'leer', label: 'Leere Rundmail', subject: 'Neuigkeiten von Horse & Mind', preheader: '',
       body: '# Titel\n\nLiebe Kinder, liebe Eltern, liebe Kundinnen und Kunden\n\nText …\n\nVon Herzen\nManuela' }
   ];
-  var MAILING_STATUS = { draft: ['Entwurf', 'kontaktiert'], queued: ['Wird gesendet', 'gebucht'], sent: ['Gesendet', 'bezahlt'], cancelled: ['Gestoppt', 'abgesagt'] };
+  var MAILING_STATUS = { draft: ['Entwurf', ''], queued: ['Wird gesendet', 'is-info'], sent: ['Gesendet', 'is-success', 'check'], cancelled: ['Gestoppt', 'is-danger', 'x'] };
   function mailing(id) { return M.mailings().filter(function (m) { return m.id === id; })[0] || null; }
-  function mailingPill(m) { var s = MAILING_STATUS[m.status] || [m.status, 'abgeschlossen']; return '<span class="pill pill--' + s[1] + '">' + s[0] + '</span>'; }
+  function mailingPill(m) { var s = MAILING_STATUS[m.status] || [m.status, '']; return tag(s[1], s[0], s[2]); }
   function audienceLine(a) {
     return '<strong>' + a.recipients + ' Kontakte</strong> mit E-Mail' + (a.unsubscribed ? ' · ' + a.unsubscribed + ' abgemeldet (bekommen nichts)' : '') + (a.noEmail ? ' · ' + a.noEmail + ' ohne gültige E-Mail' : '');
   }
@@ -1631,8 +1696,8 @@
       '<p style="text-align:center;font:13px/1.6 ' + SANS + ';color:#686869;padding:20px 8px 0;margin:0">Horse &amp; Mind · Manuela Pattynama<br>Hegifeldstrasse 6B, 8404 Winterthur · horseandmind.ch<br><br>Du bekommst diese E-Mail, weil du bei Horse &amp; Mind angemeldet warst oder bist. Keine solchen E-Mails mehr? Antworte einfach mit «Abmelden».</p></div></body></html>';
   }
   function previewFrame(m) {
-    return '<section class="card mail-preview-card"><div class="card-head"><h2>Vorschau</h2><span class="a-muted">Betreff: ' + esc(m.subject) + '</span></div>' +
-      (m.preheader ? '<p class="a-muted">Vorschauzeile im Posteingang: ' + esc(m.preheader) + '</p>' : '') +
+    return '<section class="box is-raised mail-preview-card"><div class="box-head"><h2>Vorschau</h2><span class="is-muted">Betreff: ' + esc(m.subject) + '</span></div>' +
+      (m.preheader ? '<p class="is-muted">Vorschauzeile im Posteingang: ' + esc(m.preheader) + '</p>' : '') +
       '<iframe class="mail-preview" title="Vorschau der Rundmail" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" data-preview></iframe></section>';
   }
   function fillPreview(m) {
@@ -1645,10 +1710,10 @@
   function viewMailings() {
     var list = M.mailings(), a = M.mailingAudience();
     var html = header('Rundmails', { sub: 'Eine Info-E-Mail an alle Kontakte oder an ausgewählte Personen – zum Beispiel zum Umzug. Alle: ' + audienceLine(a) + '.' });
-    html += '<section class="card"><h2>Neue Rundmail</h2><p class="a-muted">Mit einer Vorlage beginnen – den Text kannst du danach anpassen.</p><div class="actions">' +
-      MAIL_TEMPLATES.map(function (t) { return '<button type="button" class="btn' + (t.key === 'leer' ? ' btn--ghost' : '') + '" data-action="mailing-new" data-template="' + t.key + '">' + icon('plus') + esc(t.label) + '</button>'; }).join('') + '</div></section>';
+    html += '<section class="box is-raised"><h2>Neue Rundmail</h2><p class="is-muted">Mit einer Vorlage beginnen – den Text kannst du danach anpassen.</p><div class="actions">' +
+      MAIL_TEMPLATES.map(function (t) { return '<button type="button" class="button' + (t.key === 'leer' ? '' : ' is-primary') + '" data-action="mailing-new" data-template="' + t.key + '">' + icon('plus') + esc(t.label) + '</button>'; }).join('') + '</div></section>';
     if (list.length) {
-      html += '<h2 class="group">Bisher</h2><div class="list">' + list.map(function (m) {
+      html += '<h2 class="section-title">Bisher</h2><div class="box is-raised list">' + list.map(function (m) {
         var pr = m.progress || {}, info = m.status === 'draft' ? (m.audience && m.reach ? m.reach.recipients + ' ausgewählt · ' : '') + 'Zuletzt geändert ' + fmtAgo(m.updatedAt) : (pr.sent + ' von ' + m.recipients + ' gesendet' + (pr.failed ? ' · ' + pr.failed + ' fehlgeschlagen' : '') + (m.queuedAt ? ' · gestartet ' + fmtAgo(m.queuedAt) : ''));
         return '<a class="row" href="#rundmail/' + esc(m.id) + '"><span class="row-icon">' + icon('mail') + '</span><span class="row-main"><strong>' + esc(m.subject) + '</strong><span>' + esc(info) + '</span></span>' + mailingPill(m) + icon('next') + '</a>';
       }).join('') + '</div>';
@@ -1681,8 +1746,8 @@
   function stepNav(m, cur, nextLabel, opts) {
     opts = opts || {};
     var i = MAIL_STEPS.map(function (s) { return s[0]; }).indexOf(cur), prev = MAIL_STEPS[i - 1], next = MAIL_STEPS[i + 1];
-    return '<div class="wiz-nav">' + (prev ? '<a class="btn btn--ghost" href="' + stepHref(m, prev[0]) + '" data-step-go>' + icon('back') + 'Zurück</a>' : '<span></span>') +
-      (next ? (opts.disabled ? '<span class="wiz-hint a-muted">' + opts.disabled + '</span>' : '<a class="btn" href="' + stepHref(m, next[0]) + '" data-step-go>' + esc(nextLabel) + icon('next') + '</a>') : '') + '</div>';
+    return '<div class="wiz-nav">' + (prev ? '<a class="button" href="' + stepHref(m, prev[0]) + '" data-step-go>' + icon('back') + 'Zurück</a>' : '<span></span>') +
+      (next ? (opts.disabled ? '<span class="wiz-hint is-muted">' + opts.disabled + '</span>' : '<a class="button is-primary" href="' + stepHref(m, next[0]) + '" data-step-go>' + esc(nextLabel) + icon('next') + '</a>') : '') + '</div>';
   }
   function audienceSummary(m) {
     var a = m.reach || M.mailingAudience();
@@ -1695,37 +1760,37 @@
     var a = m.reach || M.mailingAudience(), pr = m.progress || {};
     if (m.status !== 'draft') {
       var html = header(m.subject, { back: ['#rundmails', 'Rundmails'], sub: mailingPill(m) });
-      var done = pr.sent + pr.failed + pr.cancelled, pct = m.recipients ? Math.round(pr.sent / m.recipients * 100) : 0;
-      html += '<section class="card"><h2>Versand</h2><div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="' + m.recipients + '" aria-valuenow="' + pr.sent + '" aria-label="Gesendet"><span style="width:' + pct + '%"></span></div>' +
+      var done = pr.sent + pr.failed + pr.cancelled;
+      html += '<section class="box is-raised"><h2>Versand</h2>' + progress(pr.sent, m.recipients, 'Gesendet') +
         '<dl class="dl"><dt>Empfänger</dt><dd>' + m.recipients + '</dd><dt>Gesendet</dt><dd>' + pr.sent + '</dd>' +
-        (pr.pending ? '<dt>Noch in der Warteschlange</dt><dd>' + pr.pending + ' <span class="a-muted">(etwa 100 pro Stunde, damit der Mailserver nicht blockiert)</span></dd>' : '') +
-        (pr.failed ? '<dt>Fehlgeschlagen</dt><dd>' + pr.failed + ' <span class="a-muted">(Adresse prüfen)</span></dd>' : '') +
+        (pr.pending ? '<dt>Noch in der Warteschlange</dt><dd>' + pr.pending + ' <span class="is-muted">(etwa 100 pro Stunde, damit der Mailserver nicht blockiert)</span></dd>' : '') +
+        (pr.failed ? '<dt>Fehlgeschlagen</dt><dd>' + pr.failed + ' <span class="is-muted">(Adresse prüfen)</span></dd>' : '') +
         (pr.cancelled ? '<dt>Gestoppt</dt><dd>' + pr.cancelled + '</dd>' : '') +
         (m.status !== 'queued' || !pr.pending ? '<dt>Rückläufer</dt><dd><a class="more" href="#unzustellbar">Unzustellbare Adressen eintragen ›</a></dd>' : '') +
         (m.status !== 'queued' || !pr.pending ? '<dt>Nicht angekommen?</dt><dd><a class="more" href="#nachsenden/' + encodeURIComponent(m.id) + '">Nochmals senden an alle, die sie nicht bekommen haben ›</a></dd>' : '') +
         (m.queuedAt ? '<dt>Gestartet</dt><dd>' + esc(fmtDay(m.queuedAt.slice(0, 10))) + ', ' + esc(m.queuedAt.slice(11, 16)) + '</dd>' : '') + '</dl>' +
-        (m.status === 'queued' ? '<p><button type="button" class="btn btn--ghost" data-action="mailing-cancel" data-id="' + esc(m.id) + '">' + icon('x') + 'Versand stoppen</button></p>' : '') +
-        (done < m.recipients && m.status === 'queued' ? '<p class="a-muted">Du kannst das Fenster schliessen – der Server sendet weiter.</p>' : '') + '</section>';
+        (m.status === 'queued' ? '<p><button type="button" class="button" data-action="mailing-cancel" data-id="' + esc(m.id) + '">' + icon('x') + 'Versand stoppen</button></p>' : '') +
+        (done < m.recipients && m.status === 'queued' ? '<p class="is-muted">Du kannst das Fenster schliessen – der Server sendet weiter.</p>' : '') + '</section>';
       return html + previewFrame(m);
     }
     var step = mailingStep();
     var html = header('Rundmail vorbereiten', { back: ['#rundmails', 'Rundmails'], sub: mailingPill(m) + ' ' + esc(m.subject),
-      action: '<button type="button" class="btn-text btn-text--danger" data-action="mailing-delete" data-id="' + esc(m.id) + '">' + icon('trash') + 'Entwurf löschen</button>' });
+      action: '<button type="button" class="button is-text is-danger" data-action="mailing-delete" data-id="' + esc(m.id) + '">' + icon('trash') + 'Entwurf löschen</button>' });
     html += stepBar(m, step);
 
     if (step === 'text') {
-      html += '<div class="wiz-split"><form class="card form-grid" data-form="mailing" data-id="' + esc(m.id) + '" novalidate>' +
-        '<div class="field--wide"><h2>1. Text</h2><p class="a-muted">Was in der E-Mail steht. Die Vorschau zeigt sofort, wie sie aussieht.</p>' +
-        '<p class="wiz-jump"><button type="button" class="btn-text" data-action="mailing-jump-preview">Zur Vorschau ↓</button></p></div>' +
+      html += '<div class="wiz-split"><form class="box is-raised form-grid" data-form="mailing" data-id="' + esc(m.id) + '" novalidate>' +
+        '<div class="field--wide"><h2>1. Text</h2><p class="is-muted">Was in der E-Mail steht. Die Vorschau zeigt sofort, wie sie aussieht.</p>' +
+        '<p class="wiz-jump"><button type="button" class="button is-text" data-action="mailing-jump-preview">Zur Vorschau ↓</button></p></div>' +
         field('subject', 'Betreff', m.subject, { required: true, wide: true }) +
         field('preheader', 'Vorschauzeile (erscheint im Posteingang nach dem Betreff)', m.preheader, { wide: true }) +
-        '<div class="field field--wide"><label for="f-body">Text <span class="req" aria-hidden="true">*</span></label><textarea id="f-body" name="body" class="mail-body" rows="18" spellcheck="true">' + esc(m.body) + '</textarea></div>' +
+        '<div class="field field--wide"><label for="f-body">Text <span class="req" aria-hidden="true">*</span></label><textarea id="f-body" name="body" class="textarea mail-body" rows="18" spellcheck="true">' + esc(m.body) + '</textarea></div>' +
         '<details class="field--wide mail-help"><summary>So formatierst du den Text</summary><ul>' +
         '<li><code># Titel</code> – Haupttitel (erste Zeile)</li><li><code>## Zwischentitel</code> – neuer Abschnitt, Emojis gehen 🌿</li>' +
         '<li><code>- Punkt</code> – Aufzählung</li><li><code>&gt; Satz</code> – hervorgehobener Satz</li>' +
         '<li><code>**Umzugstag:** Samstag, 19. Dezember</code> – Zeilen untereinander werden zur Info-Karte</li><li><code>**fett**</code> – fett</li><li><code>[Text](https://…)</code> – Link, z.B. zu Google Maps</li>' +
         '<li>Leerzeile = neuer Absatz. Webadresse, E-Mail und Telefonnummer werden automatisch klickbar.</li></ul></details>' +
-        formError() + '<div class="form-end"><button class="btn btn--ghost" type="submit">Speichern</button><span class="saved" data-saved hidden>Gespeichert</span></div></form>' +
+        formError() + '<div class="form-end"><button class="button" type="submit">Speichern</button><span class="message is-success is-small" data-saved hidden>Gespeichert</span></div></form>' +
         previewFrame(m) + '</div>';
       return html + stepNav(m, step, 'Weiter: Empfänger');
     }
@@ -1734,10 +1799,10 @@
       return html + pickerCard(m) + stepNav(m, step, 'Weiter: Testmail');
     }
     if (step === 'test') {
-      html += '<section class="card"><h2>3. Testmail an dich</h2><p>Bevor die Rundmail rausgeht, schickst du sie dir selbst – so siehst du sie genau so, wie sie ankommt. Am besten auf dem Handy und am Computer anschauen.</p>' +
-        '<p class="a-muted">Nach jeder Änderung am Text braucht es eine neue Testmail.</p>' +
-        '<p class="wiz-test"><button type="button" class="btn' + (m.tested ? ' btn--ghost' : '') + '" data-action="mailing-test" data-id="' + esc(m.id) + '">' + icon('mail') + (m.tested ? 'Nochmals senden' : 'Testmail an mich senden') + '</button>' +
-        (m.tested ? '<span class="pill pill--bezahlt">' + icon('check') + 'Testmail gesendet</span>' : '') + '</p>' +
+      html += '<section class="box is-raised"><h2>3. Testmail an dich</h2><p>Bevor die Rundmail rausgeht, schickst du sie dir selbst – so siehst du sie genau so, wie sie ankommt. Am besten auf dem Handy und am Computer anschauen.</p>' +
+        '<p class="is-muted">Nach jeder Änderung am Text braucht es eine neue Testmail.</p>' +
+        '<p class="wiz-test"><button type="button" class="button' + (m.tested ? '' : ' is-primary') + '" data-action="mailing-test" data-id="' + esc(m.id) + '">' + icon('mail') + (m.tested ? 'Nochmals senden' : 'Testmail an mich senden') + '</button>' +
+        (m.tested ? '<span class="tag is-success">' + icon('check') + 'Testmail gesendet</span>' : '') + '</p>' +
         stepNav(m, step, 'Weiter: Senden', { disabled: m.tested ? '' : 'Zuerst die Testmail senden.' }) + '</section>';
       return html + previewFrame(m);
     }
@@ -1745,16 +1810,16 @@
     var ok = { text: stepDone(m, 'text'), test: !!m.tested }, ready = ok.text && ok.test && a.recipients > 0;
     function row(s, label, value, good, fix) {
       return '<li class="wiz-check' + (good ? ' is-ok' : ' is-missing') + '"><span class="wiz-check-icon" aria-hidden="true">' + icon(good ? 'check' : 'x') + '</span>' +
-        '<span class="wiz-check-main"><strong>' + label + '</strong><span>' + value + '</span></span><a class="btn-text" href="' + stepHref(m, s) + '" data-step-go>' + (good ? 'Ändern' : fix) + '</a></li>';
+        '<span class="wiz-check-main"><strong>' + label + '</strong><span>' + value + '</span></span><a class="button is-text" href="' + stepHref(m, s) + '" data-step-go>' + (good ? 'Ändern' : fix) + '</a></li>';
     }
-    html += '<form class="card form-grid" data-form="mailing-send" data-id="' + esc(m.id) + '" novalidate><h2 class="field--wide">4. Senden</h2>' +
+    html += '<form class="box is-raised form-grid" data-form="mailing-send" data-id="' + esc(m.id) + '" novalidate><h2 class="field--wide">4. Senden</h2>' +
       '<ul class="field--wide wiz-checks">' +
       row('text', 'Betreff', esc(m.subject), ok.text, 'Text schreiben') +
       row('empfaenger', 'Empfänger', audienceSummary(m), a.recipients > 0, 'Empfänger wählen') +
       row('test', 'Testmail', m.tested ? 'gesendet und angeschaut' : 'noch nicht gesendet (nach jeder Änderung neu)', ok.test, 'Testmail senden') + '</ul>' +
-      '<p class="field--wide a-muted">Jede Person bekommt eine eigene E-Mail (niemand sieht die anderen Adressen), Antworten kommen in dein Postfach. Versand in Etappen, etwa 100 pro Stunde – bei ' + a.recipients + ' Kontakten also rund ' + Math.max(1, Math.ceil(a.recipients / 100)) + ' Stunde(n). Wer mit «Abmelden» antwortet: beim Kontakt «Keine Rundmails» ankreuzen.</p>' +
+      '<p class="field--wide is-muted">Jede Person bekommt eine eigene E-Mail (niemand sieht die anderen Adressen), Antworten kommen in dein Postfach. Versand in Etappen, etwa 100 pro Stunde – bei ' + a.recipients + ' Kontakten also rund ' + Math.max(1, Math.ceil(a.recipients / 100)) + ' Stunde(n). Wer mit «Abmelden» antwortet: beim Kontakt «Keine Rundmails» ankreuzen.</p>' +
       (ready ? field('confirm', 'Zur Bestätigung die Anzahl eintippen: ' + a.recipients, '', { inputmode: 'numeric', required: true }) +
-        formError() + '<div class="form-end"><button class="btn" type="submit">' + icon('mail') + 'Jetzt an ' + a.recipients + ' Kontakte senden</button></div>'
+        formError() + '<div class="form-end"><button class="button is-primary" type="submit">' + icon('mail') + 'Jetzt an ' + a.recipients + ' Kontakte senden</button></div>'
         : '<p class="field--wide"><strong>Noch nicht bereit:</strong> erledige zuerst, was oben fehlt.</p>') + '</form>';
     return html + stepNav(m, step);
   }
@@ -1832,36 +1897,34 @@
       var ok = reachable(c), why = c.noMail ? 'abgemeldet' : !ok ? 'keine gültige E-Mail' : '';
       var tags = M.bookingsOf(c.id).map(function (b) { return KIND_LABEL[b.kind] || b.kind; }).filter(function (x, i, a) { return a.indexOf(x) === i; }).join(' · ');
       return '<label class="pick-row' + (ok ? '' : ' is-off') + '"><input type="checkbox" data-pick-id="' + esc(c.id) + '"' + (st.ids[c.id] ? ' checked' : '') + (ok ? '' : ' disabled') + '>' +
-        '<span class="pick-main"><strong>' + esc(fullName(c)) + '</strong><span class="a-muted">' + esc(c.email || '–') + (why ? ' · ' + why : '') + '</span></span>' +
-        (tags ? '<span class="pick-tags a-muted">' + esc(tags) + '</span>' : '') + '</label>';
+        '<span class="pick-main"><strong>' + esc(fullName(c)) + '</strong><span class="is-muted">' + esc(c.email || '–') + (why ? ' · ' + why : '') + '</span></span>' +
+        (tags ? '<span class="pick-tags is-muted">' + esc(tags) + '</span>' : '') + '</label>';
     }).join('');
-    return '<p class="pick-count" aria-live="polite"><strong>' + cnt[1] + ' ausgewählt</strong>' + (cnt[0] > cnt[1] ? ' <span class="a-muted">(+' + (cnt[0] - cnt[1]) + ' ohne E-Mail oder abgemeldet – bekommen nichts)</span>' : '') +
-      ' · <span class="a-muted">' + list.length + ' angezeigt</span></p>' +
+    return '<p class="pick-count" aria-live="polite"><strong>' + cnt[1] + ' ausgewählt</strong>' + (cnt[0] > cnt[1] ? ' <span class="is-muted">(+' + (cnt[0] - cnt[1]) + ' ohne E-Mail oder abgemeldet – bekommen nichts)</span>' : '') +
+      ' · <span class="is-muted">' + list.length + ' angezeigt</span></p>' +
       (rows ? '<div class="pick-list">' + rows + '</div>' : '<p class="a-empty-line">Niemand passt zu Suche und Filter.</p>');
   }
   function pickerCard(m) {
     var st = pickFor(m), all = M.mailingAudience();
-    var html = '<section class="card" data-picker data-id="' + esc(m.id) + '"><div class="card-head"><h2>2. Empfänger</h2>' +
-      (st.dirty ? '<span class="pill pill--kontaktiert">nicht gespeichert</span>' : '') + '</div>' +
+    var html = '<section class="box is-raised" data-picker data-id="' + esc(m.id) + '"><div class="box-head"><h2>2. Empfänger</h2>' +
+      (st.dirty ? '<span class="tag is-warning">nicht gespeichert</span>' : '') + '</div>' +
       '<div class="pick-mode" role="radiogroup" aria-label="Wer bekommt die Rundmail?">' +
-      '<label class="check"><input type="radio" name="pick-mode" value="all"' + (st.mode === 'all' ? ' checked' : '') + '> Alle Kontakte <span class="a-muted">(' + all.recipients + ' mit E-Mail)</span></label>' +
-      '<label class="check"><input type="radio" name="pick-mode" value="pick"' + (st.mode === 'pick' ? ' checked' : '') + '> Personen auswählen</label></div>';
+      '<label class="checkbox"><input type="radio" name="pick-mode" value="all"' + (st.mode === 'all' ? ' checked' : '') + '> Alle Kontakte <span class="is-muted">(' + all.recipients + ' mit E-Mail)</span></label>' +
+      '<label class="checkbox"><input type="radio" name="pick-mode" value="pick"' + (st.mode === 'pick' ? ' checked' : '') + '> Personen auswählen</label></div>';
     if (st.mode === 'pick') {
-      html += '<div class="pick-tools"><div class="field"><label for="pick-q">Suchen</label><input id="pick-q" type="search" data-pick-search value="' + esc(st.q) + '" placeholder="Name, E-Mail, Ort" autocomplete="off"></div>' +
-        '<div class="field"><label for="pick-f">Filter</label><select id="pick-f" data-pick-filter>' + pickFilters().map(function (o) { return '<option value="' + esc(o[0]) + '"' + (o[0] === st.filter ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select></div></div>' +
-        '<div class="actions"><button type="button" class="btn btn--ghost btn--sm" data-action="pick-all" aria-label="Alle angezeigten auswählen">' + icon('check') + 'Alle wählen</button>' +
-        '<button type="button" class="btn btn--ghost btn--sm" data-action="pick-none">' + icon('x') + 'Alle angezeigten abwählen</button></div>' +
+      html += '<div class="pick-tools"><div class="field"><label for="pick-q">Suchen</label><input class="input" id="pick-q" type="search" data-pick-search value="' + esc(st.q) + '" placeholder="Name, E-Mail, Ort" autocomplete="off"></div>' +
+        '<div class="field"><label for="pick-f">Filter</label><span class="select"><select id="pick-f" data-pick-filter>' + pickFilters().map(function (o) { return '<option value="' + esc(o[0]) + '"' + (o[0] === st.filter ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select>' + icon('down') + '</span></div></div>' +
+        '<div class="actions"><button type="button" class="button is-small" data-action="pick-all" aria-label="Alle angezeigten auswählen">' + icon('check') + 'Alle wählen</button>' +
+        '<button type="button" class="button is-small" data-action="pick-none">' + icon('x') + 'Alle angezeigten abwählen</button></div>' +
         '<div data-pick-list>' + pickListHtml(st) + '</div>';
     }
-    html += '<div class="form-end"><button type="button" class="btn' + (st.dirty ? '' : ' btn--ghost') + '" data-action="pick-save" data-id="' + esc(m.id) + '">Empfänger speichern</button></div></section>';
+    html += '<div class="form-end"><button type="button" class="button" data-action="pick-save" data-id="' + esc(m.id) + '">Empfänger speichern</button></div></section>';
     return html;
   }
   function refreshPick(full) {
     if (full) { render(true); return; }
     var box = app.querySelector('[data-pick-list]');
     if (box) box.innerHTML = pickListHtml(pickState);
-    var save = app.querySelector('[data-action="pick-save"]');
-    if (save) save.classList.toggle('btn--ghost', !pickState.dirty);
   }
   app.addEventListener('input', function (e) {
     if (!e.target.hasAttribute || !e.target.hasAttribute('data-merge-search')) return;
@@ -1884,7 +1947,6 @@
       pickState.dirty = true;
       // only the counter and the save button change – the list stays, so focus stays on this checkbox
       var cnt = app.querySelector('.pick-count'); if (cnt) cnt.outerHTML = pickListHtml(pickState).match(/^<p class="pick-count"[\s\S]*?<\/p>/)[0];
-      var sv = app.querySelector('[data-action="pick-save"]'); if (sv) sv.classList.remove('btn--ghost');
     }
   });
   app.addEventListener('click', function (e) {
@@ -1920,7 +1982,17 @@
   // On phones these live behind «Mehr»
   var UNDER_MORE = { termine: 1, camps: 1, konto: 1, mehr: 1, team: 1, stall: 1, import: 1, bexio: 1, rundmails: 1 };
   var current = '';
+  /** A re-render replaces the pressed button: this finds its successor again, so the keyboard keeps its place. */
+  var refocus = '';
+  function focusKey(el) {
+    if (!el || el.tagName !== 'BUTTON' || !app.contains(el)) return '';
+    return ['data-action', 'data-status', 'data-filter', 'data-task-filter', 'data-id', 'data-wd', 'data-i', 'data-date'].reduce(function (sel, k) {
+      return el.hasAttribute(k) ? sel + '[' + k + '="' + CSS.escape(el.getAttribute(k)) + '"]' : sel;
+    }, '');
+  }
   function render(keepFocus) {
+    var back = keepFocus ? focusKey(document.activeElement) || refocus : '';
+    refocus = '';
     var hash = location.hash.replace(/^#/, '') || 'heute';
     var parts = hash.split('/'), route = parts[0], id = decodeURIComponent(parts[1] || '');
     if (route === 'kontakt-bearbeiten') { // old edit page: fields now edit in place on the contact
@@ -1956,6 +2028,8 @@
     if (!keepFocus && hash !== current && h1) { h1.focus({ preventScroll: true }); window.scrollTo(0, 0); }
     var steps = app.querySelector('.steps'), on = steps && steps.querySelector('[aria-pressed="true"]');
     if (on && steps.scrollWidth > steps.clientWidth) steps.scrollLeft = on.offsetLeft - (steps.clientWidth - on.offsetWidth) / 2;
+    if (back && document.activeElement === document.body) { var again = app.querySelector(back); if (again) again.focus({ preventScroll: true }); }
+    syncScroll();
     current = hash;
   }
   window.addEventListener('hashchange', function () { if (ready) render(); });
@@ -1965,7 +2039,7 @@
   app.addEventListener('pointerdown', function (e) {
     if (e.button !== 0) return;
     var grip = e.target.closest('[data-grip]');
-    var el = grip ? grip.closest('.col-item') : e.target.closest('.ctable th[data-col]');
+    var el = grip ? grip.closest('.col-item') : e.target.closest('.contacts th[data-col]');
     if (!el || (!grip && e.pointerType === 'touch')) return; // on touch, headers scroll; use the menu
     if (grip) e.preventDefault();
     colDrag = { el: el, key: el.getAttribute('data-col'), vertical: !!grip, x: e.clientX, y: e.clientY, active: false, target: null, id: e.pointerId };
@@ -2014,31 +2088,36 @@
 
   // Column chooser: close on outside click and Escape (focus back to its button)
   document.addEventListener('click', function (e) {
-    app.querySelectorAll('details.col-menu[open]').forEach(function (d) { if (document.contains(e.target) && !d.contains(e.target)) d.open = false; /* re-rendered menu items are detached, not outside */ });
+    app.querySelectorAll('details.dropdown[open]').forEach(function (d) { if (document.contains(e.target) && !d.contains(e.target)) d.open = false; /* re-rendered menu items are detached, not outside */ });
   });
   document.addEventListener('keydown', function (e) {
-    if (e.key !== 'Escape') return;
+    if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return;
     if (e.target.closest && e.target.closest('[data-form="ie"]')) { e.preventDefault(); ieClose(false); return; }
-    var d = app.querySelector('details.col-menu[open]');
+    var d = app.querySelector('details.dropdown[open]');
     if (d) { d.open = false; d.querySelector('summary').focus(); return; }
-    if ((!bulkDlg || !bulkDlg.open) && selectedIds().length && app.querySelector('[data-bulk]')) bulkAction('clear');
+    if (selectedIds().length && app.querySelector('[data-bulk]')) bulkAction('clear');
   });
   // Re-render after data changes, but never under someone's fingers in a form.
   M.onChange(function () { if (ready && !app.querySelector('.ie.is-editing') && !/^#(verfuegbarkeit|kontakt-loeschen|kontakt-zusammenfuehren|neu|konto|aufgabe|person|pferd|import|bexio|rundmail\/)/.test(location.hash)) render(true); });
 
   /* ---------- saving ---------- */
   var toast = document.createElement('div');
-  toast.className = 'toast'; toast.setAttribute('role', 'status'); toast.hidden = true;
+  toast.className = 'message is-toast'; toast.setAttribute('role', 'status'); toast.hidden = true;
   document.body.appendChild(toast);
   var toastTimer;
   function say(text, isError) {
-    toast.textContent = text; toast.className = 'toast' + (isError ? ' toast--error' : ''); toast.hidden = false;
+    toast.innerHTML = icon(isError ? 'alert' : 'check') + '<span>' + esc(text) + '</span>';
+    toast.className = 'message is-toast' + (isError ? ' is-danger' : ''); toast.hidden = false;
     clearTimeout(toastTimer); toastTimer = setTimeout(function () { toast.hidden = true; }, isError ? 7000 : 2500);
   }
-  /** Run a write; on success optionally re-render, on failure show the German message (in the form if given). */
-  function save(promise, form, okText) {
-    var btn = form && form.querySelector('button[type=submit]');
-    if (btn) btn.disabled = true;
+  function busy(btn, on) { if (!btn) return; btn.disabled = on; btn.classList.toggle('is-loading', on); if (on) btn.setAttribute('aria-busy', 'true'); else btn.removeAttribute('aria-busy'); }
+  /** Run a write. from = the form or the button that started it: locked until the answer is there.
+      On failure the German message appears in the form, else as a toast. */
+  function save(promise, from, okText) {
+    var form = from && from.tagName === 'FORM' ? from : null;
+    var btn = form ? form.querySelector('button[type=submit]') : from;
+    refocus = focusKey(document.activeElement) || (btn ? focusKey(btn) : '');
+    busy(btn, true);
     var box = form && form.querySelector('[data-error]');
     if (box) box.hidden = true;
     return Promise.resolve(promise).then(function (r) {
@@ -2048,7 +2127,7 @@
       var msg = (e && e.userMessage) || 'Etwas ist schiefgelaufen.';
       if (box) { box.textContent = msg; box.hidden = false; box.scrollIntoView({ block: 'nearest' }); } else say(msg, true);
       throw e;
-    }).finally(function () { if (btn) btn.disabled = false; });
+    }).finally(function () { busy(btn, false); });
   }
   function values(form) {
     var out = {};
@@ -2065,10 +2144,13 @@
   function ieRowEl(slot) {
     return slot && app.querySelector('.ie[data-ie-kind="' + slot.kind + '"][data-ie-key="' + slot.key + '"][data-ie-id="' + (window.CSS && CSS.escape ? CSS.escape(slot.id) : slot.id) + '"]');
   }
-  function ieOpenRow(el) {
+  function ieOpenRow(el, sure) {
     if (!el) return;
     var open = app.querySelector('.ie.is-editing');
-    if (open && open !== el && ieDirty(open.querySelector('form')) && !confirm('Ungespeicherte Änderung verwerfen?')) return;
+    if (!sure && open && open !== el && ieDirty(open.querySelector('form'))) {
+      askThen({ title: 'Änderung verwerfen?', body: 'Die Änderung bei «' + open.querySelector('dt').textContent + '» ist noch nicht gespeichert.', action: 'Verwerfen', danger: true }, function () { ieOpenRow(el, true); });
+      return;
+    }
     ie = { kind: el.getAttribute('data-ie-kind'), id: el.getAttribute('data-ie-id'), key: el.getAttribute('data-ie-key') };
     ieSaved = null;
     render(true);
@@ -2131,6 +2213,13 @@
       setSel(visibleIds, e.target.checked);
       return;
     }
+    // A click anywhere in a contact's row opens the contact (the link on the name does it for keyboards)
+    var ctr = e.target.closest('.contacts tbody tr');
+    if (ctr && !e.target.closest('a, button, label, input') && !String(window.getSelection())) {
+      var cl = ctr.querySelector('.c-name a');
+      if (e.metaKey || e.ctrlKey) window.open(cl.href); else location.hash = cl.getAttribute('href');
+      return;
+    }
     var tf = e.target.closest('[data-task-filter]');
     if (tf) { taskFilter = tf.getAttribute('data-task-filter'); render(true); return; }
     var ieBtn = e.target.closest('[data-action="ie-open"], [data-action="ie-cancel"]');
@@ -2143,78 +2232,84 @@
     if (t.hasAttribute('data-filter-link')) { inboxFilter = t.getAttribute('data-filter-link'); return; }
     if (t.hasAttribute('data-filter')) { inboxFilter = t.getAttribute('data-filter'); render(true); return; }
     var a = t.getAttribute('data-action');
-    if (a === 'status') save(M.setStatus(bookingId(), t.getAttribute('data-status')), null, 'Status gespeichert').then(function () { render(true); }, function () {});
-    if (a === 'waitlist') save(M.setWaitlist(bookingId(), t.getAttribute('data-value') === '1'), null, 'Gespeichert').then(function () { render(true); }, function () {});
-    if (a === 'import-files-delete' && confirm('Die hochgeladenen Dateien löschen (ohne Import)?')) {
-      save(M.importDeleteFiles(), null, 'Dateien entfernt').then(function (st) { importState.status = st; importState.report = null; render(true); }, function () {});
-    }
+    if (a === 'status') save(M.setStatus(bookingId(), t.getAttribute('data-status')), t, 'Status gespeichert').then(function () { render(true); }, function () {});
+    if (a === 'waitlist') save(M.setWaitlist(bookingId(), t.getAttribute('data-value') === '1'), t, 'Gespeichert').then(function () { render(true); }, function () {});
+    if (a === 'import-files-delete') askThen({ title: 'Hochgeladene Dateien löschen?', body: 'Die Dateien werden ohne Import gelöscht.', action: 'Dateien löschen', danger: true }, function () {
+      save(M.importDeleteFiles(), t, 'Dateien entfernt').then(function (st) { importState.status = st; importState.report = null; render(true); }, function () {});
+    });
     if (a === 'mailing-new') {
       var tp = MAIL_TEMPLATES.filter(function (x) { return x.key === t.getAttribute('data-template'); })[0];
-      save(M.createMailing({ subject: tp.subject, preheader: tp.preheader, body: tp.body }), null, 'Entwurf angelegt').then(function (r) { location.hash = '#rundmail/' + r.id; }, function () {});
+      save(M.createMailing({ subject: tp.subject, preheader: tp.preheader, body: tp.body }), t, 'Entwurf angelegt').then(function (r) { location.hash = '#rundmail/' + r.id; }, function () {});
     }
-    if (a === 'mailing-delete' && (function () {
-      var dm = mailing(t.getAttribute('data-id')), n = dm && dm.audience ? dm.audience.contactIds.length : 0;
-      return confirm('Entwurf «' + (dm ? dm.subject : '') + '» wirklich löschen?' + (n ? '\n\nDie ausgewählten ' + n + ' Empfängerinnen und Empfänger gehen damit auch verloren.' : '') + '\n\nZum Versenden nicht löschen – einfach «Senden» wählen.');
-    })()) {
-      save(M.deleteMailing(t.getAttribute('data-id')), null, 'Entwurf gelöscht').then(function () { location.hash = '#rundmails'; }, function () {});
+    if (a === 'mailing-delete') {
+      var dm = mailing(t.getAttribute('data-id')), dn = dm && dm.audience ? dm.audience.contactIds.length : 0;
+      askThen({ title: 'Entwurf löschen?', body: '«' + (dm ? dm.subject : '') + '» wird gelöscht.' + (dn ? ' Die ausgewählten ' + dn + ' Empfängerinnen und Empfänger gehen damit auch verloren.' : '') +
+        '\n\nZum Versenden nicht löschen – einfach «Senden» wählen.', action: 'Entwurf löschen', danger: true }, function () {
+        save(M.deleteMailing(t.getAttribute('data-id')), t, 'Entwurf gelöscht').then(function () { location.hash = '#rundmails'; }, function () {});
+      });
     }
-    if (a === 'mailing-cancel' && confirm('Den Versand stoppen? Wer die E-Mail schon bekommen hat, behält sie.')) {
-      save(M.cancelMailing(t.getAttribute('data-id')), null).then(function (r) { say('Gestoppt – ' + r.notSent + ' E-Mails nicht gesendet'); render(true); }, function () {});
-    }
+    if (a === 'mailing-cancel') askThen({ title: 'Versand stoppen?', body: 'Wer die E-Mail schon bekommen hat, behält sie.', action: 'Versand stoppen', danger: true }, function () {
+      save(M.cancelMailing(t.getAttribute('data-id')), t).then(function (r) { say('Gestoppt – ' + r.notSent + ' E-Mails nicht gesendet'); render(true); }, function () {});
+    });
     if (a === 'mailing-jump-preview') { var pv = app.querySelector('.mail-preview-card'); if (pv) { pv.scrollIntoView({ behavior: 'smooth', block: 'start' }); pv.setAttribute('tabindex', '-1'); pv.focus({ preventScroll: true }); } }
     if (a === 'mailing-test') {
       var mf = app.querySelector('[data-form="mailing"]'), tid = t.getAttribute('data-id');
       var first = mailingDirty && mf ? (function () { var mv = values(mf); return M.updateMailing(tid, { subject: mv.subject, preheader: mv.preheader, body: mv.body }); })() : Promise.resolve();
-      t.disabled = true;
-      save(first.then(function () { mailingDirty = false; return M.testMailing(tid); }), null).then(function (r) {
+      save(first.then(function () { mailingDirty = false; return M.testMailing(tid); }), t).then(function (r) {
         say(r && r.demo ? 'Demo: im Demo-Modus wird keine E-Mail gesendet' : 'Testmail an ' + r.to + ' gesendet'); render(true);
-      }, function () {}).finally(function () { t.disabled = false; });
+      }, function () {});
     }
     if (a === 'resend-run') {
       t.disabled = true; t.textContent = 'Wird erstellt …';
-      save(M.resendMailing(resendState.id, resendState.text, 'run'), null, 'Entwurf erstellt – bitte Text prüfen, Testmail senden').then(function (r) { resendState = { id: '', text: '', report: null }; location.hash = '#rundmail/' + encodeURIComponent(r.id) + '/text'; }, function () { render(true); });
+      save(M.resendMailing(resendState.id, resendState.text, 'run'), t, 'Entwurf erstellt – bitte Text prüfen, Testmail senden').then(function (r) { resendState = { id: '', text: '', report: null }; location.hash = '#rundmail/' + encodeURIComponent(r.id) + '/text'; }, function () { render(true); });
     }
-    if (a === 'bounces-run' && confirm('Jetzt ' + bounceState.report.mark.length + ' Kontakte als «Keine Rundmails» markieren?')) {
-      t.disabled = true; t.textContent = 'Wird gespeichert …';
-      save(M.bounces(bounceState.text, 'run'), null).then(function (r) { bounceState.report = r; render(true); }, function () { render(true); });
+    if (a === 'bounces-run') {
+      var bn = plural(bounceState.report.mark.length, 'Kontakt', 'Kontakte');
+      askThen({ title: bn + ' markieren?', body: bn + ' als «Keine Rundmails» markieren. Sie bekommen keine Rundmails mehr.', action: 'Markieren' }, function () {
+        save(M.bounces(bounceState.text, 'run'), t).then(function (r) { bounceState.report = r; render(true); }, function () { render(true); });
+      });
     }
     if (a === 'bexio-dry') {
       t.disabled = true; t.textContent = 'Probelauf läuft …';
       save(M.bexioRun('dry'), null).then(function (r) { bexioState.report = r; render(true); }, function () { render(true); });
     }
-    if (a === 'bexio-run' && confirm('Jetzt importieren? ' + bexioState.report.counts['new'] + ' neue Kontakte werden gespeichert, die Datei danach gelöscht.')) {
+    if (a === 'bexio-run') askThen({ title: 'Jetzt importieren?', body: bexioState.report.counts['new'] + ' neue Kontakte werden gespeichert, die Datei danach gelöscht.', action: 'Importieren', careful: true }, function () {
       t.disabled = true; t.textContent = 'Import läuft …';
       save(M.bexioRun('run'), null, 'Import abgeschlossen').then(function (r) { bexioState.report = r; bexioState.status = null; loadBexioStatus(); render(true); }, function () { render(true); });
-    }
-    if (a === 'bexio-file-delete' && confirm('Die hochgeladene Datei löschen (ohne Import)?')) {
-      save(M.bexioDeleteFile(), null, 'Datei entfernt').then(function (st) { bexioState.status = st; bexioState.report = null; render(true); }, function () {});
-    }
+    });
+    if (a === 'bexio-file-delete') askThen({ title: 'Hochgeladene Datei löschen?', body: 'Die Datei wird ohne Import gelöscht.', action: 'Datei löschen', danger: true }, function () {
+      save(M.bexioDeleteFile(), t, 'Datei entfernt').then(function (st) { bexioState.status = st; bexioState.report = null; render(true); }, function () {});
+    });
     if (a === 'import-refresh') { importState.status = null; importState.report = null; loadImportStatus(); render(true); }
     if (a === 'import-dry') {
       t.disabled = true; t.textContent = 'Probelauf läuft …';
       save(M.importRun('dry'), null).then(function (r) { importState.report = r; render(true); }, function () { render(true); });
     }
-    if (a === 'import-run' && confirm('Jetzt importieren? Die Daten werden gespeichert, die hochgeladenen Dateien danach gelöscht.')) {
+    if (a === 'import-run') askThen({ title: 'Jetzt importieren?', body: 'Die Daten werden gespeichert, die hochgeladenen Dateien danach gelöscht.', action: 'Importieren', careful: true }, function () {
       t.disabled = true; t.textContent = 'Import läuft …';
       save(M.importRun('run'), null, 'Import abgeschlossen').then(function (r) { importState.report = r; importState.status = null; loadImportStatus(); render(true); }, function () { render(true); });
-    }
+    });
     if (a === 'horse-active') {
       var hv = t.getAttribute('data-value') === '1', hh2 = horseOf(t.getAttribute('data-id'));
       var change = hv ? { active: true } : (hh2 && hh2.kind === 'pension' && boardingOf(hh2.id) ? { to: M.today() } : { active: false });
-      save(M.updateHorse(t.getAttribute('data-id'), change), null, hv ? 'Wieder aktiv' : (change.to ? 'Pension beendet' : 'Als ehemalig markiert')).then(function () { render(true); }, function () {});
+      save(M.updateHorse(t.getAttribute('data-id'), change), t, hv ? 'Wieder aktiv' : (change.to ? 'Pension beendet' : 'Als ehemalig markiert')).then(function () { render(true); }, function () {});
     }
-    if (a === 'horse-delete' && confirm('Dieses Pferd entfernen?')) save(M.deleteHorse(t.getAttribute('data-id')), null, 'Entfernt').then(function () { location.hash = '#stall'; }, function () {});
-    if (a === 'unassign') save(M.unassign(t.getAttribute('data-id')), null, 'Einsatz entfernt').then(function () { render(true); }, function () {});
-    if (a === 'member-active') save(M.updateMember(t.getAttribute('data-id'), { active: t.getAttribute('data-value') === '1' }), null, t.getAttribute('data-value') === '1' ? 'Wieder aktiv' : 'Deaktiviert').then(function () { render(true); }, function () {});
-    if (a === 'member-delete' && confirm('Diese Person aus dem Team entfernen?')) save(M.deleteMember(t.getAttribute('data-id')), null, 'Entfernt').then(function () { location.hash = '#team'; }, function () {});
-    if (a === 'paid') save(M.updateBooking(bookingId(), { paid: t.getAttribute('data-value') === '1' }), null, t.getAttribute('data-value') === '1' ? 'Als bezahlt markiert' : 'Zahlung zurückgesetzt').then(function () { render(true); }, function () {});
+    if (a === 'horse-delete') askThen({ title: 'Pferd entfernen?', body: '«' + (horseOf(t.getAttribute('data-id')) || {}).name + '» wird entfernt.', action: 'Pferd entfernen', danger: true }, function () {
+      save(M.deleteHorse(t.getAttribute('data-id')), t, 'Entfernt').then(function () { location.hash = '#stall'; }, function () {});
+    });
+    if (a === 'unassign') save(M.unassign(t.getAttribute('data-id')), t, 'Einsatz entfernt').then(function () { render(true); }, function () {});
+    if (a === 'member-active') save(M.updateMember(t.getAttribute('data-id'), { active: t.getAttribute('data-value') === '1' }), t, t.getAttribute('data-value') === '1' ? 'Wieder aktiv' : 'Deaktiviert').then(function () { render(true); }, function () {});
+    if (a === 'member-delete') askThen({ title: 'Person entfernen?', body: '«' + teamName(t.getAttribute('data-id')) + '» wird aus dem Team entfernt.', action: 'Person entfernen', danger: true }, function () {
+      save(M.deleteMember(t.getAttribute('data-id')), t, 'Entfernt').then(function () { location.hash = '#team'; }, function () {});
+    });
+    if (a === 'paid') save(M.updateBooking(bookingId(), { paid: t.getAttribute('data-value') === '1' }), t, t.getAttribute('data-value') === '1' ? 'Als bezahlt markiert' : 'Zahlung zurückgesetzt').then(function () { render(true); }, function () {});
     if (a === 'task-done' || a === 'task-toggle') {
       var tk = M.tasks().filter(function (x) { return x.id === t.getAttribute('data-id'); })[0];
-      if (tk) save(M.updateTask(tk.id, { done: !tk.doneAt }), null, tk.doneAt ? 'Wieder offen' : 'Erledigt ✓').then(function () { render(true); }, function () {});
+      if (tk) save(M.updateTask(tk.id, { done: !tk.doneAt }), t, tk.doneAt ? 'Wieder offen' : 'Erledigt').then(function () { render(true); }, function () {});
     }
-    if (a === 'task-delete' && confirm('Diese Aufgabe löschen?')) {
-      save(M.deleteTask(t.getAttribute('data-id')), null, 'Aufgabe gelöscht').then(function () { history.length > 1 ? history.back() : (location.hash = '#aufgaben'); }, function () {});
-    }
+    if (a === 'task-delete') askThen({ title: 'Aufgabe löschen?', body: '«' + (M.tasks().filter(function (x) { return x.id === t.getAttribute('data-id'); })[0] || {}).title + '» wird gelöscht.', action: 'Aufgabe löschen', danger: true }, function () {
+      save(M.deleteTask(t.getAttribute('data-id')), t, 'Aufgabe gelöscht').then(function () { history.length > 1 ? history.back() : (location.hash = '#aufgaben'); }, function () {});
+    });
     if (a === 'due-in') {
       var input = app.querySelector('#f-due');
       if (input) { var dt = new Date(M.today() + 'T12:00:00Z'); dt.setUTCDate(dt.getUTCDate() + +t.getAttribute('data-days')); input.value = dt.toISOString().slice(0, 10); }
@@ -2224,16 +2319,18 @@
       save(M.createTask({ title: 'Nachfassen: ' + fullName(M.contact(bk.contactId)), type: 'anruf', due: due3.toISOString().slice(0, 10), bookingId: bk.id, assigneeId: myTeamId() }),
         null, 'Aufgabe in 3 Tagen erstellt').then(function () { render(true); }, function () {});
     }
-    if (a === 'invite-resend') save(M.resendInvite(t.getAttribute('data-id')), null).then(function (r) {
+    if (a === 'invite-resend') save(M.resendInvite(t.getAttribute('data-id')), t).then(function (r) {
       render(true);
       if (r && r.sent) say('Einladung neu gesendet'); else if (r && r.link) { var f2 = app.querySelector('[data-form="invite"]'); showInviteLink(f2, r, 'die Person'); }
     }, function () {});
-    if (a === 'invite-revoke' && confirm('Diese Einladung zurückziehen? Der Link funktioniert dann nicht mehr.')) save(M.revokeInvite(t.getAttribute('data-id')), null, 'Einladung zurückgezogen').then(function () { render(true); }, function () {});
+    if (a === 'invite-revoke') askThen({ title: 'Einladung zurückziehen?', body: 'Der Link funktioniert dann nicht mehr.', action: 'Zurückziehen', danger: true }, function () {
+      save(M.revokeInvite(t.getAttribute('data-id')), t, 'Einladung zurückgezogen').then(function () { render(true); }, function () {});
+    });
     if (a === 'copy-link') {
       var key = t.parentNode.querySelector('.key');
       if (navigator.clipboard && key) navigator.clipboard.writeText(key.textContent).then(function () { t.textContent = 'Kopiert ✓'; }, function () {});
     }
-    if (a === 'resend') save(M.resendMail(t.getAttribute('data-id')), null, 'E-Mail erneut gesendet').then(function () { render(true); }, function () {});
+    if (a === 'resend') save(M.resendMail(t.getAttribute('data-id')), t, 'E-Mail erneut gesendet').then(function () { render(true); }, function () {});
     if (a === 'logout') { M.logout().then(function () { ready = false; showLogin('Du bist abgemeldet.'); }); }
     if (a === 'range-add') {
       var wd = t.getAttribute('data-wd');
@@ -2265,9 +2362,8 @@
       store('hm-crm-contact-sort', contactSort); refreshContacts(sk);
     }
     if (a === 'contact-cols-reset') {
-      contactCols = CONTACT_COLS.filter(function (c) { return c[2]; }).map(function (c) { return c[0]; });
-      contactOrder = [];
-      store('hm-crm-contact-cols', contactCols); store('hm-crm-contact-order', contactOrder);
+      setShownCols(phoneMq.matches ? PHONE_COLS : CONTACT_COLS.filter(function (c) { return c[2]; }).map(function (c) { return c[0]; }));
+      contactOrder = []; store('hm-crm-contact-order', contactOrder);
       refreshColMenu(); refreshContacts();
     }
     if (a === 'contact-col-move') {
@@ -2296,8 +2392,8 @@
   app.addEventListener('change', function (e) {
     var cc = e.target.getAttribute && e.target.getAttribute('data-contact-col');
     if (cc) {
-      contactCols = CONTACT_COLS.map(function (c) { return c[0]; }).filter(function (k) { return k === cc ? e.target.checked : colOn(k); });
-      store('hm-crm-contact-cols', contactCols); refreshContacts(); return;
+      setShownCols(CONTACT_COLS.map(function (c) { return c[0]; }).filter(function (k) { return k === cc ? e.target.checked : colOn(k); }));
+      refreshContacts(); return;
     }
     if (e.target.hasAttribute && e.target.hasAttribute('data-contact-sort')) {
       var sv = e.target.value.split(':'); contactSort = { key: sv[0], dir: sv[1] };
@@ -2377,7 +2473,7 @@
       var go = function (force) {
         if (force) hb.force = true;
         return save(M.createHorse(hb), form, 'Pferd erfasst').then(function (r) { location.hash = r && r.id ? '#pferd/' + r.id : '#stall'; }, function (err) {
-          if (!force && /Trotzdem erfassen/.test(err.userMessage || '') && confirm(err.userMessage)) go(true);
+          if (!force && /Trotzdem erfassen/.test(err.userMessage || '')) askThen({ title: 'Trotzdem erfassen?', body: err.userMessage.replace(/\s*Trotzdem erfassen\?\s*$/, ''), action: 'Trotzdem erfassen', careful: true }, function () { go(true); });
         });
       };
       go(false);
@@ -2403,18 +2499,20 @@
       var mid = form.getAttribute('data-id'), mm = mailing(mid), n = (mm && mm.reach ? mm.reach : M.mailingAudience()).recipients;
       if (pickState && pickState.dirty) { var eb0 = form.querySelector('[data-error]'); eb0.textContent = 'Bitte zuerst die Auswahl der Empfänger speichern.'; eb0.hidden = false; return; }
       if (String(v.confirm).trim() !== String(n)) { var eb = form.querySelector('[data-error]'); eb.textContent = 'Bitte gib zur Bestätigung ' + n + ' ein.'; eb.hidden = false; return; }
-      if (!confirm('Die Rundmail jetzt an ' + n + ' Kontakte senden? Das lässt sich nicht rückgängig machen (nur noch nicht gesendete kannst du stoppen).')) return;
-      save(M.sendMailing(mid, n), form).then(function (r) {
-        say(r && r.demo ? 'Demo: als gesendet markiert – es wurden keine E-Mails verschickt' : 'Versand gestartet – ' + r.recipients + ' E-Mails, etwa ' + r.hours + ' Std.');
-        render(true);
-      }, function () {});
+      askThen({ title: 'Rundmail jetzt senden?', body: '«' + mm.subject + '» geht an ' + n + ' Kontakte. Das lässt sich nicht rückgängig machen (nur noch nicht gesendete kannst du stoppen).', action: 'An ' + n + ' Kontakte senden', careful: true }, function () {
+        save(M.sendMailing(mid, n), form).then(function (r) {
+          say(r && r.demo ? 'Demo: als gesendet markiert – es wurden keine E-Mails verschickt' : 'Versand gestartet – ' + r.recipients + ' E-Mails, etwa ' + r.hours + ' Std.');
+          render(true);
+        }, function () {});
+      });
     }
     if (f === 'contact-merge') {
       var into = form.querySelector('input[name="into"]:checked');
       if (!into) { var eb = form.querySelector('[data-error]'); eb.textContent = 'Bitte wähle den Kontakt, der bleiben soll.'; eb.hidden = false; return; }
       var keepC = M.contact(into.value), dupC = M.contact(form.getAttribute('data-id'));
-      if (!confirm(fullName(dupC) + ' (' + dupC.email + ') in ' + fullName(keepC) + ' (' + keepC.email + ') übernehmen? Das lässt sich nicht rückgängig machen.')) return;
-      save(M.mergeContact(form.getAttribute('data-id'), into.value), form, 'Zusammengeführt').then(function () { mergeQuery = ''; location.hash = '#kontakt/' + into.value; render(); }, function () {});
+      askThen({ title: 'Kontakte zusammenführen?', body: fullName(dupC) + ' (' + dupC.email + ') wird in ' + fullName(keepC) + ' (' + keepC.email + ') übernommen. Das lässt sich nicht rückgängig machen.', action: 'Zusammenführen', danger: true }, function () {
+        save(M.mergeContact(form.getAttribute('data-id'), into.value), form, 'Zusammengeführt').then(function () { mergeQuery = ''; location.hash = '#kontakt/' + into.value; render(); }, function () {});
+      });
     }
     if (f === 'contact-delete') {
       save(M.deleteContact(form.getAttribute('data-id'), v.confirm), form, 'Kontakt gelöscht').then(function () { location.hash = '#kontakte'; render(); }, function () {});
@@ -2491,13 +2589,13 @@
     var reset = document.createElement('button');
     reset.type = 'button'; reset.className = 'a-link';
     reset.innerHTML = icon('reset') + '<span>Zurücksetzen</span>';
-    reset.title = 'Beispieldaten wiederherstellen';
+    reset.className += ' tooltip is-below is-left'; reset.setAttribute('data-tooltip', 'Beispieldaten wiederherstellen');
     reset.addEventListener('click', function () {
-      if (confirm('Alle Demo-Daten löschen und die Beispiele wiederherstellen?')) { M.reset(); location.hash = '#anfragen'; render(); }
+      askThen({ title: 'Demo zurücksetzen?', body: 'Alle Demo-Daten werden gelöscht und die Beispiele wiederhergestellt.', action: 'Zurücksetzen', danger: true }, function () { M.reset(); location.hash = '#anfragen'; render(); });
     });
     top.insertBefore(reset, top.lastElementChild);
   } else {
-    document.querySelectorAll('.a-badge').forEach(function (b) { b.hidden = true; });
+    document.querySelectorAll('.a-demo').forEach(function (b) { b.hidden = true; });
     var acct = document.createElement('a');
     acct.className = 'a-link'; acct.href = '#konto';
     acct.innerHTML = icon('user') + '<span>Konto</span>';
@@ -2506,6 +2604,25 @@
     if (side) side.insertAdjacentHTML('afterbegin', '<a class="a-side-link" href="#konto">' + icon('user') + '<span>Konto</span></a>');
     M.onSessionEnd(function () { ready = false; showLogin('Deine Sitzung ist abgelaufen. Bitte melde dich wieder an.'); });
   }
+
+  /** Loading shapes, chosen from the address: today, list, detail or form. noTitle = the page already has its header. */
+  function skeleton(kind, noTitle) {
+    function sk(c) { return '<span class="has-skeleton ' + c + '"></span>'; }
+    function rep(n, h) { return new Array(n + 1).join(h); }
+    function box(h) { return '<div class="box is-raised">' + h + '</div>'; }
+    var rows = function (n) { return box(rep(n, '<div class="sk-row">' + sk('') + sk('') + '</div>')); };
+    var form = box(rep(4, sk('sk-line is-short') + sk('sk-field')));
+    var body = kind === 'heute' ? '<div class="sk-cols is-today">' + rows(5) + rows(3) + '</div>'
+      : kind === 'detail' ? '<div class="sk-cols is-detail">' + box(rep(6, sk('sk-line'))) + rows(4) + '</div>'
+      : kind === 'form' ? form : sk('sk-tabs') + rows(7);
+    return '<div class="sk-view" role="status"><span class="sr">Wird geladen …</span>' + (noTitle ? '' : sk('sk-title')) + body + '</div>';
+  }
+  function skeletonFor(route) {
+    if (/^(heute|)$/.test(route)) return 'heute';
+    if (/^(anfrage|kontakt|pferd|person|camp|rundmail)$/.test(route)) return 'detail';
+    return /^(neu|aufgabe|aufgabe-neu|pferd-neu|person-neu|kontakt-loeschen|kontakt-zusammenfuehren|verfuegbarkeit|import|bexio|konto|unzustellbar|nachsenden)$/.test(route) ? 'form' : 'list';
+  }
+  app.innerHTML = skeleton(skeletonFor(location.hash.replace(/^#/, '').split('/')[0]));
 
   function start() {
     ready = true;
@@ -2518,35 +2635,35 @@
   function showLogin(notice, email) {
     document.body.classList.add('is-login', 'is-ready');
     document.title = 'Anmelden | CRM Horse & Mind';
-    app.innerHTML = '<div class="login"><h1 tabindex="-1">Anmelden</h1>' + (notice ? '<p class="a-muted" role="status">' + esc(notice) + '</p>' : '') +
-      '<form class="card" data-login="password" novalidate>' +
+    app.innerHTML = '<div class="login"><h1 class="view-title" tabindex="-1">Anmelden</h1>' + (notice ? '<p class="is-muted" role="status">' + esc(notice) + '</p>' : '') +
+      '<form class="box is-raised" data-login="password" novalidate>' +
       field('email', 'E-Mail', email || '', { type: 'email', inputmode: 'email', autocomplete: 'username', required: true }) +
       field('password', 'Passwort', '', { type: 'password', autocomplete: 'current-password', required: true }) +
-      formError() + '<div class="form-end"><button class="btn" type="submit">Weiter</button></div></form>' +
-      (M.resetRequest ? '<button type="button" class="btn-text login-forgot" data-login-action="forgot">Passwort vergessen?</button>' : '') + '</div>';
+      formError() + '<div class="form-end"><button class="button is-primary" type="submit">Weiter</button></div></form>' +
+      (M.resetRequest ? '<button type="button" class="button is-text login-forgot" data-login-action="forgot">Passwort vergessen?</button>' : '') + '</div>';
     app.querySelector(email ? '#f-password' : 'h1').focus();
   }
   /* «Passwort vergessen?»: link by e-mail, then new password + code from the app */
   function showForgot(email) {
     document.title = 'Passwort vergessen | CRM Horse & Mind';
-    app.innerHTML = '<div class="login"><h1 tabindex="-1">Passwort vergessen</h1>' +
-      '<p class="a-muted">Du bekommst eine E-Mail mit einem Link (eine Stunde gültig). Für das neue Passwort brauchst du danach den Code aus deiner Authenticator-App.</p>' +
-      '<form class="card" data-login="forgot" novalidate>' +
+    app.innerHTML = '<div class="login"><h1 class="view-title" tabindex="-1">Passwort vergessen</h1>' +
+      '<p class="is-muted">Du bekommst eine E-Mail mit einem Link (eine Stunde gültig). Für das neue Passwort brauchst du danach den Code aus deiner Authenticator-App.</p>' +
+      '<form class="box is-raised" data-login="forgot" novalidate>' +
       field('email', 'E-Mail', email || '', { type: 'email', inputmode: 'email', autocomplete: 'username', required: true }) +
-      formError() + '<div class="form-end"><button class="btn" type="submit">Link senden</button></div></form>' +
-      '<button type="button" class="btn-text login-forgot" data-login-action="back">Zurück zur Anmeldung</button></div>';
+      formError() + '<div class="form-end"><button class="button is-primary" type="submit">Link senden</button></div></form>' +
+      '<button type="button" class="button is-text login-forgot" data-login-action="back">Zurück zur Anmeldung</button></div>';
     app.querySelector('h1').focus();
   }
   function showResetPassword(token) {
     document.body.classList.add('is-login', 'is-ready');
     document.title = 'Neues Passwort | CRM Horse & Mind';
-    app.innerHTML = '<div class="login"><h1 tabindex="-1">Neues Passwort</h1>' +
-      '<form class="card" data-login="reset" data-token="' + esc(token) + '" novalidate>' +
+    app.innerHTML = '<div class="login"><h1 class="view-title" tabindex="-1">Neues Passwort</h1>' +
+      '<form class="box is-raised" data-login="reset" data-token="' + esc(token) + '" novalidate>' +
       field('password', 'Neues Passwort (mind. 12 Zeichen)', '', { type: 'password', autocomplete: 'new-password', required: true }) +
       field('password2', 'Neues Passwort wiederholen', '', { type: 'password', autocomplete: 'new-password', required: true }) +
       field('code', '6-stelliger Code aus der Authenticator-App', '', { inputmode: 'numeric', autocomplete: 'one-time-code', required: true }) +
-      formError() + '<div class="form-end"><button class="btn" type="submit">Passwort speichern</button></div></form>' +
-      '<button type="button" class="btn-text login-forgot" data-login-action="back">Zur Anmeldung</button></div>';
+      formError() + '<div class="form-end"><button class="button is-primary" type="submit">Passwort speichern</button></div></form>' +
+      '<button type="button" class="button is-text login-forgot" data-login-action="back">Zur Anmeldung</button></div>';
     app.querySelector('h1').focus();
   }
   app.addEventListener('click', function (e) {
@@ -2557,18 +2674,18 @@
     else showLogin();
   });
   function showCode(setup) {
-    var html = '<div class="login"><h1 tabindex="-1">Code eingeben</h1>';
+    var html = '<div class="login"><h1 class="view-title" tabindex="-1">Code eingeben</h1>';
     if (setup) {
-      html += '<section class="card"><h2>Authenticator-App einrichten</h2><p>Füge in der Authenticator-App einen neuen Eintrag hinzu:</p>' +
-        '<p><a class="btn btn--sm" href="' + esc(setup.uri) + '">Auf diesem Handy: in der App öffnen</a></p>' +
-        '<p class="a-muted">Am Computer: QR-Code mit der App scannen.</p><div class="qr" data-qr role="img" aria-label="QR-Code für die Authenticator-App"></div>' +
-        '<p class="a-muted">Oder in der App «Schlüssel eingeben»:</p><p class="key">' + esc(setup.secret.replace(/(.{4})/g, '$1 ').trim()) + '</p>' +
+      html += '<section class="box is-raised"><h2>Authenticator-App einrichten</h2><p>Füge in der Authenticator-App einen neuen Eintrag hinzu:</p>' +
+        '<p><a class="button" href="' + esc(setup.uri) + '">Auf diesem Handy: in der App öffnen</a></p>' +
+        '<p class="is-muted">Am Computer: QR-Code mit der App scannen.</p><div class="qr" data-qr role="img" aria-label="QR-Code für die Authenticator-App"></div>' +
+        '<p class="is-muted">Oder in der App «Schlüssel eingeben»:</p><p class="key">' + esc(setup.secret.replace(/(.{4})/g, '$1 ').trim()) + '</p>' +
         '<h2>Wiederherstellungscodes</h2><p>Jetzt im Passwort-Manager speichern – sie werden nur dieses eine Mal angezeigt:</p><ol class="codes">' +
         setup.recoveryCodes.map(function (c) { return '<li>' + esc(c) + '</li>'; }).join('') + '</ol></section>';
     }
-    html += '<form class="card" data-login="code" novalidate>' +
+    html += '<form class="box is-raised" data-login="code" novalidate>' +
       field('code', setup ? 'Code aus der App (zur Bestätigung)' : '6-stelliger Code aus der App – oder ein Wiederherstellungscode', '', { inputmode: 'numeric', autocomplete: 'one-time-code', required: true }) +
-      formError() + '<div class="form-end"><button class="btn" type="submit">Anmelden</button></div></form></div>';
+      formError() + '<div class="form-end"><button class="button is-primary" type="submit">Anmelden</button></div></form></div>';
     app.innerHTML = html;
     if (setup) drawQr(app.querySelector('[data-qr]'), setup.uri);
     app.querySelector('#f-code').focus();
@@ -2593,7 +2710,7 @@
       save(M.login(v.email, v.password), form).then(function (r) { showCode(r && r.setup); }, function () {});
     } else if (step === 'forgot') {
       save(M.resetRequest(v.email), form).then(function (r) {
-        form.outerHTML = '<div class="card"><p role="status">' + esc((r && r.message) || 'Die E-Mail ist unterwegs.') + '</p><p class="a-muted">Nichts angekommen? Schau im Spam-Ordner nach.</p></div>';
+        form.outerHTML = '<div class="box is-raised"><p role="status">' + esc((r && r.message) || 'Die E-Mail ist unterwegs.') + '</p><p class="is-muted">Nichts angekommen? Schau im Spam-Ordner nach.</p></div>';
       }, function () {});
     } else if (step === 'reset') {
       var box = form.querySelector('[data-error]');

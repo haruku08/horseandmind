@@ -24,7 +24,7 @@ Plan: [`tasks/plan.md`](plan.md) · Spec: [`spec/SPEC-backend-core.md`](../spec/
   - Verify: `node --test 'api/tests/contract/*.test.mjs'`.
   - Files: `api/tests/contract/cases.json`, `api/tests/contract/{mock,php}.test.mjs`
 
-**Checkpoint A** – local site built with `API_BASE=http://127.0.0.1:8081/api` books a camp + an appointment end-to-end. Review with owner.
+**Checkpoint A** (reached 30 Dec 2026) – local site built with `API_BASE=http://127.0.0.1:8081/api` books a camp + an appointment end-to-end. Review with owner.
   - 30 Nov 2026: passed in Chromium (camp «Interesse» sign-up + Erstgespräch booking, no JS errors, rows in the DB). Found: the seat chips on camp dates only read the demo (`HMMock.seatsLeft`) → with the real API they must read `GET /offers` – added to T8.
 
 ## Phase B – Admin API
@@ -116,11 +116,11 @@ Every task ends with: demo build, look checks and content check green, screensho
   - Acceptance: content list of every screen (headings, links, buttons, fields in order) recorded from today's build, incl. Rundmail steps, dialogs and login; static checks written and failing for the known flaws.
   - Verify: content check passes against the unchanged build, fails when a button is removed by hand.
   - Files: `tests/crm-look.test.mjs`, `tests/crm-look.browser.mjs`, `tests/fixtures/crm-content.json`
-- [ ] **L3 Tokens, components, shell** (M; needs L2) – F2, F5, F6, F7, F10, F11
+- [x] **L3 Tokens, components, shell** (M; needs L2) – F2, F5, F6, F7, F10, F11
   - Acceptance: sidebar, top bar, phone tabs, headers, buttons, fields, tabs and tags in the new look on all screens; contrast check green; no screen broken.
   - Verify: browser run at 320–1920 px, keyboard through the menu.
   - Files: `src/assets/css/crm-components.css`, `src/assets/css/admin.css`, `src/assets/js/admin.js`, `src/layout-admin.html`
-- [ ] **L4 Dialogs, messages, loading** (M; needs L3) – F12
+- [x] **L4 Dialogs, messages, loading** (M; needs L3) – F12
   - Acceptance: all 16 browser pop-ups replaced; bulk dialogs in the same shell; cancel changes nothing, double click acts once, focus returns; four skeletons.
   - Verify: browser run confirms and cancels each dialog.
   - Files: `src/assets/js/admin.js`, `src/assets/css/crm-components.css`, `src/pages/admin/index.html`
@@ -129,17 +129,17 @@ Every task ends with: demo build, look checks and content check green, screensho
 
 ## Phase B – Main screens
 
-- [ ] **L5 Heute, Aufgaben, + Aufgabe** (M; needs L3)
+- [x] **L5 Heute, Aufgaben, + Aufgabe** (M; needs L3)
   - Acceptance: as in the spec's screen table; phone order Fällig → Kalender → Neue Buchungen kept; tick target 44 px.
   - Files: `admin.js`, `admin.css`
-- [ ] **L6 Kontakte** (M; needs L4) – F3, F4
+- [x] **L6 Kontakte** (M; needs L4) – F3, F4
   - Acceptance: default columns fit from 1280 px; phones: two lines, at most 64 px, at least eight contacts visible; column choice separate for phone and computer; sorting, column dragging and bulk actions work as before.
   - Files: `admin.js`, `admin.css`
-- [ ] **L7 Kontakt, Zusammenführen, Löschen** (M; needs L4)
+- [x] **L7 Kontakt, Zusammenführen, Löschen** (M; needs L4)
   - Acceptance: avatar header, key figures, in-place editing of every field incl. Enter/Escape and the discard question.
   - Files: `admin.js`, `admin.css`
 
-**Checkpoint B – owner judges the direction** on Heute, Kontakte and a contact in the preview. Changes go into the spec and guidelines before phase C.
+**Checkpoint B (waiting for the owner since 30 Dec 2026) – owner judges the direction** on Heute, Kontakte and a contact in the preview. Changes go into the spec and guidelines before phase C.
 
 ## Phase C – Other screens
 
