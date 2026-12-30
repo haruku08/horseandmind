@@ -102,7 +102,7 @@ Spec: [`spec/SPEC-crm-admin.md`](../spec/SPEC-crm-admin.md) – approved 6 Dec 2
 
 # Tasks: crm-look
 
-Plan: [`tasks/plan-crm-look.md`](plan-crm-look.md) · Spec: [`spec/SPEC-crm-look.md`](../spec/SPEC-crm-look.md) – approved 30 Dec 2026. Status: **plan waiting for review**.
+Plan: [`tasks/plan-crm-look.md`](plan-crm-look.md) · Spec: [`spec/SPEC-crm-look.md`](../spec/SPEC-crm-look.md) – approved 30 Dec 2026. Status: **plan approved 30 Dec 2026, in progress**.
 
 Every task ends with: demo build, look checks and content check green, screenshots at 390 and 1360 px looked at, commit on the work branch.
 

@@ -1,6 +1,6 @@
 # Implementation Plan: crm-look
 
-Status: **draft for review** (30 Dec 2026). Implements [`spec/SPEC-crm-look.md`](../spec/SPEC-crm-look.md) (approved 30 Dec 2026). Tasks: section «crm-look» in [`tasks/todo.md`](todo.md). The older [`plan.md`](plan.md) (backend-core) still has open items and stays untouched.
+Status: **approved** (30 Dec 2026, owner). Implements [`spec/SPEC-crm-look.md`](../spec/SPEC-crm-look.md) (approved 30 Dec 2026). Tasks: section «crm-look» in [`tasks/todo.md`](todo.md). The older [`plan.md`](plan.md) (backend-core) still has open items and stays untouched.
 
 ## Overview
 
