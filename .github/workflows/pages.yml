@@ -4,15 +4,20 @@ name: Staging (GitHub Pages)
 # on GitHub Pages under https://<owner>.github.io/<repo>/.
 # Setup (done 13 Nov 2026): repo public, Settings → Pages → Source: "GitHub Actions".
 # GitHub only lets the default branch deploy to Pages, so the preview updates when main changes.
+#
+# While the CRM redesign is in progress (30 Dec 2026, spec/SPEC-crm-look.md) the work branch is published
+# next to it under /<repo>/neu/. A push to that branch runs preview.yml, which starts this workflow on main.
 on:
   push:
     branches: [main]
+  workflow_run:
+    workflows: [CRM look preview]
+    types: [completed]
+    branches: [claude/optimistic-fermat-jh16ew]
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
@@ -20,30 +25,56 @@ concurrency:
 
 jobs:
   build:
+    if: ${{ github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: main
+          path: main
           fetch-depth: 0   # full history, so the sitemap gets real <lastmod> dates
+          persist-credentials: false
+
+      - uses: actions/checkout@v4
+        id: neu
+        continue-on-error: true   # branch gone → only the normal demo
+        with:
+          ref: claude/optimistic-fermat-jh16ew
+          path: neu
+          fetch-depth: 0
+          persist-credentials: false
 
       - uses: actions/setup-node@v4
         with:
           node-version: 22
 
       - name: Build staging version
+        working-directory: main
         run: node build.mjs
         env:
           SITE_ENV: staging
           API_BASE: mock   # the preview always shows the demo booking + CRM
           BASE_PATH: /${{ github.event.repository.name }}
 
+      - name: Build the work branch into /neu/
+        if: ${{ steps.neu.outcome == 'success' }}
+        working-directory: neu
+        run: node build.mjs && cp -r dist ../main/dist/neu
+        env:
+          SITE_ENV: staging
+          API_BASE: mock
+          BASE_PATH: /${{ github.event.repository.name }}/neu
+
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: dist
+          path: main/dist
 
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
