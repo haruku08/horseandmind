@@ -306,9 +306,41 @@ final class AdminRecords
             // Older audit entries may quote this person's values (address, children's notes) – drop them.
             $refs = array_merge(['c_' . $cid], array_map(fn ($i) => 'b_' . $i, $bookingIds), array_map(fn ($i) => 'k_' . $i, $childIds));
             $db->run("DELETE FROM audit_log WHERE entity IN ('contact', 'booking', 'child') AND entity_id IN (" . $in($refs) . ')', $refs);
+            // Bookings deleted earlier keep a copy in the change log – it goes with the person.
+            $db->run("DELETE FROM audit_log WHERE action = 'booking.delete' AND after_json LIKE ?", ['%"contactId":"c_' . $cid . '"%']);
             $db->run('DELETE FROM contacts WHERE id = ?', [$cid]);
             // One line stays, without personal data.
             (new Audit($db))->log((int) $user['id'], 'contact.delete', 'contact', 'c_' . $cid, null, $n);
+            return $n;
+        });
+        return ['ok' => true, 'deleted' => $counts];
+    }
+
+    /**
+     * DELETE /admin/bookings/{id} – removes one booking (test entry, double sign-up …); the contact and the children stay.
+     * Notes move to the contact, finished to-dos stay on the contact, open to-dos and the booking's mails are removed
+     * (nothing queued goes out any more). The whole booking goes to the change log, so it can be put back by hand.
+     */
+    public function deleteBooking(Request $req, string $id): array
+    {
+        [$user] = $this->app->auth()->require($req, true);
+        $db = $this->app->db();
+        $b = $db->one('SELECT * FROM bookings WHERE id = ?', [self::num($id, 'b')]) ?? throw new HttpError(404, 'Diese Buchung gibt es nicht.');
+        $counts = $db->transaction(function () use ($db, $b, $user) {
+            $bid = (int) $b['id'];
+            $cid = (int) $b['contact_id'];
+            $children = $db->all('SELECT child_id, age_at_booking FROM booking_children WHERE booking_id = ?', [$bid]);
+            $mails = $db->all('SELECT kind, to_email, status, sent_at FROM mail_outbox WHERE booking_id = ?', [$bid]);
+            $n = [
+                'notes' => $db->run('UPDATE notes SET booking_id = NULL, contact_id = ? WHERE booking_id = ?', [$cid, $bid])->rowCount(),
+                'tasks' => $db->run('DELETE FROM tasks WHERE booking_id = ? AND done_at IS NULL', [$bid])->rowCount(),
+                'mails' => $db->run('DELETE FROM mail_outbox WHERE booking_id = ?', [$bid])->rowCount(),
+            ];
+            $db->run('UPDATE tasks SET contact_id = COALESCE(contact_id, ?), booking_id = NULL WHERE booking_id = ?', [$cid, $bid]);
+            $db->run('DELETE FROM booking_children WHERE booking_id = ?', [$bid]);
+            $db->run('DELETE FROM bookings WHERE id = ?', [$bid]);
+            (new Audit($db))->log((int) $user['id'], 'booking.delete', 'booking', 'b_' . $bid,
+                $b + ['children' => $children, 'mails' => $mails], $n + ['contactId' => 'c_' . $cid]);
             return $n;
         });
         return ['ok' => true, 'deleted' => $counts];

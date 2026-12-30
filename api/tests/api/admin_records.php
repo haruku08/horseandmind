@@ -5,7 +5,7 @@ declare(strict_types=1);
 
 test('new admin routes need a login and the CSRF header', function () {
     [$app, $cookies] = admin_ready();
-    foreach ([['PATCH', '/admin/contacts/c_1'], ['DELETE', '/admin/contacts/c_1'], ['PATCH', '/admin/children/k_1'], ['POST', '/admin/bookings'], ['POST', '/admin/mails/m_1/resend']] as [$m, $p]) {
+    foreach ([['PATCH', '/admin/contacts/c_1'], ['DELETE', '/admin/contacts/c_1'], ['PATCH', '/admin/children/k_1'], ['POST', '/admin/bookings'], ['DELETE', '/admin/bookings/b_1'], ['POST', '/admin/mails/m_1/resend']] as [$m, $p]) {
         same(401, call($app, $m, $p, [])->status, "$m $p without login");
         same(403, admin_call($app, $cookies, $m, $p, [])->status, "$m $p without CSRF");
     }
@@ -95,6 +95,42 @@ test('delete a contact on request: everything about the person is gone', functio
     same(1, (int) $db->value("SELECT COUNT(*) FROM audit_log WHERE action = 'contact.delete' AND entity_id = 'c_1'"));
     same(1, (int) $db->value('SELECT COUNT(*) FROM contacts'), 'the other family stays');
     same(404, admin_call($app, $cookies, 'DELETE', '/admin/contacts/c_1', ['confirm' => 'sandra.keller@example.ch'], $csrf)->status);
+});
+
+test('delete a booking: contact + children stay, notes move to the contact, copy in the change log', function () {
+    [$app, $cookies, $csrf] = admin_ready();
+    $db = $app->db();
+    $offer = (int) $db->value('SELECT offer_id FROM bookings WHERE id = 1');
+    same(2, (new Offers($db))->seatsTaken($offer), 'two children on the camp before');
+    admin_call($app, $cookies, 'POST', '/admin/bookings/b_1/notes', ['text' => 'Doppelt angemeldet'], $csrf);
+    same(201, admin_call($app, $cookies, 'POST', '/admin/tasks', ['title' => 'Zurückrufen', 'due' => '2027-03-02', 'bookingId' => 'b_1'], $csrf)->status);
+    $done = admin_call($app, $cookies, 'POST', '/admin/tasks', ['title' => 'Angerufen', 'due' => '2027-03-01', 'bookingId' => 'b_1'], $csrf);
+    $db->run('UPDATE tasks SET done_at = ? WHERE id = ?', [Db::now(), (int) substr($done->body['id'], 2)]);
+    $mails = (int) $db->value('SELECT COUNT(*) FROM mail_outbox WHERE booking_id = 1');
+
+    same(404, admin_call($app, $cookies, 'DELETE', '/admin/bookings/b_99', [], $csrf)->status);
+    $r = admin_call($app, $cookies, 'DELETE', '/admin/bookings/b_1', [], $csrf);
+    same(200, $r->status, json_encode($r->body));
+    same(['notes' => 1, 'tasks' => 1, 'mails' => $mails], $r->body['deleted']);
+    same(0, (int) $db->value('SELECT COUNT(*) FROM bookings'));
+    same(0, (int) $db->value('SELECT COUNT(*) FROM booking_children'));
+    same(0, (int) $db->value('SELECT COUNT(*) FROM mail_outbox'), 'nothing queued goes out any more');
+    same(1, (int) $db->value('SELECT COUNT(*) FROM contacts'));
+    same(2, (int) $db->value('SELECT COUNT(*) FROM children'));
+    same(['booking_id' => null, 'contact_id' => 1], array_map(fn ($v) => $v === null ? null : (int) $v, $db->one('SELECT booking_id, contact_id FROM notes')));
+    $left = $db->all('SELECT title, booking_id, contact_id FROM tasks');
+    same(1, count($left), 'open to-do gone, finished one stays');
+    same(['Angerufen', null, 1], [$left[0]['title'], $left[0]['booking_id'], (int) $left[0]['contact_id']]);
+    same(0, (new Offers($db))->seatsTaken($offer), 'seats free again');
+    $log = $db->one("SELECT * FROM audit_log WHERE action = 'booking.delete'");
+    same('b_1', $log['entity_id']);
+    $before = json_decode($log['before_json'], true);
+    same('camp', $before['kind']);
+    same(2, count($before['children']));
+    same(404, admin_call($app, $cookies, 'DELETE', '/admin/bookings/b_1', [], $csrf)->status);
+    // Deleting the person later also removes that copy.
+    same(200, admin_call($app, $cookies, 'DELETE', '/admin/contacts/c_1', ['confirm' => 'sandra.keller@example.ch'], $csrf)->status);
+    same(0, (int) $db->value("SELECT COUNT(*) FROM audit_log WHERE action = 'booking.delete'"));
 });
 
 test('mail status in the snapshot and resend of a failed mail', function () {

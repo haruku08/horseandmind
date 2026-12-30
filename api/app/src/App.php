@@ -58,6 +58,7 @@ final class App
         $r->add('DELETE', '/admin/contacts/{id}', fn (Request $q, array $p) => $records->deleteContact($q, $p['id']));
         $r->add('PATCH', '/admin/children/{id}', fn (Request $q, array $p) => $records->updateChild($q, $p['id']));
         $r->add('POST', '/admin/bookings', fn (Request $q) => $records->createBooking($q));
+        $r->add('DELETE', '/admin/bookings/{id}', fn (Request $q, array $p) => $records->deleteBooking($q, $p['id']));
         $inv = new Invitations($this);
         $r->add('POST', '/admin/invitations', fn (Request $q) => $inv->invite($q));
         $r->add('POST', '/admin/invitations/{id}/resend', fn (Request $q, array $p) => $inv->resend($q, $p['id']));
