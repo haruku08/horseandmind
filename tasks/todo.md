@@ -68,7 +68,7 @@ Plan: [`tasks/plan.md`](plan.md) · Spec: [`spec/SPEC-backend-core.md`](../spec/
   - Verify: `HM_TEST_DSN=mysql:… php api/tests/run.php`.
   - Files: `api/tests/run.php` (DSN switch), fixes where needed
 
-**Checkpoint C** – review with owner. **Reached 30 Dec 2026.** (Invitation page `/api/setup.html` restyled too – not visible in the demo preview, which has no API.)
+**Checkpoint C** – review with owner.
 
 ## Phase D – On unaxus
 
